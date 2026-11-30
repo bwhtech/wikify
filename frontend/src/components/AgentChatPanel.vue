@@ -26,7 +26,7 @@ function startResize(e) {
 	window.addEventListener("pointerup", endResize);
 }
 function onResize(e) {
-	if (resizeFrom) width.value = clampWidth(resizeFrom.width + e.clientX - resizeFrom.x);
+	if (resizeFrom) width.value = clampWidth(resizeFrom.width - e.clientX + resizeFrom.x);
 }
 function endResize() {
 	if (resizeFrom) localStorage.setItem(WIDTH_KEY, String(width.value));
@@ -160,14 +160,14 @@ function onKeydown(e) {
 		class="flex flex-col bg-surface-base"
 		:class="
 			props.docked
-				? 'relative h-full shrink-0 border-r border-outline-gray-1'
+				? 'relative h-full shrink-0 border-l border-outline-gray-1'
 				: 'fixed inset-0 z-40'
 		"
 		:style="props.docked ? { width: `${width}px` } : {}"
 	>
 		<div
 			v-if="props.docked"
-			class="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize"
+			class="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize"
 			role="separator"
 			aria-orientation="vertical"
 			aria-label="Resize assistant"

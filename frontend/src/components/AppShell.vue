@@ -131,57 +131,59 @@ onMounted(initializeTheme);
 
 		<!-- Desktop: icon-optional Sidebar + a scroll region that pins each page's
 		     PageHeader above it. -->
-		<DesktopShell v-else :scroll="pageScroll">
-			<template #sidebar>
-				<Sidebar v-model:collapsed="collapsed" class="border-r border-outline-gray-1">
-					<div class="flex h-full flex-col p-2">
-						<SidebarHeader
-							:title="header.title"
-							:subtitle="header.subtitle"
-							:menu-items="header.menuItems"
-						>
-							<template #logo>
-								<div
-									class="flex h-full w-full items-center justify-center bg-surface-gray-3"
-								>
-									<span
-										class="lucide-book-open size-4 text-ink-gray-7"
-										aria-hidden="true"
-									/>
-								</div>
-							</template>
-						</SidebarHeader>
-						<nav
-							v-for="section in sections"
-							:key="section.label"
-							class="mt-2 flex flex-col gap-0.5"
-						>
-							<SidebarItem
-								v-for="item in section.items"
-								:key="item.label"
-								:label="item.label"
-								:icon="item.icon"
-								:to="item.to"
-								:active="item.isActive"
-								:suffix="item.suffix"
-								@click="item.onClick"
-							/>
-							<SidebarItem
-								label="Assistant"
-								icon="lucide-sparkles"
-								@click="agentPanel.open = !agentPanel.open"
-							/>
-						</nav>
-						<div class="mt-auto">
-							<SidebarCollapseToggle />
+		<div v-else class="flex h-full">
+			<DesktopShell class="min-w-0 flex-1" :scroll="pageScroll">
+				<template #sidebar>
+					<Sidebar v-model:collapsed="collapsed" class="border-r border-outline-gray-1">
+						<div class="flex h-full flex-col p-2">
+							<SidebarHeader
+								:title="header.title"
+								:subtitle="header.subtitle"
+								:menu-items="header.menuItems"
+							>
+								<template #logo>
+									<div
+										class="flex h-full w-full items-center justify-center bg-surface-gray-3"
+									>
+										<span
+											class="lucide-book-open size-4 text-ink-gray-7"
+											aria-hidden="true"
+										/>
+									</div>
+								</template>
+							</SidebarHeader>
+							<nav
+								v-for="section in sections"
+								:key="section.label"
+								class="mt-2 flex flex-col gap-0.5"
+							>
+								<SidebarItem
+									v-for="item in section.items"
+									:key="item.label"
+									:label="item.label"
+									:icon="item.icon"
+									:to="item.to"
+									:active="item.isActive"
+									:suffix="item.suffix"
+									@click="item.onClick"
+								/>
+								<SidebarItem
+									label="Assistant"
+									icon="lucide-sparkles"
+									@click="agentPanel.open = !agentPanel.open"
+								/>
+							</nav>
+							<div class="mt-auto">
+								<SidebarCollapseToggle />
+							</div>
 						</div>
-					</div>
-				</Sidebar>
-				<AgentChatPanel v-model:open="agentPanel.open" docked />
-			</template>
+					</Sidebar>
+				</template>
 
-			<router-view :key="pageKey" :route="visibleRoute" />
-		</DesktopShell>
+				<router-view :key="pageKey" :route="visibleRoute" />
+			</DesktopShell>
+			<AgentChatPanel v-model:open="agentPanel.open" docked />
+		</div>
 
 		<AppSettingsDialog />
 		<CommandPalette
