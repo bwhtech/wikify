@@ -140,12 +140,19 @@ class Fixture:
 				names = [root, *get_descendants_of("Wiki Document", root, ignore_permissions=True)]
 				frappe.db.delete("Wiki Document", {"name": ["in", names]})
 			frappe.db.delete("Wiki Space", {"name": self.space})
-		imports = frappe.get_all("Wikify Import", filters={"source_document": self.sd}, pluck="name")
+		from wikify.wikify.doctype.wikify_import.wikify_import import update_import_count
+
+		rows = frappe.get_all(
+			"Wikify Import", filters={"source_document": self.sd}, fields=["name", "project"]
+		)
+		imports = [row.name for row in rows]
 		if imports:
 			frappe.db.delete(
 				"File", {"attached_to_doctype": "Wikify Import", "attached_to_name": ["in", imports]}
 			)
 			frappe.db.delete("Wikify Import", {"name": ["in", imports]})
+			for project in {row.project for row in rows}:
+				update_import_count(project)
 		frappe.db.delete("Source Section", {"source_document": self.sd})
 		frappe.db.delete("Source Page", {"source_document": self.sd})
 		frappe.db.delete("Source Document", {"name": self.sd})

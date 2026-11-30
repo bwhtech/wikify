@@ -12,7 +12,7 @@ RUNNING_STATUSES = ("Queued", "Parsing", "Remediating", "Generating Wiki")
 
 class WikifyImport(Document):
 	def after_insert(self) -> None:
-		_bump_import_count(self.project, +1)
+		update_import_count(self.project)
 
 	def on_trash(self) -> None:
 		if self.status in RUNNING_STATUSES:
@@ -25,12 +25,13 @@ class WikifyImport(Document):
 		frappe.db.delete("Import Log Entry", {"import": self.name})
 		if self.source_document:
 			frappe.delete_doc("Source Document", self.source_document, ignore_permissions=True, force=True)
-		_bump_import_count(self.project, -1)
+		update_import_count(self.project, excluding=self.name)
 
 
-def _bump_import_count(project: str | None, delta: int) -> None:
-	"""Keep `Wikify Project.import_count` denormalized for the project cards."""
+def update_import_count(project: str | None, excluding: str | None = None) -> None:
 	if not project:
 		return
-	current = frappe.db.get_value("Wikify Project", project, "import_count") or 0
-	frappe.db.set_value("Wikify Project", project, "import_count", max(0, current + delta))
+	filters = {"project": project}
+	if excluding:
+		filters["name"] = ["!=", excluding]
+	frappe.db.set_value("Wikify Project", project, "import_count", frappe.db.count("Wikify Import", filters))

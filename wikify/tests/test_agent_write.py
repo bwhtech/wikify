@@ -355,6 +355,7 @@ class TestAgentWrite(FrappeTestCase):
 		self.assertTrue(any("NOT EXECUTED" in c for c in tool_msg))
 
 		project = get_or_create_project("Write Test Project")
+		self.addCleanup(_cleanup.delete_project, project)
 		frappe.get_doc(
 			{
 				"doctype": "Wikify Import",

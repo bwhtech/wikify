@@ -32,6 +32,7 @@ def _sec(title, level, path, p_start, p_end, markdown=None):
 class TestWikiGenerate(FrappeTestCase):
 	def setUp(self):
 		self._spaces: set[str] = set()
+		self.project = None
 		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Gen Test", "page_count": 5}).insert(
 			ignore_permissions=True
 		)
@@ -72,6 +73,8 @@ class TestWikiGenerate(FrappeTestCase):
 					frappe.delete_doc("Wiki Document", n, ignore_permissions=True, force=True)
 			frappe.delete_doc("Wiki Space", space, ignore_permissions=True, force=True)
 		_cleanup._delete_document_rows(self.sd.name)
+		if self.project:
+			frappe.db.delete("Wikify Project", self.project)
 		# nosemgrep
 		frappe.db.commit()
 
@@ -298,11 +301,12 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertEqual(len(intro["children"]), 2)
 
 	def _import(self, status):
+		self.project = get_or_create_project("Test Project")
 		return frappe.get_doc(
 			{
 				"doctype": "Wikify Import",
 				"import_title": "Stop Test Import",
-				"project": get_or_create_project("Test Project"),
+				"project": self.project,
 				"pdf": "/private/files/x.pdf",
 				"source_document": self.sd.name,
 				"status": status,
