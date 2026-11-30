@@ -268,6 +268,7 @@ class TestSectionInvalidation(FrappeTestCase):
 	def tearDown(self):
 		frappe.cache().delete_value(events.pending_key(self.project.name))
 		_cleanup._delete_document_rows(self.source_document.name)
+		frappe.delete_doc("Wikify Project", self.project.name, force=True, ignore_permissions=True)
 		# nosemgrep
 		frappe.db.commit()
 
