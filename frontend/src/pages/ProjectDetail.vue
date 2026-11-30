@@ -69,16 +69,16 @@ watch(
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
 					<Button
-						variant="ghost"
-						icon="lucide-settings"
-						aria-label="Project settings"
-						:route="{ name: 'ProjectSettings', params: { name } }"
-					/>
-					<Button
 						variant="solid"
 						theme="gray"
 						v-bind="actionButtonProps(isMobile, 'lucide-plus', 'New Document')"
 						@click="showNewImport = true"
+					/>
+					<Button
+						variant="ghost"
+						icon="lucide-settings"
+						aria-label="Project settings"
+						:route="{ name: 'ProjectSettings', params: { name } }"
 					/>
 				</div>
 			</template>
