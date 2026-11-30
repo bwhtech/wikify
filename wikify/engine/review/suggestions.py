@@ -150,7 +150,7 @@ def use_candidate(page: dict, candidate: dict) -> dict:
 	if current is not None:
 		detail += f". The version in use scores {current:.2f}."
 	if candidate["source"] == "preview" and page.preview_instruction:
-		detail += f' You asked: "{page.preview_instruction}".'
+		detail += f' You asked: "{page.preview_instruction.rstrip(".")}".'
 	return suggestion(
 		"use_candidate",
 		USE_LABELS.get(candidate["source"], "Use the other version"),

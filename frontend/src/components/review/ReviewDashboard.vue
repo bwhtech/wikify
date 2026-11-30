@@ -245,11 +245,9 @@ function decisionLabel(decision) {
 									/>
 									<span class="truncate">{{ issue.suggested }}</span>
 								</span>
-								<Badge
-									v-bind="severityBadge(issue)"
-									variant="subtle"
-									class="shrink-0"
-								/>
+								<span class="flex w-28 shrink-0 justify-end">
+									<Badge v-bind="severityBadge(issue)" variant="subtle" />
+								</span>
 							</button>
 						</div>
 					</div>

@@ -280,6 +280,7 @@ function decisionText(decision) {
 				</div>
 				<img
 					v-if="image"
+					:key="image.image"
 					:src="image.image"
 					:alt="`PDF page ${image.page_no}`"
 					class="mx-auto w-full max-w-[240px] rounded-sm border border-outline-gray-2 bg-surface-white shadow-sm lg:max-w-none"
