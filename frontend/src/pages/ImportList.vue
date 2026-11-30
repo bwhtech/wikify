@@ -98,7 +98,7 @@ onUnmounted(() => {
 	window.removeEventListener("drop", swallowDrop);
 });
 
-const GRID = "grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5";
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-4";
 
 function fmtDate(d) {
 	if (!d) return "";
