@@ -8,7 +8,6 @@ from wikify.api.sections import assert_not_published
 from wikify.engine import preview_wiki as _preview_wiki
 from wikify.jobs import generate as generate_job
 from wikify.jobs._util import IMPORT_JOB_TIMEOUT, import_job_id, log, publish_progress
-from wikify.seed import seed_uncategorized_project
 
 MAX_BATCH = 25
 
@@ -38,13 +37,13 @@ def _create_import(pdf_file_url: str, title: str, project: str) -> str:
 
 
 @frappe.whitelist(methods=["POST"])
-def start_import(pdf_file_url: str, title: str, project: str | None = None) -> str:
+def start_import(pdf_file_url: str, title: str, project: str) -> str:
 	assert_readable_file(pdf_file_url)
-	return _create_import(pdf_file_url, title, project or seed_uncategorized_project())
+	return _create_import(pdf_file_url, title, project)
 
 
 @frappe.whitelist(methods=["POST"])
-def start_imports(files: list[dict] | str, project: str | None = None) -> list[str]:
+def start_imports(files: list[dict] | str, project: str) -> list[str]:
 	if isinstance(files, str):
 		files = frappe.parse_json(files)
 	if not files:
@@ -58,7 +57,6 @@ def start_imports(files: list[dict] | str, project: str | None = None) -> list[s
 	for uploaded_file in files:
 		assert_readable_file(uploaded_file["file_url"])
 
-	project = project or seed_uncategorized_project()
 	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
 
 

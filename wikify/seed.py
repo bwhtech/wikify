@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import frappe
 
-UNCATEGORIZED = "Uncategorized"
-
 SECTION_TYPES: list[tuple[str, str, str, str]] = [
 	(
 		"staff_roles_and_responsibilities",
@@ -114,18 +112,3 @@ def seed_section_types() -> None:
 				"is_other": 1 if type_name == "other" else 0,
 			}
 		).insert(ignore_permissions=True)
-
-
-def seed_uncategorized_project() -> str:
-	existing = frappe.db.get_value("Wikify Project", {"is_default": 1}, "name")
-	if existing:
-		return existing
-	doc = frappe.get_doc(
-		{
-			"doctype": "Wikify Project",
-			"project_name": UNCATEGORIZED,
-			"description": "Catch-all for unfiled documents.",
-			"is_default": 1,
-		}
-	).insert(ignore_permissions=True)
-	return doc.name

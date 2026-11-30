@@ -7,7 +7,7 @@ from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, now_datetime
 
 from wikify.jobs import stalled
-from wikify.seed import seed_uncategorized_project
+from wikify.tests._projects import get_or_create_project
 
 
 class TestStalledImports(FrappeTestCase):
@@ -19,7 +19,7 @@ class TestStalledImports(FrappeTestCase):
 			{
 				"doctype": "Wikify Import",
 				"import_title": "Stalled Test Import",
-				"project": seed_uncategorized_project(),
+				"project": get_or_create_project("Test Project"),
 				"pdf": "/private/files/x.pdf",
 				"source_document": source_document.name,
 				"status": status,

@@ -9,7 +9,6 @@ from frappe.tests.utils import FrappeTestCase
 
 from wikify.api import imports as imports_api
 from wikify.jobs._util import import_job_id
-from wikify.seed import seed_uncategorized_project
 
 
 def make_file(file_name: str) -> str:
@@ -65,12 +64,9 @@ class TestImportsApi(FrappeTestCase):
 		count = frappe.db.get_value("Wikify Project", self.project.name, "import_count")
 		self.assertEqual(count, 3)
 
-	def test_defaults_to_the_uncategorized_project(self):
-		default = seed_uncategorized_project()
-		with patch.object(frappe, "enqueue"):
-			names = imports_api.start_imports(_files(2))
-		for name in names:
-			self.assertEqual(frappe.db.get_value("Wikify Import", name, "project"), default)
+	def test_project_is_required(self):
+		with patch.object(frappe, "enqueue"), self.assertRaises(frappe.ValidationError):
+			imports_api.start_imports(_files(1), project="")
 
 	def test_json_string_payload_parses(self):
 		with patch.object(frappe, "enqueue"):

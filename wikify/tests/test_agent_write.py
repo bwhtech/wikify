@@ -17,6 +17,7 @@ from wikify.agent.tools import tree as tt
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
 from wikify.tests import _cleanup
+from wikify.tests._projects import get_or_create_project
 
 _PNG = (
 	b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
@@ -353,7 +354,7 @@ class TestAgentWrite(FrappeTestCase):
 		)
 		self.assertTrue(any("NOT EXECUTED" in c for c in tool_msg))
 
-		project = frappe.db.get_value("Wikify Project", {"is_default": 1}, "name")
+		project = get_or_create_project("Write Test Project")
 		frappe.get_doc(
 			{
 				"doctype": "Wikify Import",

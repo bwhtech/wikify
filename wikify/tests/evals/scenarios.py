@@ -83,7 +83,7 @@ def _attach_pdf(fx: Fixture) -> str:
 	import fitz
 	from frappe.utils.file_manager import save_file
 
-	from wikify.seed import seed_uncategorized_project
+	from wikify.tests._projects import get_or_create_project
 	from wikify.tests.evals.harness import _PAGES
 
 	pdf = fitz.open()
@@ -96,7 +96,7 @@ def _attach_pdf(fx: Fixture) -> str:
 
 	imp = frappe.new_doc("Wikify Import")
 	imp.import_title = f"EVAL import {fx.sd}"
-	imp.project = seed_uncategorized_project()
+	imp.project = get_or_create_project("Eval Project")
 	imp.pdf = "placeholder"
 	imp.source_document = fx.sd
 	imp.status = "Review"

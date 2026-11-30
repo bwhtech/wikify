@@ -1,9 +1,8 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 
-"""Slice 10 — project hierarchy: the Wikify Project DocType guards, the seed/backfill of
-the "Uncategorized" catch-all, the denormalized import_count + project_name, and the
-project-scoped Explore filter.
+"""Slice 10 — project hierarchy: the Wikify Project DocType guards, the denormalized
+import_count + project_name, and the project-scoped Explore filter.
 """
 
 import frappe
@@ -13,7 +12,7 @@ from wikify.api import explore as explore_api
 from wikify.api import projects as projects_api
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
-from wikify.seed import seed_section_types, seed_uncategorized_project
+from wikify.seed import seed_section_types
 
 
 def _sec(title, ptype):
@@ -29,26 +28,6 @@ def _sec(title, ptype):
 
 
 class TestProjects(FrappeTestCase):
-	def test_seed_is_idempotent(self):
-		"""seed_uncategorized_project get-or-creates exactly one is_default project."""
-		first = seed_uncategorized_project()
-		second = seed_uncategorized_project()
-		self.assertEqual(first, second)
-		self.assertEqual(frappe.db.count("Wikify Project", {"is_default": 1}), 1)
-
-	def test_single_default_guard(self):
-		"""A second is_default project is rejected by validate."""
-		seed_uncategorized_project()
-		with self.assertRaises(frappe.ValidationError):
-			frappe.get_doc(
-				{"doctype": "Wikify Project", "project_name": "Another Default", "is_default": 1}
-			).insert(ignore_permissions=True)
-
-	def test_cannot_delete_default(self):
-		default = seed_uncategorized_project()
-		with self.assertRaises(frappe.ValidationError):
-			frappe.delete_doc("Wikify Project", default)
-
 	def test_cannot_delete_non_empty_project(self):
 		name = projects_api.create_project("Has Imports")
 		imp = frappe.get_doc(
@@ -87,11 +66,11 @@ class TestProjects(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			projects_api.create_project("   ")
 
-	def test_list_projects_pins_default_first(self):
-		seed_uncategorized_project()
+	def test_list_projects_sorts_by_name(self):
 		projects_api.create_project("Zeta")
-		rows = projects_api.list_projects()
-		self.assertTrue(rows[0]["is_default"])
+		projects_api.create_project("Alpha")
+		names = [row["project_name"] for row in projects_api.list_projects()]
+		self.assertEqual(names, sorted(names))
 
 	def test_explore_scopes_to_project(self):
 		"""type_summary / sections_by_type honour the project filter via denormalized docs."""

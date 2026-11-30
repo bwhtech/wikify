@@ -14,7 +14,7 @@ from frappe.tests.utils import FrappeTestCase
 from wikify.api import sections as api
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
-from wikify.seed import seed_uncategorized_project
+from wikify.tests._projects import get_or_create_project
 
 
 def _sec(title, level, path, p_start, p_end):
@@ -49,7 +49,7 @@ class TestSectionEdits(FrappeTestCase):
 				"import_title": "Edit Test",
 				"pdf": "/files/none.pdf",
 				"status": status,
-				"project": seed_uncategorized_project(),
+				"project": get_or_create_project("Test Project"),
 				"source_document": self.sd.name,
 			}
 		).insert(ignore_permissions=True)

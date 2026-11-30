@@ -6,6 +6,7 @@ import fitz
 import frappe
 
 from wikify.tests import _cleanup
+from wikify.tests._projects import get_or_create_project
 
 PNG = (
 	b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
@@ -34,7 +35,7 @@ def add_document_with_pdf(test_case, title: str, project: str | None = None):
 		{
 			"doctype": "Wikify Import",
 			"import_title": f"{title} Import",
-			"project": project or frappe.db.get_value("Wikify Project", {"is_default": 1}, "name"),
+			"project": project or get_or_create_project("Figures Project"),
 			"pdf": pdf_file.file_url,
 			"source_document": source_document.name,
 		}

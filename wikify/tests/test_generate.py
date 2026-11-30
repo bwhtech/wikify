@@ -14,8 +14,8 @@ from wikify.engine.generate import DATA_MAX_LENGTH, sync_section
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.loader.wiki import rewrite_page_refs, slugify
 from wikify.jobs import generate as generate_job
-from wikify.seed import seed_uncategorized_project
 from wikify.tests import _cleanup
+from wikify.tests._projects import get_or_create_project
 
 
 def _sec(title, level, path, p_start, p_end, markdown=None):
@@ -302,7 +302,7 @@ class TestWikiGenerate(FrappeTestCase):
 			{
 				"doctype": "Wikify Import",
 				"import_title": "Stop Test Import",
-				"project": seed_uncategorized_project(),
+				"project": get_or_create_project("Test Project"),
 				"pdf": "/private/files/x.pdf",
 				"source_document": self.sd.name,
 				"status": status,

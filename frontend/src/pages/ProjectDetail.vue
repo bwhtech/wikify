@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, useDoc } from "frappe-ui";
+import { Button, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import ImportList from "@/pages/ImportList.vue";
 import NewImportDialog from "@/components/NewImportDialog.vue";
@@ -65,14 +65,6 @@ watch(
 						project.doc?.project_name || name
 					}}</span>
 				</nav>
-				<Badge
-					v-if="project.doc?.is_default"
-					label="Default"
-					theme="gray"
-					variant="subtle"
-					size="sm"
-					class="shrink-0"
-				/>
 			</div>
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">

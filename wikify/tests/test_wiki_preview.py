@@ -15,7 +15,7 @@ from frappe.tests.utils import FrappeTestCase
 from wikify.api import wiki as api
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
-from wikify.seed import seed_uncategorized_project
+from wikify.tests._projects import get_or_create_project
 
 
 def _sec(title, level, path, p_start, p_end, markdown):
@@ -31,7 +31,7 @@ def _sec(title, level, path, p_start, p_end, markdown):
 
 class TestWikiPreview(FrappeTestCase):
 	def setUp(self):
-		self.project = seed_uncategorized_project()
+		self.project = get_or_create_project("Preview Project")
 		self.sd = frappe.get_doc(
 			{
 				"doctype": "Source Document",
@@ -75,7 +75,7 @@ class TestWikiPreview(FrappeTestCase):
 		out = api.render_section_preview(self.by_title["1. Intro"])
 		self.assertEqual(out["title"], "1. Intro")
 		# Project > Document > hierarchy_path (root section == its own title here).
-		self.assertEqual(out["breadcrumb"], ["Uncategorized", "Preview Manual", "1. Intro"])
+		self.assertEqual(out["breadcrumb"], ["Preview Project", "Preview Manual", "1. Intro"])
 
 	def test_renders_with_wiki_renderer(self):
 		out = api.render_section_preview(self.by_title["2. Diagrams"])

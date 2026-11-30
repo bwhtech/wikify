@@ -23,16 +23,13 @@ const isMobile = useIsMobile();
 // Global landing — the agent opens with no default attachment here.
 onMounted(clearAgentContext);
 
-// Default "Uncategorized" is pinned first through the is_default ordering.
 const projects = useList({
 	doctype: "Wikify Project",
-	fields: ["name", "project_name", "description", "status", "is_default", "import_count"],
-	orderBy: "is_default desc, project_name asc",
+	fields: ["name", "project_name", "description", "status", "import_count"],
+	orderBy: "project_name asc",
 	limit: 100,
 });
 
-// Archived projects are hidden by default; toggle reveals them (the seeded "Uncategorized"
-// default is never archivable, so it always shows).
 const showArchived = ref(false);
 const visibleProjects = computed(() =>
 	(projects.data || []).filter((p) => showArchived.value || p.status !== "Archived")
@@ -169,14 +166,7 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 											{{ item.project_name }}
 										</p>
 										<Badge
-											v-if="item.is_default"
-											label="Default"
-											theme="gray"
-											variant="subtle"
-											size="sm"
-										/>
-										<Badge
-											v-else-if="item.status === 'Archived'"
+											v-if="item.status === 'Archived'"
 											label="Archived"
 											theme="orange"
 											variant="subtle"

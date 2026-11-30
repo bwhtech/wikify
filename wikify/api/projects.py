@@ -3,8 +3,6 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
-from wikify.seed import seed_uncategorized_project
-
 
 @frappe.whitelist(methods=["POST"])
 def create_project(project_name: str, description: str = "") -> str:
@@ -54,13 +52,7 @@ def list_projects() -> list[dict]:
 			"project_name",
 			"description",
 			"status",
-			"is_default",
 			"import_count",
 		],
-		order_by="is_default desc, project_name asc",
+		order_by="project_name asc",
 	)
-
-
-@frappe.whitelist()
-def default_project() -> str:
-	return seed_uncategorized_project()
