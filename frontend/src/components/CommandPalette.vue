@@ -116,7 +116,7 @@ const contextActions = computed(() => {
 			"project-settings",
 			`${project.label} settings`,
 			"lucide-sliders-horizontal",
-			go({ name: "ProjectSettings", params }),
+			go({ name: "ProjectDetail", params, query: { settings: 1 } }),
 			"project configure context prompt model"
 		),
 	];

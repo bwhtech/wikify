@@ -19,9 +19,11 @@ const routes = [
 	},
 	{
 		path: "/project/:name/settings",
-		name: "ProjectSettings",
-		component: () => import("@/components/ProjectSettings.vue"),
-		props: true,
+		redirect: (to) => ({
+			name: "ProjectDetail",
+			params: { name: to.params.name },
+			query: { settings: 1 },
+		}),
 	},
 	{
 		path: "/project/:name/graph",

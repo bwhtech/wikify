@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Button, ErrorMessage, FormControl, toast, useCall, useDoc } from "frappe-ui";
-import AppPageHeader from "@/components/AppPageHeader.vue";
+import { Button, Dialog, ErrorMessage, FormControl, toast, useCall, useDoc } from "frappe-ui";
 
+const open = defineModel("open", { type: Boolean, default: false });
 const props = defineProps({
 	name: { type: String, required: true },
 });
+const emit = defineEmits(["saved"]);
 
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
 
@@ -30,9 +31,9 @@ const form = ref({
 });
 
 watch(
-	() => project.doc,
-	(doc) => {
-		if (!doc) return;
+	[() => project.doc, open],
+	([doc, isOpen]) => {
+		if (!doc || !isOpen) return;
 		form.value = {
 			project_name: doc.project_name || "",
 			description: doc.description || "",
@@ -50,6 +51,8 @@ const save = useCall({
 	immediate: false,
 	onSuccess() {
 		project.reload();
+		open.value = false;
+		emit("saved");
 		toast.success("Project settings saved");
 	},
 });
@@ -68,34 +71,9 @@ function submit() {
 </script>
 
 <template>
-	<div>
-		<AppPageHeader>
-			<div class="flex min-w-0 items-center gap-2">
-				<Button
-					variant="ghost"
-					icon="lucide-arrow-left"
-					:route="{ name: 'ProjectDetail', params: { name } }"
-				/>
-				<nav class="flex min-w-0 items-center gap-1.5 text-base">
-					<RouterLink
-						:to="{ name: 'Projects' }"
-						class="hidden text-ink-gray-5 hover:text-ink-gray-7 lg:block"
-						>Projects</RouterLink
-					>
-					<span class="hidden text-ink-gray-4 lg:block" aria-hidden="true">/</span>
-					<RouterLink
-						:to="{ name: 'ProjectDetail', params: { name } }"
-						class="truncate text-ink-gray-5 hover:text-ink-gray-7"
-						>{{ project.doc?.project_name || name }}</RouterLink
-					>
-					<span class="shrink-0 text-ink-gray-4" aria-hidden="true">/</span>
-					<span class="shrink-0 text-ink-gray-9">Settings</span>
-				</nav>
-			</div>
-		</AppPageHeader>
-
-		<div class="body-container pt-5 pb-40">
-			<div class="flex max-w-2xl flex-col gap-5">
+	<Dialog v-model:open="open" title="Project settings" size="xl" @close="save.reset()">
+		<template #default>
+			<div class="flex flex-col gap-5">
 				<FormControl
 					v-model="form.project_name"
 					label="Project name"
@@ -107,7 +85,7 @@ function submit() {
 					v-model="form.description"
 					label="Description"
 					type="textarea"
-					placeholder="Short blurb shown on the project card (optional)"
+					placeholder="Optional"
 				/>
 
 				<div>
@@ -144,18 +122,18 @@ function submit() {
 				/>
 
 				<ErrorMessage :message="save.error?.message" />
-
-				<div>
-					<Button
-						variant="solid"
-						theme="gray"
-						label="Save"
-						:loading="save.loading"
-						:disabled="!form.project_name.trim()"
-						@click="submit"
-					/>
-				</div>
 			</div>
-		</div>
-	</div>
+		</template>
+
+		<template #actions>
+			<Button
+				variant="solid"
+				theme="gray"
+				label="Save"
+				:loading="save.loading"
+				:disabled="!form.project_name.trim()"
+				@click="submit"
+			/>
+		</template>
+	</Dialog>
 </template>
