@@ -8,7 +8,6 @@ import {
 	Progress,
 	TabButtons,
 	Tabs,
-	dialog,
 	dayjs,
 	toast,
 	useCall,
@@ -17,8 +16,6 @@ import {
 } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useSocket } from "@/socket";
-import { useIsMobile } from "@/composables/useMediaQuery";
-import { actionButtonProps } from "@/utils/actionButton";
 import { statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import PageReview from "@/components/PageReview.vue";
@@ -34,7 +31,6 @@ const props = defineProps({
 
 const route = useRoute();
 const router = useRouter();
-const isMobile = useIsMobile();
 
 const imp = useDoc({ doctype: "Wikify Import", name: props.name });
 
@@ -88,17 +84,6 @@ const sortedLogs = computed(() =>
 );
 
 const status = computed(() => imp.doc?.status);
-const canRemediate = computed(
-	() => ["Review", "Failed"].includes(status.value) && !!imp.doc?.source_document
-);
-const canReclassify = computed(
-	() => !!imp.doc?.source_document && ["Review", "Graphed", "Stopped"].includes(status.value)
-);
-const reclassify = useCall({
-	url: "/api/v2/method/wikify.api.imports.reclassify",
-	method: "POST",
-	immediate: false,
-});
 function confirmDelete() {
 	const project = imp.doc?.project;
 	confirmDeleteDocument({
@@ -110,23 +95,6 @@ function confirmDelete() {
 					? { name: "ProjectDetail", params: { name: project } }
 					: { name: "Projects" }
 			),
-	});
-}
-
-function confirmReclassify() {
-	dialog.confirm({
-		title: "Reclassify sections",
-		message:
-			"Reclassify all sections? This runs the AI on every section and uses API credits.",
-		confirmLabel: "Reclassify",
-		async onConfirm() {
-			await reclassify.submit({ import_name: props.name });
-			if (reclassify.error) {
-				throw new Error(
-					reclassify.error?.messages?.[0] || "Could not start reclassification"
-				);
-			}
-		},
 	});
 }
 
@@ -205,16 +173,6 @@ const docAudit = computed(
 );
 function fmtCost(v) {
 	return v ? `$${Number(v).toFixed(4)}` : "—";
-}
-
-// Remediation — route flagged (or all) pages through cleanup/VLM, adopt the best.
-const remediate = useCall({
-	url: "/api/v2/method/wikify.api.imports.trigger_remediation",
-	method: "POST",
-	immediate: false,
-});
-function runRemediation(scope) {
-	remediate.submit({ import_name: props.name, scope });
 }
 
 // Realtime
@@ -339,34 +297,6 @@ const levelColor = { info: "text-ink-gray-7", warn: "text-ink-amber-6", error: "
 			</div>
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
-					<Dropdown
-						v-if="canRemediate || canReclassify"
-						:options="[
-							{
-								label: 'Remediate flagged',
-								onClick: () => runRemediation('flagged'),
-								condition: () => canRemediate,
-							},
-							{
-								label: 'Remediate all pages',
-								onClick: () => runRemediation('all'),
-								condition: () => canRemediate,
-							},
-							{
-								label: 'Reclassify sections',
-								onClick: confirmReclassify,
-								condition: () => canReclassify,
-							},
-						]"
-					>
-						<Button
-							variant="solid"
-							theme="gray"
-							v-bind="actionButtonProps(isMobile, 'lucide-wand-sparkles', 'Actions')"
-							:icon-right="isMobile ? undefined : 'lucide-chevron-down'"
-							:loading="remediate.loading"
-						/>
-					</Dropdown>
 					<Dropdown
 						v-if="imp.doc && !isActive(status)"
 						:options="[
