@@ -10,6 +10,7 @@
   "project",
   "project_name",
   "pdf",
+  "thumbnail",
   "status",
   "column_break_status",
   "stage_progress",
@@ -51,6 +52,12 @@
    "fieldtype": "Attach",
    "label": "PDF",
    "reqd": 1
+  },
+  {
+   "fieldname": "thumbnail",
+   "fieldtype": "Attach Image",
+   "label": "Thumbnail",
+   "read_only": 1
   },
   {
    "default": "Draft",
@@ -126,7 +133,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-05 12:00:00.000000",
+ "modified": "2026-11-30 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Import",
@@ -150,5 +157,6 @@
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],
- "title_field": "import_title"
+ "title_field": "import_title",
+ "image_field": "thumbnail"
 }

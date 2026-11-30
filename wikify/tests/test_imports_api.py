@@ -64,6 +64,13 @@ class TestImportsApi(FrappeTestCase):
 		count = frappe.db.get_value("Wikify Project", self.project.name, "import_count")
 		self.assertEqual(count, 3)
 
+	def test_import_gets_a_webp_thumbnail_of_page_one(self):
+		with patch.object(frappe, "enqueue"):
+			[name] = imports_api.start_imports(_files(1), project=self.project.name)
+		thumbnail = frappe.db.get_value("Wikify Import", name, "thumbnail")
+		content = frappe.get_doc("File", {"file_url": thumbnail}).get_content()
+		self.assertEqual(content[8:12], b"WEBP")
+
 	def test_project_is_required(self):
 		with patch.object(frappe, "enqueue"), self.assertRaises(frappe.ValidationError):
 			imports_api.start_imports(_files(1), project="")

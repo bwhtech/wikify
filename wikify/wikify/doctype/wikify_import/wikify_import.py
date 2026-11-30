@@ -3,16 +3,36 @@
 
 from __future__ import annotations
 
+import io
+
 import frappe
+import pymupdf
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils.file_manager import save_file
+from PIL import Image
 
 RUNNING_STATUSES = ("Queued", "Parsing", "Remediating", "Generating Wiki")
+THUMBNAIL_WIDTH = 480
 
 
 class WikifyImport(Document):
 	def after_insert(self) -> None:
 		update_import_count(self.project)
+		self.make_thumbnail()
+
+	def make_thumbnail(self) -> None:
+		# A broken PDF still imports; the parse job reports it properly.
+		try:
+			pdf_path = frappe.get_doc("File", {"file_url": self.pdf}).get_full_path()
+			webp = render_thumbnail(pdf_path)
+		except Exception:
+			frappe.log_error(f"Thumbnail failed for {self.name}")
+			return
+		file_doc = save_file(
+			f"{self.name}-thumbnail.webp", webp, self.doctype, self.name, df="thumbnail", is_private=1
+		)
+		self.db_set("thumbnail", file_doc.file_url)
 
 	def on_trash(self) -> None:
 		if self.status in RUNNING_STATUSES:
@@ -35,3 +55,14 @@ def update_import_count(project: str | None, excluding: str | None = None) -> No
 	if excluding:
 		filters["name"] = ["!=", excluding]
 	frappe.db.set_value("Wikify Project", project, "import_count", frappe.db.count("Wikify Import", filters))
+
+
+def render_thumbnail(pdf_path: str) -> bytes:
+	with pymupdf.open(pdf_path) as document:
+		page = document[0]
+		scale = THUMBNAIL_WIDTH / page.rect.width
+		pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+	image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+	buffer = io.BytesIO()
+	image.save(buffer, "WEBP", quality=80)
+	return buffer.getvalue()
