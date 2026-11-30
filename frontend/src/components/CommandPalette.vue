@@ -7,7 +7,6 @@ import { PALETTE_SHORTCUT, loadRecents, recents } from "@/data/commandPalette";
 import { DESTINATIONS } from "@/data/navigation";
 import { openSettings } from "@/data/settingsRoute";
 import { SETTINGS_TABS } from "@/data/settingsTabs";
-import { useRagAsk } from "@/composables/useRag";
 import { THEMES, useTheme } from "@/utils/useTheme";
 import { MIN_QUERY_LENGTH, flattenGroups, rankGroups } from "@/utils/paletteRanking";
 
@@ -25,7 +24,6 @@ const ENTITY_ICONS = { project: "lucide-folder", import: "lucide-file-text" };
 const route = useRoute();
 const router = useRouter();
 const { currentTheme, setTheme } = useTheme();
-const { question, streaming, ask, newConversation } = useRagAsk();
 
 const query = ref("");
 const activeKey = ref(null);
@@ -78,10 +76,6 @@ const contextProject = computed(() =>
 	route.params.name && agentContext.project ? agentContext.project : null
 );
 
-const projectLabels = computed(
-	() => new Map((projects.data || []).map((p) => [p.name, p.project_name]))
-);
-
 function go(to) {
 	return () => router.push(to);
 }
@@ -104,17 +98,6 @@ function isCurrentPage(entry) {
 
 function action(key, label, icon, run, synonyms = "", extra = {}) {
 	return { key: `action:${key}`, label, icon, run, search: `${label} ${synonyms}`, ...extra };
-}
-
-async function askWiki(text) {
-	await router.push({ name: "AskWiki" });
-	if (streaming.value) {
-		question.value = text;
-		return;
-	}
-	newConversation();
-	question.value = text;
-	ask();
 }
 
 const contextActions = computed(() => {
@@ -154,13 +137,6 @@ const actions = computed(() => [
 		"lucide-folder-plus",
 		go({ name: "Projects", query: { new: 1 } }),
 		"create project add"
-	),
-	action(
-		"new-chat",
-		"New conversation",
-		"lucide-message-square-plus",
-		() => router.push({ name: "AskWiki" }).then(() => !streaming.value && newConversation()),
-		"ask chat question"
 	),
 	action(
 		"assistant",
@@ -240,38 +216,7 @@ const sourceGroups = computed(() => {
 				})
 			),
 		},
-		{
-			id: "conversations",
-			title: "Conversations",
-			long: true,
-			onlyWithQuery: true,
-			items: (serverRows.conversations || []).map((row) => ({
-				key: `conversation:${row.name}`,
-				label: row.title,
-				sub: projectLabels.value.get(row.project) || "",
-				icon: "lucide-messages-square",
-				project: row.project,
-				search: row.title,
-				run: go({ name: "AskWiki", params: { conversationId: row.name } }),
-			})),
-		},
 		{ id: "actions", title: "Actions", items: actions.value },
-		{
-			id: "ask",
-			title: "Ask the wiki",
-			unranked: true,
-			onlyWithQuery: true,
-			items: text
-				? [
-						{
-							key: "ask",
-							label: `Ask “${text}”`,
-							icon: "lucide-message-circle-question",
-							run: () => askWiki(text),
-						},
-				  ]
-				: [],
-		},
 	].filter((group) => !(group.onlyWithoutQuery && text));
 });
 
@@ -328,7 +273,7 @@ function reset() {
 				aria-autocomplete="list"
 				aria-controls="palette-listbox"
 				:aria-activedescendant="activeItem ? optionId(activeItem) : undefined"
-				placeholder="Search projects, imports, actions… or ask a question"
+				placeholder="Search projects, imports and actions…"
 				autocomplete="off"
 				spellcheck="false"
 				class="h-12 w-full border-none bg-transparent px-0 text-base text-ink-gray-8 placeholder-ink-gray-4 focus:ring-0"

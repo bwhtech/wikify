@@ -9,11 +9,6 @@ import {
 
 const routes = [
 	{
-		path: "/dashboard",
-		name: "Dashboard",
-		component: () => import("@/pages/Dashboard.vue"),
-	},
-	{
 		path: "/",
 		name: "Projects",
 		component: () => import("@/pages/ProjectList.vue"),
@@ -57,18 +52,6 @@ const routes = [
 		name: "ImportDetail",
 		component: () => import("@/pages/ImportDetail.vue"),
 		props: true,
-	},
-	{
-		// The conversation id rides in the path so a refresh, a bookmark or a pasted link
-		// reopens the thread rather than dropping it.
-		path: "/ask/:conversationId?",
-		name: "AskWiki",
-		component: () => import("@/pages/AskWiki.vue"),
-	},
-	{
-		path: "/explore",
-		name: "Explore",
-		component: () => import("@/pages/ExploreGlobal.vue"),
 	},
 	// No component: the page the dialog was opened over stays mounted behind it.
 	{ path: "/settings", redirect: `/settings/${DEFAULT_SETTINGS_TAB}` },

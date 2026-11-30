@@ -5,8 +5,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from wikify.api import palette
 from wikify.api import projects as projects_api
-from wikify.rag import history
-from wikify.tests.test_ask_history import make_result, make_user
+from wikify.tests.test_ask_history import make_user
 
 OTHER_USER = "palette-other@example.com"
 
@@ -47,23 +46,9 @@ class TestPaletteSearch(FrappeTestCase):
 
 	def test_short_query_returns_nothing(self):
 		make_import(f"X {self.tag}", self.project)
-		self.assertEqual(palette.search(" x "), {"imports": [], "conversations": []})
+		self.assertEqual(palette.search(" x "), {"imports": []})
 
 	def test_imports_hidden_without_read_permission(self):
 		make_import(f"Restricted {self.tag}", self.project)
 		frappe.set_user(make_user(OTHER_USER))
 		self.assertEqual(self.names(self.tag, "imports"), [])
-
-	def test_conversation_matches_on_title(self):
-		session = history.record_turn(None, f"Which roles exist {self.tag}?", make_result())
-		self.assertIn(session, self.names(self.tag, "conversations"))
-
-	def test_conversation_hidden_from_another_user(self):
-		session = history.record_turn(None, f"Private question {self.tag}", make_result())
-		frappe.set_user(make_user(OTHER_USER))
-		self.assertNotIn(session, self.names(self.tag, "conversations"))
-
-	def test_conversation_shown_to_its_owner(self):
-		frappe.set_user(make_user(OTHER_USER))
-		session = history.record_turn(None, f"My own question {self.tag}", make_result())
-		self.assertIn(session, self.names(self.tag, "conversations"))

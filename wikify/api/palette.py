@@ -4,17 +4,15 @@ import frappe
 
 MIN_QUERY_LENGTH = 2
 IMPORT_LIMIT = 20
-CONVERSATION_LIMIT = 10
 
 
 @frappe.whitelist()
 def search(query: str) -> dict:
 	query = query.strip()
 	if len(query) < MIN_QUERY_LENGTH:
-		return {"imports": [], "conversations": []}
+		return {"imports": []}
 	return {
 		"imports": find("Wikify Import", query, ["project", "status"], IMPORT_LIMIT),
-		"conversations": find("Wikify Ask Session", query, ["project"], CONVERSATION_LIMIT),
 	}
 
 

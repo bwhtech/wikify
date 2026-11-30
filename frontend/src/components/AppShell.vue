@@ -83,12 +83,11 @@ const searchItem = {
 	onClick: () => (paletteOpen.value = true),
 };
 
-const sections = computed(() => [{ label: "", items: [...destinations.value, searchItem] }]);
+const sections = computed(() => [{ label: "", items: [searchItem, ...destinations.value] }]);
 
 // Full-height, multi-pane routes own their own scroll (graph canvas, split review,
 // tabbed import). Everything else scrolls as one page inside the shell's scroll area.
-// Ask owns its scrolling: the transcript scrolls, the composer under it does not.
-const FIXED_HEIGHT_ROUTES = ["Explore", "ProjectGraph", "ImportGraph", "AskWiki"];
+const FIXED_HEIGHT_ROUTES = ["ProjectGraph", "ImportGraph"];
 const pageScroll = computed(() => !FIXED_HEIGHT_ROUTES.includes(route.name));
 
 const collapsed = ref(localStorage.getItem("sidebar-collapsed") === "true");
