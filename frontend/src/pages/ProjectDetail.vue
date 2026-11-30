@@ -81,7 +81,7 @@ watch(
 					<Button
 						variant="ghost"
 						icon="lucide-settings"
-						aria-label="Project settings"
+						label="Project settings"
 						@click="showSettings = true"
 					/>
 				</div>

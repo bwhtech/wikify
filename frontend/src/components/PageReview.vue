@@ -440,7 +440,7 @@ function fmtDelta(v) {
 									size="sm"
 									variant="ghost"
 									icon="lucide-arrow-left"
-									aria-label="Back to pages"
+									label="Back to pages"
 									@click="showDetail = false"
 								/>
 								<span class="text-base font-medium text-ink-gray-9"
@@ -605,7 +605,7 @@ function fmtDelta(v) {
 										:key="t.key"
 										:icon="t.icon"
 										:tooltip="t.label"
-										:aria-label="t.label"
+										:label="t.label"
 										size="sm"
 										:variant="activeTab === t.key ? 'subtle' : 'ghost'"
 										@click="activeTab = t.key"
@@ -627,7 +627,7 @@ function fmtDelta(v) {
 												icon="lucide-more-horizontal"
 												size="sm"
 												variant="ghost"
-												aria-label="Markdown source"
+												label="Markdown source"
 											/>
 										</Dropdown>
 									</div>
@@ -664,7 +664,7 @@ function fmtDelta(v) {
 								:key="t.key"
 								:icon="t.icon"
 								:tooltip="t.label"
-								:aria-label="t.label"
+								:label="t.label"
 								size="sm"
 								:variant="activeTab === t.key ? 'subtle' : 'ghost'"
 								@click="activeTab = t.key"
@@ -689,7 +689,7 @@ function fmtDelta(v) {
 										icon="lucide-more-horizontal"
 										size="sm"
 										variant="ghost"
-										aria-label="Markdown source"
+										label="Markdown source"
 									/>
 								</Dropdown>
 							</div>

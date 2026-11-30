@@ -87,7 +87,7 @@ function onBodyClick(e) {
 					size="sm"
 					variant="ghost"
 					icon="lucide-arrow-left"
-					aria-label="Back to sections"
+					label="Back to sections"
 					@click="emit('back')"
 				/>
 				<nav class="flex min-w-0 flex-1 items-center gap-1 text-xs text-ink-gray-5">
