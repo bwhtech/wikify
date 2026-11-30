@@ -151,14 +151,6 @@ function openReview() {
 	router.push({ name: "ImportDetail", params: { name: props.name, tab: "review" } });
 }
 
-function openPage(pageNo) {
-	router.push({
-		name: "ImportDetail",
-		params: { name: props.name, tab: "pages" },
-		query: { page: String(pageNo) },
-	});
-}
-
 // Document-level audit score + LLM spend (0.4 slice 23) live on Source Document.
 const sdStats = useList({
 	doctype: "Source Document",
@@ -325,7 +317,6 @@ const levelColor = { info: "text-ink-gray-7", warn: "text-ink-amber-6", error: "
 					:import-name="name"
 					:busy="reviewBusy"
 					:review="review"
-					@open-page="openPage"
 				/>
 
 				<!-- Overview -->

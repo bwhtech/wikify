@@ -1,68 +1,20 @@
 <script setup>
 import { computed, ref } from "vue";
-import {
-	Alert,
-	Badge,
-	Button,
-	Progress,
-	Skeleton,
-	TabButtons,
-	dayjs,
-	dialog,
-	toast,
-	useCall,
-} from "frappe-ui";
-import ReviewPageMap from "@/components/review/ReviewPageMap.vue";
+import { Alert, Badge, Skeleton, TabButtons, dayjs } from "frappe-ui";
 import { CATEGORIES, issueLocation, severityBadge } from "@/components/review/meta";
-import { plural } from "@/utils/format";
 
 const props = defineProps({
-	importName: { type: String, required: true },
 	review: { type: Object, default: null },
 	issues: { type: Array, default: () => [] },
 	loading: { type: Boolean, default: false },
 });
-const emit = defineEmits(["open", "open-page", "changed"]);
-
-const applySafe = useCall({
-	url: "/api/v2/method/wikify.api.review.apply_safe",
-	method: "POST",
-	immediate: false,
-});
-
-function confirmApplySafe() {
-	const count = summary.value.safe;
-	dialog.confirm({
-		title: `Apply ${plural(count, "safe fix", "safe fixes")}?`,
-		message:
-			"These only add missing markup, such as a table header line or a closing code fence. No text is rewritten, and each fix shows under Reviewed.",
-		confirmLabel: "Apply fixes",
-		async onConfirm() {
-			await applySafe.submit({ import_name: props.importName });
-			if (applySafe.error)
-				throw new Error(applySafe.error.messages?.[0] || "Could not apply");
-			toast.success(`Applied ${plural(applySafe.data.applied, "fix", "fixes")}`);
-			emit("changed");
-		},
-	});
-}
+const emit = defineEmits(["open"]);
 
 const summary = computed(() => props.review?.summary);
-const total = computed(() => (summary.value ? summary.value.open + summary.value.reviewed : 0));
-const progress = computed(() =>
-	total.value ? Math.round((summary.value.reviewed / total.value) * 100) : 100
-);
-
 const kpis = computed(() => {
 	const s = summary.value;
 	return [
-		{ label: "Pages parsed", value: s.pages },
-		{ label: "Ready for wiki", value: s.ready, hint: `${percent(s.ready, s.pages)} of pages` },
-		{
-			label: "Improved automatically",
-			value: s.improved,
-			hint: "vision or cleanup pass",
-		},
+		{ label: "Pages", value: s.pages },
 		{ label: "Needs review", value: s.open },
 		{ label: "Blocks publish", value: s.blocks, danger: s.blocks > 0 },
 	];
@@ -84,10 +36,6 @@ const groups = computed(() =>
 		.filter((g) => g.items.length)
 );
 
-function percent(part, whole) {
-	return whole ? `${Math.round((part / whole) * 100)}%` : "0%";
-}
-
 function decisionLabel(decision) {
 	if (decision.action === "accepted") return "Marked as fine";
 	return decision.outcome || "Fix applied";
@@ -104,27 +52,14 @@ function decisionLabel(decision) {
 		</template>
 
 		<template v-else-if="summary">
-			<section class="space-y-3">
-				<p v-if="summary.open" class="text-p-base text-ink-gray-7">
-					We parsed all {{ summary.pages }} pages. {{ summary.ready }} are ready for the
-					wiki. {{ plural(summary.open, "spot needs", "spots need") }} a decision from
-					you. Each one comes with a suggested fix.
-				</p>
-				<p v-else class="text-p-base text-ink-gray-7">
-					Nothing left to review. All {{ summary.pages }} pages are ready for the wiki.
-				</p>
-				<div v-if="total" class="flex items-center gap-3">
-					<Progress class="flex-1" :value="progress" size="sm" />
-					<span class="shrink-0 text-sm tabular-nums text-ink-gray-5">
-						{{ summary.reviewed }} of {{ total }} reviewed
-					</span>
-				</div>
-			</section>
-
 			<div
-				class="grid grid-cols-2 gap-y-4 rounded-md border border-outline-gray-1 py-4 sm:grid-cols-5 sm:divide-x sm:divide-outline-gray-2"
+				class="grid grid-cols-3 divide-x divide-outline-gray-2 rounded-md border border-outline-gray-1 py-4"
 			>
-				<div v-for="kpi in kpis" :key="kpi.label" class="px-4">
+				<div
+					v-for="kpi in kpis"
+					:key="kpi.label"
+					class="flex flex-col justify-between px-4"
+				>
 					<p class="text-sm text-ink-gray-5">{{ kpi.label }}</p>
 					<p
 						class="mt-1.5 text-2xl font-semibold tabular-nums"
@@ -132,7 +67,6 @@ function decisionLabel(decision) {
 					>
 						{{ kpi.value }}
 					</p>
-					<p v-if="kpi.hint" class="mt-1 text-xs text-ink-gray-5">{{ kpi.hint }}</p>
 				</div>
 			</div>
 
@@ -141,45 +75,6 @@ function decisionLabel(decision) {
 				theme="blue"
 				title="This wiki is published"
 				description="You can read the review, but fixes now happen in the Wiki app."
-			/>
-
-			<Alert
-				v-else-if="summary.blocks"
-				theme="red"
-				:title="`${plural(summary.blocks, 'spot blocks', 'spots block')} publishing`"
-				description="They would render broken or lose content on the wiki. Fix these first."
-			/>
-
-			<div
-				v-if="!review.read_only && summary.safe"
-				class="flex flex-col gap-3 rounded-md border border-outline-gray-1 bg-surface-gray-1 p-4 sm:flex-row sm:items-center"
-			>
-				<div class="flex flex-1 items-start gap-3">
-					<span
-						class="lucide-wand-sparkles mt-0.5 size-4 shrink-0 text-ink-gray-6"
-						aria-hidden="true"
-					/>
-					<div>
-						<p class="text-base font-medium text-ink-gray-8">
-							{{ plural(summary.safe, "spot has", "spots have") }} a safe, mechanical
-							fix
-						</p>
-						<p class="mt-1 text-p-sm text-ink-gray-6">
-							Adding a missing table header line or closing a code block. Nothing is
-							rewritten.
-						</p>
-					</div>
-				</div>
-				<Button
-					:label="`Apply ${plural(summary.safe, 'safe fix', 'safe fixes')}`"
-					@click="confirmApplySafe"
-				/>
-			</div>
-
-			<ReviewPageMap
-				:tiles="review.page_map"
-				@open="emit('open', $event)"
-				@open-page="emit('open-page', $event)"
 			/>
 
 			<section class="space-y-4">

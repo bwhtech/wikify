@@ -12,8 +12,6 @@ const props = defineProps({
 	// The import page loads the review once and shares it with the tree's approve check.
 	review: { type: Object, required: true },
 });
-const emit = defineEmits(["open-page"]);
-
 const route = useRoute();
 const router = useRouter();
 
@@ -48,12 +46,9 @@ function closeItem() {
 	/>
 	<ReviewDashboard
 		v-else
-		:import-name="importName"
-		@changed="review.reload()"
 		:review="review.data"
 		:issues="issues"
 		:loading="review.loading && !review.data"
 		@open="openItem"
-		@open-page="emit('open-page', $event)"
 	/>
 </template>

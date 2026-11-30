@@ -7,22 +7,6 @@ export const CATEGORIES = {
 	formatting: { label: "Formatting", icon: "lucide-code" },
 };
 
-export const TILE_CLASSES = {
-	clean: "bg-surface-gray-3",
-	improved: "bg-surface-blue-3",
-	review: "bg-surface-amber-5",
-	blocks: "bg-surface-red-5",
-	reviewed: "bg-surface-green-5",
-};
-
-export const TILE_LEGEND = [
-	{ state: "clean", label: "Clean" },
-	{ state: "improved", label: "Improved automatically" },
-	{ state: "review", label: "Needs review" },
-	{ state: "blocks", label: "Blocks publish" },
-	{ state: "reviewed", label: "Reviewed" },
-];
-
 export function severityBadge(issue) {
 	return issue.severity === "blocks"
 		? { label: "Blocks publish", theme: "red" }
