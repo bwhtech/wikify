@@ -28,8 +28,6 @@ const route = useRoute();
 const { resolvedTheme, toggleTheme, initializeTheme } = useTheme();
 const isMobile = useIsMobile();
 
-const BUG_REPORT_URL = "https://github.com/bwhtech/wikify/issues/new";
-
 const mobileMenuOpen = ref(false);
 
 const menuItems = computed(() => [
@@ -42,11 +40,6 @@ const menuItems = computed(() => [
 		label: resolvedTheme.value === "dark" ? "Light mode" : "Dark mode",
 		icon: resolvedTheme.value === "dark" ? "lucide-sun" : "lucide-moon",
 		onClick: toggleTheme,
-	},
-	{
-		label: "Report a bug",
-		icon: "lucide-bug",
-		onClick: () => window.open(BUG_REPORT_URL, "_blank", "noopener"),
 	},
 	{
 		label: "Log out",
