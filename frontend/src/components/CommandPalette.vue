@@ -119,13 +119,6 @@ const contextActions = computed(() => {
 			go({ name: "ProjectSettings", params }),
 			"project configure context prompt model"
 		),
-		action(
-			"project-graph",
-			`${project.label} graph`,
-			"lucide-waypoints",
-			go({ name: "ProjectGraph", params }),
-			"project graph map"
-		),
 	];
 });
 

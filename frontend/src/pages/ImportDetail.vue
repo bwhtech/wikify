@@ -339,12 +339,6 @@ const levelColor = { info: "text-ink-gray-7", warn: "text-ink-amber-6", error: "
 			</div>
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
-					<Button
-						v-if="imp.doc?.source_document"
-						variant="subtle"
-						v-bind="actionButtonProps(isMobile, 'lucide-waypoints', 'Graph')"
-						:route="{ name: 'ImportGraph', params: { name: props.name } }"
-					/>
 					<Dropdown
 						v-if="canRemediate || canReclassify"
 						:options="[

@@ -69,11 +69,6 @@ watch(
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
 					<Button
-						variant="subtle"
-						v-bind="actionButtonProps(isMobile, 'lucide-waypoints', 'Graph')"
-						:route="{ name: 'ProjectGraph', params: { name } }"
-					/>
-					<Button
 						variant="ghost"
 						icon="lucide-settings"
 						aria-label="Project settings"
