@@ -8,6 +8,7 @@ import {
 	ErrorMessage,
 	FormControl,
 	Skeleton,
+	TextInput,
 	useCall,
 	useList,
 } from "frappe-ui";
@@ -23,11 +24,15 @@ const isMobile = useIsMobile();
 // Global landing — the agent opens with no default attachment here.
 onMounted(clearAgentContext);
 
+const search = ref("");
+
 const projects = useList({
 	doctype: "Wikify Project",
 	fields: ["name", "project_name", "status", "import_count"],
+	filters: () => (search.value ? { project_name: ["like", `%${search.value}%`] } : {}),
 	orderBy: "project_name asc",
 	limit: 100,
+	refetch: true,
 });
 
 const showArchived = ref(false);
@@ -110,8 +115,24 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 		</AppPageHeader>
 
 		<div class="body-container pt-5 pb-40">
+			<div class="mb-3 flex justify-end">
+				<TextInput v-model="search" class="w-56" placeholder="Search projects">
+					<template #prefix>
+						<span class="lucide-search size-4" aria-hidden="true" />
+					</template>
+				</TextInput>
+			</div>
+
 			<div
-				v-if="!projects.loading && visibleProjects.length === 0"
+				v-if="!projects.loading && visibleProjects.length === 0 && search"
+				class="flex flex-col items-center justify-center gap-3 py-16 text-center"
+			>
+				<p class="text-base text-ink-gray-7">No projects match that search</p>
+				<p class="text-sm text-ink-gray-5">Try a different name.</p>
+			</div>
+
+			<div
+				v-else-if="!projects.loading && visibleProjects.length === 0"
 				class="flex flex-col items-center justify-center gap-3 py-16 text-center"
 			>
 				<div class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">
