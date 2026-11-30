@@ -25,7 +25,7 @@ onMounted(clearAgentContext);
 
 const projects = useList({
 	doctype: "Wikify Project",
-	fields: ["name", "project_name", "description", "status", "import_count"],
+	fields: ["name", "project_name", "status", "import_count"],
 	orderBy: "project_name asc",
 	limit: 100,
 });
@@ -160,22 +160,17 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 									class="lucide-folder size-4 shrink-0 text-ink-gray-5"
 									aria-hidden="true"
 								/>
-								<div class="min-w-0">
-									<div class="flex min-w-0 items-center gap-2">
-										<p class="truncate text-base text-ink-gray-8">
-											{{ item.project_name }}
-										</p>
-										<Badge
-											v-if="item.status === 'Archived'"
-											label="Archived"
-											theme="orange"
-											variant="subtle"
-											size="sm"
-										/>
-									</div>
-									<p class="truncate text-sm text-ink-gray-5">
-										{{ item.description || "No description" }}
+								<div class="flex min-w-0 items-center gap-2">
+									<p class="truncate text-base text-ink-gray-8">
+										{{ item.project_name }}
 									</p>
+									<Badge
+										v-if="item.status === 'Archived'"
+										label="Archived"
+										theme="orange"
+										variant="subtle"
+										size="sm"
+									/>
 								</div>
 							</div>
 						</ListCell>
@@ -202,7 +197,7 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 						v-model="newDescription"
 						label="Description"
 						type="textarea"
-						placeholder="Short blurb shown in the project list (optional)"
+						placeholder="Optional"
 					/>
 					<ErrorMessage :message="createProject.error?.message" />
 				</div>
