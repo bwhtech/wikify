@@ -176,7 +176,6 @@ onMounted(initializeTheme);
 							<SidebarItem
 								label="Assistant"
 								icon="lucide-sparkles"
-								:active="agentPanel.open"
 								@click="agentPanel.open = !agentPanel.open"
 							/>
 						</nav>
