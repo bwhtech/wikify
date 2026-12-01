@@ -17,7 +17,7 @@ MAX_INSTRUCTION = 2000
 @frappe.whitelist()
 def get_review(import_name: str) -> dict:
 	imp = _get_import(import_name, "read")
-	return {**ReviewQueue(imp.source_document).overview(), "read_only": imp.status == "Completed"}
+	return {**ReviewQueue(imp.source_document).overview(), "read_only": imp.status == "Published"}
 
 
 @frappe.whitelist()
@@ -29,7 +29,7 @@ def get_issue(import_name: str, issue_id: str) -> dict:
 	reading = detail["target"]["doctype"] == "Source Page" and is_job_enqueued(
 		preview_job_id(detail["target"]["name"])
 	)
-	return {**detail, "read_only": imp.status == "Completed", "reading": reading}
+	return {**detail, "read_only": imp.status == "Published", "reading": reading}
 
 
 @frappe.whitelist(methods=["POST"])

@@ -10,8 +10,8 @@ slice cuts through every layer it touches and ends in something you can demo.
 
 | # | Slice | Type | Blocked by | Status |
 |---|---|---|---|---|
-| 36 | Statuses: the four new options, `stage_label` per stage, the migration patch, badges on cards and the header | AFK | none | |
-| 37 | Draft wiki at parse end: `generate_wiki(publish=False)`, the Building wiki stage, `wiki_space` set by the job, the patch builds drafts for imports in review, `publish` API and the confirm | HITL | 36 | |
+| 36 | Statuses: the four new options, `stage_label` per stage, the migration patch, badges on cards and the header | AFK | none | ✅ |
+| 37 | Draft wiki at parse end: `generate_wiki` writes drafts, the Building wiki stage, `wiki_space` set by the job, the patch builds drafts for imports in review, `publish` API and the confirm | HITL | 36 | ✅ |
 | 38 | Three tabs: Overview with the PDF pane, Wiki tab on `Wiki Document`, Logs, route redirects, remove PDF, Pages, tree editing and the space picker | HITL | 37 | |
 | 39 | Fixes on the wiki: issue `target.wiki_document`, lint on wiki content, decision before and after, `apply` writes the wiki, Undo, Ask the assistant with wiki tools only | HITL | 38 | |
 | 40 | Agent and cleanup: wiki tree and edit tools replace section tools, Fix all job, remove dead APIs and components | HITL | 39 | |

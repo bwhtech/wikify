@@ -49,7 +49,7 @@ class TestImportsApi(FrappeTestCase):
 			self.assertEqual(imp.import_title, f"Doc {i}")
 			self.assertEqual(imp.pdf, files[i]["file_url"])
 			self.assertEqual(imp.project, self.project.name)
-			self.assertEqual(imp.status, "Queued")
+			self.assertEqual(imp.status, "Processing")
 
 		self.assertEqual(enqueue.call_count, 3)
 		for i, call in enumerate(enqueue.call_args_list):
@@ -191,7 +191,7 @@ class TestImportsApi(FrappeTestCase):
 			imports_api.trigger_remediation(name, scope="all")
 
 		status, error = frappe.db.get_value("Wikify Import", name, ["status", "error"])
-		self.assertEqual(status, "Remediating")
+		self.assertEqual(status, "Processing")
 		self.assertFalse(error)
 		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.remediate.run")
 		self.assertEqual(enqueue.call_args.kwargs["job_id"], import_job_id(name))
@@ -206,7 +206,7 @@ class TestImportsApi(FrappeTestCase):
 		enqueue.assert_not_called()
 
 	def test_remediation_rejects_an_import_that_is_not_in_review_or_failed(self):
-		for status in ("Parsing", "Remediating", "Graphed", "Completed"):
+		for status in ("Processing", "Published"):
 			name = self.make_import(status)
 			with (
 				patch.object(imports_api, "is_job_enqueued", return_value=False),

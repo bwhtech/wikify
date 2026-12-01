@@ -1,27 +1,21 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
-import { Badge, Button, Dropdown, Tree, dialog, useCall, useList, toast } from "frappe-ui";
+import { Badge, Dropdown, Tree, dialog, useCall, useList, toast } from "frappe-ui";
 import { Splitpanes, Pane } from "splitpanes";
 import "splitpanes/dist/splitpanes.css";
 import WikiPreview from "@/components/WikiPreview.vue";
-import WikiPublish from "@/components/WikiPublish.vue";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { setSection } from "@/data/agentContext";
-import { plural } from "@/utils/format";
 import { isPublished } from "@/utils/status";
 
 const props = defineProps({
 	sourceDocument: { type: String, default: null },
 	docTitle: { type: String, default: "Document" },
-	importName: { type: String, default: null },
 	status: { type: String, default: null },
 	wikiSpace: { type: String, default: null },
 	// Deep-link target (0.5 graph view click-through): selected + scrolled to on load.
 	initialSection: { type: String, default: null },
-	// The import's review, for the spots that still block publishing.
-	review: { type: Object, default: null },
 });
-const emit = defineEmits(["graphed", "review"]);
 
 // Flat sections ordered by tree position (`lft`); the nesting is rebuilt client-side.
 const sections = useList({
@@ -180,7 +174,6 @@ const reorder = sectionCall("reorder_section");
 const rename = sectionCall("rename_section");
 const toggle = sectionCall("toggle_include");
 const remove = sectionCall("delete_section");
-const graph = sectionCall("build_graph");
 
 // --- Drag and drop ---------------------------------------------------------------------
 // Reordering among siblings is always fine; reparenting only into groups (same rule the
@@ -272,44 +265,6 @@ function onRemove(node) {
 		},
 	});
 }
-
-// --- Approve & build graph -----------------------------------------------------------
-const isGraphed = computed(() => ["Graphed", "Stopped"].includes(props.status));
-// "Approve & Build Graph" pushes the toolbar past a phone's width; the shorter label
-// says the same thing next to the section count it sits beside.
-const graphLabel = computed(() => {
-	if (isGraphed.value) return "Rebuild graph";
-	return isNarrow.value ? "Build graph" : "Approve & Build Graph";
-});
-// Lint informs and never gates (0.6), so open blockers ask instead of refusing.
-const checking = ref(false);
-async function approve() {
-	checking.value = true;
-	await props.review?.reload();
-	checking.value = false;
-	const blocks = props.review?.data?.summary.blocks;
-	if (!blocks) return buildGraph();
-	const spots = plural(blocks, "spot still blocks", "spots still block");
-	dialog.confirm({
-		title: "Approve with open problems?",
-		message: `${spots} publishing. They will render broken on the wiki.`,
-		theme: "yellow",
-		actions: [
-			{ label: "Review them", variant: "subtle", onClick: () => emit("review") },
-			{ label: "Approve anyway", variant: "solid", onClick: buildGraph },
-		],
-	});
-}
-
-async function buildGraph() {
-	try {
-		await graph.submit({ import_name: props.importName });
-		toast.success("Graph built — ready to publish");
-		emit("graphed");
-	} catch (e) {
-		toast.error(e?.messages?.[0] || e?.message || "Could not build graph");
-	}
-}
 </script>
 
 <template>
@@ -339,29 +294,7 @@ async function buildGraph() {
 				>
 					<span class="font-medium text-ink-gray-8">Sections</span>
 					<Badge :label="String(sectionCount)" theme="gray" variant="subtle" size="sm" />
-					<Badge
-						v-if="isGraphed"
-						label="Graphed"
-						theme="green"
-						variant="subtle"
-						size="sm"
-					/>
 					<span v-if="mutating" class="text-xs text-ink-gray-4">Saving…</span>
-					<Button
-						v-if="!published"
-						class="ml-auto shrink-0"
-						size="sm"
-						variant="solid"
-						:label="graphLabel"
-						:loading="graph.loading || checking"
-						@click="approve"
-					/>
-					<WikiPublish
-						class="ml-auto"
-						:import-name="importName"
-						:status="status"
-						:wiki-space="wikiSpace"
-					/>
 				</div>
 				<p
 					v-if="published"

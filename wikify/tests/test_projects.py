@@ -36,6 +36,7 @@ class TestProjects(FrappeTestCase):
 				"import_title": "Doc",
 				"pdf": "/files/x.pdf",
 				"project": name,
+				"status": "In Review",
 			}
 		).insert(ignore_permissions=True)
 		with self.assertRaises(frappe.ValidationError):
@@ -55,6 +56,7 @@ class TestProjects(FrappeTestCase):
 				"import_title": "Doc",
 				"pdf": "/files/x.pdf",
 				"project": name,
+				"status": "In Review",
 			}
 		).insert(ignore_permissions=True)
 		self.assertEqual(frappe.db.get_value("Wikify Project", name, "import_count"), 1)

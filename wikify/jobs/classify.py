@@ -4,7 +4,7 @@ Parse/remediate classify eagerly; this job re-runs classification on demand afte
 manual tree edits (rename/reparent/delete change titles + content groupings, so the
 types can shift). It streams per-section log lines over the Overview channel and emits
 a `wikify_classify_done` event the SPA listens for to refresh Explore — it does **not**
-change the import's persisted status (a doc stays in Review or Graphed while re-tagging).
+change the import's persisted status (a doc stays In Review while re-tagging).
 """
 
 from __future__ import annotations

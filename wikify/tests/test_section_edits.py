@@ -1,7 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 
-"""Slice 5 — tree-review mutations + the build_graph approval gate.
+"""Slice 5 — tree-review mutations.
 
 Builds a known three-node tree (Alpha > Alpha-One, and a sibling Beta) via the store
 seam, then drives the whitelisted APIs directly, asserting the NestedSet bounds and the
@@ -151,19 +151,11 @@ class TestSectionEdits(FrappeTestCase):
 		self.assertEqual(beta.lft, 1)  # tree renumbered from 1
 		self.assertLess(beta.lft, beta.rgt)
 
-	def test_build_graph_advances_status(self):
-		imp = self._import("Review")
-
-		out = api.build_graph(imp.name)
-		self.assertEqual(out["status"], "Graphed")
-		self.assertEqual(frappe.db.get_value("Wikify Import", imp.name, "status"), "Graphed")
-		self.assertEqual(frappe.db.get_value("Source Document", self.sd.name, "status"), "Graphed")
-
 	def test_completed_import_blocks_further_tree_edits(self):
 		# A published wiki is a one-way handoff to the Wiki app's own editor — nothing
 		# that would let the source tree drift from what's already published should
 		# still be reachable once the import is Completed.
-		imp = self._import("Completed")
+		self._import("Published")
 		alpha, beta = self._name("1. Alpha"), self._name("2. Beta")
 
 		with self.assertRaises(frappe.ValidationError):
@@ -174,11 +166,9 @@ class TestSectionEdits(FrappeTestCase):
 			api.toggle_include(alpha, False)
 		with self.assertRaises(frappe.ValidationError):
 			api.delete_section(alpha)
-		with self.assertRaises(frappe.ValidationError):
-			api.build_graph(imp.name)
 
 	def test_completed_import_blocks_assistant_tree_edits(self):
-		self._import("Completed")
+		self._import("Published")
 		alpha, beta = self._name("1. Alpha"), self._name("2. Beta")
 		store.set_section_markdown(beta, "intro\n\n## Tail\n\nmore")
 
@@ -195,7 +185,7 @@ class TestSectionEdits(FrappeTestCase):
 		self.assertIn(self._rows()["2. Beta"].parent_source_section, (None, ""))
 
 	def test_unpublished_import_allows_assistant_tree_edits(self):
-		self._import("Review")
+		self._import("In Review")
 		alpha, beta = self._name("1. Alpha"), self._name("2. Beta")
 		store.set_section_markdown(beta, "intro\n\n## Tail\n\nmore")
 

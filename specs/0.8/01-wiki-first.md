@@ -38,13 +38,11 @@ The patch is idempotent. It enqueues the draft wiki builds on the `long` queue s
 
 The parse job (`jobs/parse.py`) keeps every stage it runs today: parse, remediate,
 sectionize, classify. Then it adds one stage, **Building wiki**, which calls
-`engine.generate.generate_wiki(..., publish=False)`.
-
-`publish=False` means:
+`engine.generate.generate_wiki`. The generator now always writes a draft:
 
 - The job creates a new Wiki Space for the import with `is_published = 0`. The space
-  title is the import title. The route is `wikify/<slugified title>`, with a numeric
-  suffix if the route is taken.
+  title is the import title. The route is the slugified title, with a numeric suffix
+  if the route is taken.
 - Every `Wiki Document` it writes has `is_published = 0`.
 - `Wikify Import.wiki_space` is set at the end of the stage.
 

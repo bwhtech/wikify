@@ -2,8 +2,8 @@
 
   - `reclassify` — re-tag the whole section tree (re-run classification after manual
     edits). Reuses `jobs/classify.py`.
-  - `regenerate_wiki` — idempotently re-project the approved tree into the existing Wiki
-    Space. Reuses `jobs/generate.py`.
+  - `regenerate_wiki` — rebuild the draft wiki from the section tree while the document is
+    in review. Reuses `jobs/generate.py`.
 
 Both are document-wide and **confirm-gated** (the loop holds them for a UI confirm card);
 they enqueue the real jobs, which stream their own progress on the import.
@@ -16,6 +16,7 @@ from frappe import _
 
 from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.jobs._util import IMPORT_JOB_TIMEOUT, import_job_id
 
 
 def _reclassify(ctx: Ctx, args: dict) -> str:
@@ -32,20 +33,16 @@ def _regenerate_wiki(ctx: Ctx, args: dict) -> str:
 	import_name = ctx.default_import(args.get("source_document"))
 	if not import_name:
 		return _("No document specified. Open a document or pass `source_document`.")
-	wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
-	if not wiki_space:
-		return _(
-			"This document has no generated wiki yet — generate it from the Wiki tab first, "
-			"then I can regenerate it."
-		)
+	if frappe.db.get_value("Wikify Import", import_name, "status") != "In Review":
+		return _("Only a document in review can rebuild its draft wiki.")
 	frappe.enqueue(
 		"wikify.jobs.generate.run",
 		queue="long",
-		timeout=1800,
+		timeout=IMPORT_JOB_TIMEOUT,
+		job_id=import_job_id(import_name),
 		import_name=import_name,
-		wiki_space=wiki_space,
 	)
-	return _("Enqueued a wiki regeneration of {0} into its existing space.").format(import_name)
+	return _("Enqueued a rebuild of the draft wiki for {0}.").format(import_name)
 
 
 TOOLS = [
@@ -69,8 +66,8 @@ TOOLS = [
 		name="regenerate_wiki",
 		side="server",
 		description=(
-			"Re-run wiki generation (idempotent) into the document's existing Wiki Space, "
-			"picking up tree/tag/canonical changes. Expensive — confirm with the user first."
+			"Rebuild the unpublished draft wiki from the section tree, picking up tree, tag and "
+			"content changes. Only works while the document is in review. Confirm with the user first."
 		),
 		parameters={
 			"type": "object",

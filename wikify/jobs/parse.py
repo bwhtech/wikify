@@ -1,8 +1,7 @@
 """Parse job — the walking skeleton's spine (Slice 1b).
 
-Render + baseline-parse every page of an Import's PDF into Source Document +
-Source Page rows, streaming progress + log lines, and land the Import in `Review`.
-Scoring, sectionizing, and classification are added in later slices.
+Parse, improve, sectionize and classify every page of an Import's PDF, then build the
+draft wiki and land the Import in `In Review`. Streams progress and log lines.
 """
 
 from __future__ import annotations
@@ -13,14 +12,14 @@ from frappe.utils import now_datetime
 from wikify.engine import llm, parse_pdf, remediate_pdf
 from wikify.engine.sectionize import rebuild_and_classify
 from wikify.jobs._util import log, project_context, publish_progress
+from wikify.jobs.generate import build_draft
 
 
 def run(import_name: str) -> None:  # noqa: C901
 	imp = frappe.get_doc("Wikify Import", import_name)
 	try:
-		imp.db_set("status", "Parsing")
 		imp.db_set("started_at", now_datetime())
-		publish_progress(import_name, 0, "Starting parse", status="Parsing")
+		publish_progress(import_name, 0, "Parsing", status="Processing")
 		log(import_name, "info", "parse", f"Starting parse of {imp.import_title}")
 
 		context = project_context(imp)
@@ -65,7 +64,7 @@ def run(import_name: str) -> None:  # noqa: C901
 		)
 		imp.db_set("source_document", source_document)
 
-		# Auto-remediate EVERY page before Review (0.4 slice 22 — no flagged-only gate), so
+		# Auto-remediate EVERY page before the wiki is built (0.4 slice 22 — no flagged-only gate), so
 		# the section tree (and any wiki built from it) come from cleaned, artifact-free
 		# markdown and no "good enough" page dodges the VLM pass. remediate_pdf rebuilds the
 		# tree + classifies over the canonical markdown, standing in for parse's own
@@ -73,13 +72,12 @@ def run(import_name: str) -> None:  # noqa: C901
 		# loudly, never silently.
 		page_count_ = frappe.db.count("Source Page", {"source_document": source_document})
 		if llm.has_openrouter():
-			imp.db_set("status", "Remediating")
-			publish_progress(import_name, 0, f"Remediating {page_count_} pages", status="Remediating")
+			publish_progress(import_name, 0, f"Improving {page_count_} pages")
 			log(import_name, "info", "remediate", f"Remediating all {page_count_} pages (dual-pass)")
 
 			def rem_progress_cb(done: int, total: int) -> None:
 				publish_progress(
-					import_name, (done / total * 100) if total else 100, f"Remediating page {done}/{total}"
+					import_name, (done / total * 100) if total else 100, f"Improving page {done}/{total}"
 				)
 
 			def rem_page_cb(page_no, total, method, adopted, base_c, new_c, metrics) -> None:
@@ -124,17 +122,20 @@ def run(import_name: str) -> None:  # noqa: C901
 		)
 		n_sections = frappe.db.count("Source Section", {"source_document": source_document})
 		imp.db_set("page_count", page_count)
-		imp.db_set("completed_at", now_datetime())
-		publish_progress(import_name, 100, f"Parsed {page_count} pages", status="Review")
 		log(
 			import_name,
 			"info",
 			"parse",
-			f"Done — {page_count} pages, {n_sections} sections, mean {mean_score}, status Review",
+			f"Parsed {page_count} pages into {n_sections} sections, mean score {mean_score}",
 		)
+
+		publish_progress(import_name, 100, "Building wiki")
+		build_draft(imp, stage_cb=stage_cb)
+		imp.db_set("completed_at", now_datetime())
+		publish_progress(import_name, 100, "Ready for review", status="In Review")
 	except Exception:
 		error = frappe.get_traceback()
-		imp.db_set("status", "Failed")
+		imp.db_set("status", "In Review" if imp.wiki_space else "Failed")
 		imp.db_set("error", error)
 		frappe.db.commit()
 		log(import_name, "error", "parse", "Parse failed — see error on the import")

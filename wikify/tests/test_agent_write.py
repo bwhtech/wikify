@@ -363,7 +363,7 @@ class TestAgentWrite(FrappeTestCase):
 				"project": project,
 				"pdf": "/private/files/x.pdf",
 				"source_document": self.sd.name,
-				"status": "Review",
+				"status": "In Review",
 			}
 		).insert(ignore_permissions=True)
 		sess2 = self._make_session()

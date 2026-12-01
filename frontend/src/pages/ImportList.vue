@@ -33,13 +33,13 @@ const imports = useList({
 const socket = useSocket();
 function onProgress(payload) {
 	const row = imports.data?.find((r) => r.name === payload.import);
-	if (row) {
-		row.stage_progress = payload.percent;
-		if (payload.status) row.status = payload.status;
-	} else {
-		// New import not in the page yet (just created) — pull it in.
+	// A finished job also set fields the event doesn't carry, such as page_count.
+	if (!row || (payload.status && !isActive(payload.status))) {
 		imports.reload();
+		return;
 	}
+	row.stage_progress = payload.percent;
+	if (payload.status) row.status = payload.status;
 }
 
 // --- Drop zone: drop N PDFs anywhere on the list to import them in one go ------------

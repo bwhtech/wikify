@@ -99,7 +99,7 @@ def _attach_pdf(fx: Fixture) -> str:
 	imp.project = get_or_create_project("Eval Project")
 	imp.pdf = "placeholder"
 	imp.source_document = fx.sd
-	imp.status = "Review"
+	imp.status = "In Review"
 	imp.insert(ignore_permissions=True)
 	f = save_file(f"eval-{fx.sd}.pdf", content, "Wikify Import", imp.name, is_private=1)
 	imp.db_set("pdf", f.file_url)

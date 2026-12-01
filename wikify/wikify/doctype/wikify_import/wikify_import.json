@@ -60,13 +60,13 @@
    "read_only": 1
   },
   {
-   "default": "Draft",
+   "default": "Processing",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
-   "options": "Draft\nQueued\nParsing\nReview\nRemediating\nTree Review\nGraphed\nGenerating Wiki\nStopped\nCompleted\nFailed",
+   "options": "Processing\nIn Review\nPublished\nFailed",
    "read_only": 1
   },
   {
@@ -133,7 +133,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 12:00:00.000000",
+ "modified": "2026-12-01 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Import",

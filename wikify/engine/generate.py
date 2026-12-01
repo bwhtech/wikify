@@ -51,15 +51,15 @@ def _upsert_wiki_document(
 	"""Create or update a Wiki Document, returning the saved doc.
 
 	`route`/`slug` are set explicitly (the wiki controller only auto-derives them when
-	empty), so renames and reparents recompute deterministically. `is_published=1` keeps
-	the page visible in the sidebar."""
+	empty), so renames and reparents recompute deterministically. Pages start as an
+	unpublished draft; `publish_wiki` makes them visible."""
 	if existing and frappe.db.exists("Wiki Document", existing):
 		doc = frappe.get_doc("Wiki Document", existing)
 	else:
 		doc = frappe.new_doc("Wiki Document")
 	doc.title = title
 	doc.is_group = 1 if is_group else 0
-	doc.is_published = 1
+	doc.is_published = 0
 	doc.parent_wiki_document = parent
 	doc.content = content
 	doc.slug = slug
@@ -83,7 +83,7 @@ def _resolve_or_create_space(wiki_space: str | None, new_space: dict | None):
 	space = frappe.new_doc("Wiki Space")
 	space.space_name = new_space["space_name"]
 	space.route = new_space["route"].strip().strip("/")
-	space.is_published = 1
+	space.is_published = 0
 	space.insert(ignore_permissions=True)
 	return space
 
@@ -384,6 +384,20 @@ def generate_wiki(
 		progress_cb=progress_cb,
 		stage_cb=stage_cb,
 	).run()
+
+
+def publish_wiki(wiki_space: str) -> int:
+	"""Publish a draft Wiki Space and every page under it. Returns the page count."""
+	space = frappe.get_doc("Wiki Space", wiki_space)
+	names = get_descendants_of("Wiki Document", space.root_group, ignore_permissions=True)
+	for name in names:
+		doc = frappe.get_doc("Wiki Document", name)
+		if not doc.is_published:
+			doc.is_published = 1
+			doc.save(ignore_permissions=True)
+	space.is_published = 1
+	space.save(ignore_permissions=True)
+	return len(names)
 
 
 def sync_section(section_name: str) -> dict:

@@ -9,6 +9,7 @@ import {
 	TabButtons,
 	Tabs,
 	dayjs,
+	dialog,
 	toast,
 	useCall,
 	useDoc,
@@ -18,6 +19,7 @@ import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useSocket } from "@/socket";
 import { statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
+import { plural } from "@/utils/format";
 import PageReview from "@/components/PageReview.vue";
 import SectionTree from "@/components/SectionTree.vue";
 import ReviewTab from "@/components/review/ReviewTab.vue";
@@ -147,8 +149,41 @@ watch(
 	}
 );
 
-function openReview() {
-	router.push({ name: "ImportDetail", params: { name: props.name, tab: "review" } });
+const space = useList({
+	doctype: "Wiki Space",
+	fields: ["name", "route"],
+	filters: computed(() => ({ name: imp.doc?.wiki_space || "__none__" })),
+	limit: 1,
+	auto: true,
+});
+const wikiUrl = computed(() => space.data?.[0] && `/${space.data[0].route}`);
+
+const publishCall = useCall({
+	url: "/api/v2/method/wikify.api.imports.publish",
+	method: "POST",
+	immediate: false,
+});
+async function confirmPublish() {
+	await review.reload();
+	const blocking = review.data?.summary.blocks || 0;
+	const spots = plural(blocking, "spot");
+	dialog.confirm({
+		title: blocking ? `Publish with ${spots} still blocking?` : "Publish the wiki?",
+		message: blocking
+			? `${spots} would render broken or lose content on the wiki. Readers will see them as they are.`
+			: "Readers will see this wiki. After publishing, edits happen in the Wiki app.",
+		confirmLabel: blocking ? "Publish anyway" : "Publish",
+		theme: blocking ? "red" : undefined,
+		async onConfirm() {
+			await publishCall.submit({ import_name: props.name });
+			if (publishCall.error) {
+				throw new Error(publishCall.error?.messages?.[0] || "Could not publish the wiki");
+			}
+			toast.success("Wiki published");
+			imp.reload();
+			review.reload();
+		},
+	});
 }
 
 // Document-level audit score + LLM spend (0.4 slice 23) live on Source Document.
@@ -171,23 +206,16 @@ function fmtCost(v) {
 const socket = useSocket();
 function onProgress(payload) {
 	if (payload.import !== props.name || !imp.doc) return;
-	const wasRemediating = imp.doc.status === "Remediating";
 	const statusChanged = payload.status && payload.status !== imp.doc.status;
 	imp.doc.stage_progress = payload.percent;
 	imp.doc.stage_label = payload.stage_label;
 	if (payload.status) imp.doc.status = payload.status;
 	// Terminal transitions carry fields set server-side (source_document, wiki_space, error).
-	if (["Review", "Failed", "Completed", "Graphed", "Stopped"].includes(payload.status)) {
+	if (statusChanged && !isActive(payload.status)) {
 		imp.reload();
-		// A finished remediation rewrote canonical scores + rebuilt the tree — refetch both.
-		// The review reloads through the reviewBusy watch.
-		if (wasRemediating && payload.status === "Review") {
-			pageReview.value?.reload();
-			sectionTree.value?.reload();
-		}
-		// A finished publish assigned each included section its wiki_document — the
-		// mounted tree still holds the pre-publish (empty) values until refetched.
-		if (payload.status === "Completed") sectionTree.value?.reload();
+		pageReview.value?.reload();
+		sectionTree.value?.reload();
+		reloadReview();
 		sdStats.reload();
 	} else if (statusChanged) {
 		imp.reload();
@@ -289,6 +317,20 @@ const levelColor = { info: "text-ink-gray-7", warn: "text-ink-amber-6", error: "
 			</div>
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
+					<Button
+						v-if="status === 'In Review'"
+						variant="solid"
+						label="Publish"
+						:loading="publishCall.loading"
+						@click="confirmPublish"
+					/>
+					<Button
+						v-else-if="status === 'Published' && wikiUrl"
+						variant="solid"
+						label="Open wiki"
+						icon-right="lucide-arrow-up-right"
+						:link="wikiUrl"
+					/>
 					<Dropdown
 						v-if="imp.doc && !isActive(status)"
 						:options="[
@@ -418,13 +460,9 @@ const levelColor = { info: "text-ink-gray-7", warn: "text-ink-amber-6", error: "
 						ref="sectionTree"
 						:source-document="imp.doc?.source_document"
 						:doc-title="imp.doc?.import_title || name"
-						:import-name="name"
 						:status="status"
 						:wiki-space="imp.doc?.wiki_space"
 						:initial-section="route.query.section"
-						:review="review"
-						@graphed="imp.reload()"
-						@review="openReview"
 					/>
 				</div>
 

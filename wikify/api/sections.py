@@ -49,7 +49,7 @@ def get_tree(source_document: str) -> list[dict]:
 
 
 def assert_not_published(status: str | None) -> None:
-	if status == "Completed":
+	if status == "Published":
 		frappe.throw(_("This wiki has already been published — edit pages directly in the Wiki app."))
 
 
@@ -492,17 +492,3 @@ def merge_sections(names: list | str) -> dict:
 
 	extract_references(survivor.source_document)
 	return {"ok": True, "name": survivor.name, "merged": len(husks)}
-
-
-@frappe.whitelist(methods=["POST"])
-def build_graph(import_name: str) -> dict:
-	imp = frappe.get_doc("Wikify Import", import_name)
-	assert_not_published(imp.status)
-	if not imp.source_document:
-		frappe.throw(_("Nothing to graph — parse hasn't produced a document yet."))
-	imp.db_set("status", "Graphed")
-	frappe.db.set_value("Source Document", imp.source_document, "status", "Graphed")
-	from wikify.engine.refs import extract_references
-
-	extract_references(imp.source_document)
-	return {"status": "Graphed"}

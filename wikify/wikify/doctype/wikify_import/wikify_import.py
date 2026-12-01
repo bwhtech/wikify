@@ -12,7 +12,7 @@ from frappe.model.document import Document
 from frappe.utils.file_manager import save_file
 from PIL import Image
 
-RUNNING_STATUSES = ("Queued", "Parsing", "Remediating", "Generating Wiki")
+RUNNING_STATUSES = ("Processing",)
 THUMBNAIL_WIDTH = 480
 
 

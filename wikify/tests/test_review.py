@@ -168,7 +168,7 @@ class TestReviewApi(FrappeTestCase):
 				"import_title": "Review doc",
 				"project": self.project,
 				"pdf": "/files/r.pdf",
-				"status": "Review",
+				"status": "In Review",
 				"source_document": self.sd.name,
 			}
 		).insert(ignore_permissions=True)
@@ -285,7 +285,7 @@ class TestReviewApi(FrappeTestCase):
 		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 1)
 
 	def test_published_import_is_read_only(self):
-		self.imp.db_set("status", "Completed")
+		self.imp.db_set("status", "Published")
 		self.assertTrue(review_api.get_review(self.imp.name)["read_only"])
 		with self.assertRaises(frappe.ValidationError):
 			review_api.accept(self.imp.name, self.issue_id)
