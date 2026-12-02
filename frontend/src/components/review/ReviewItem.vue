@@ -14,7 +14,7 @@ const props = defineProps({
 	issueId: { type: String, required: true },
 	queue: { type: Array, default: () => [] },
 });
-const emit = defineEmits(["open", "close", "changed"]);
+const emit = defineEmits(["open", "close", "changed", "pages"]);
 
 const detail = useCall({
 	url: "/api/v2/method/wikify.api.review.get_issue",
@@ -29,7 +29,6 @@ const editable = computed(
 const choice = ref(null);
 const value = ref("");
 const showExtracted = ref(false);
-const imageIndex = ref(0);
 const reread = reactive({ running: false, error: "" });
 
 watch(issue, (found) => {
@@ -40,7 +39,7 @@ watch(issue, (found) => {
 	reread.error = "";
 	value.value = "";
 	showExtracted.value = false;
-	imageIndex.value = 0;
+	if (found) emit("pages", found.pages);
 	attachAgentContext(found);
 });
 
@@ -56,11 +55,9 @@ const chosen = computed(() => issue.value?.suggestions.find((s) => s.id === choi
 const canApply = computed(
 	() => chosen.value && !chosen.value.on_request && (!chosen.value.options || value.value)
 );
-const image = computed(() => issue.value?.images[imageIndex.value]);
 const canAskAgent = computed(
 	() => editable.value && issue.value.target.doctype === "Source Section"
 );
-const imageCount = computed(() => issue.value?.images.length || 0);
 
 const applyCall = reviewCall("apply");
 const acceptCall = reviewCall("accept");
@@ -187,7 +184,7 @@ function decisionText(decision) {
 </script>
 
 <template>
-	<div class="flex h-[calc(100dvh-9.5rem)] min-h-0 flex-col sm:h-[calc(100vh-7rem)]">
+	<div class="flex min-h-0 flex-1 flex-col">
 		<div
 			class="flex shrink-0 items-center gap-1 border-b border-outline-gray-1 px-3 py-1.5 sm:px-5"
 		>
@@ -231,66 +228,9 @@ function decisionText(decision) {
 			<Button label="Back to all spots" @click="emit('close')" />
 		</div>
 
-		<div
-			v-else-if="issue"
-			class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden"
-		>
-			<aside
-				v-if="issue.images.length"
-				class="shrink-0 border-b border-outline-gray-1 bg-surface-gray-1 px-3 py-4 sm:px-5 lg:w-[42%] lg:overflow-y-auto lg:border-b-0 lg:border-r"
-			>
-				<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-					<div class="flex items-center gap-1">
-						<p class="text-sm text-ink-gray-6">
-							PDF page {{ image?.page_no
-							}}<template v-if="imageCount > 1">
-								({{ imageIndex + 1 }} of {{ imageCount }})</template
-							>
-						</p>
-						<template v-if="imageCount > 1">
-							<Button
-								variant="ghost"
-								size="sm"
-								icon="lucide-chevron-left"
-								label="Previous page"
-								:disabled="imageIndex === 0"
-								@click="imageIndex--"
-							/>
-							<Button
-								variant="ghost"
-								size="sm"
-								icon="lucide-chevron-right"
-								label="Next page"
-								:disabled="imageIndex === imageCount - 1"
-								@click="imageIndex++"
-							/>
-						</template>
-					</div>
-					<Button
-						variant="ghost"
-						size="sm"
-						icon-left="lucide-external-link"
-						label="Open in Pages"
-						:route="{
-							name: 'ImportDetail',
-							params: { name: importName, tab: 'pages' },
-							query: { page: image?.page_no },
-						}"
-					/>
-				</div>
-				<img
-					v-if="image"
-					:key="image.image"
-					:src="image.image"
-					:alt="`PDF page ${image.page_no}`"
-					class="mx-auto w-full max-w-[240px] rounded-sm border border-outline-gray-2 bg-surface-white shadow-sm lg:max-w-none"
-				/>
-			</aside>
-
-			<main class="flex flex-1 flex-col lg:min-h-0 lg:overflow-hidden">
-				<div
-					class="flex-1 space-y-6 px-3 pt-5 pb-10 sm:px-6 lg:min-h-0 lg:overflow-y-auto"
-				>
+		<div v-else-if="issue" class="flex min-h-0 flex-1 flex-col">
+			<main class="flex min-h-0 flex-1 flex-col">
+				<div class="min-h-0 flex-1 space-y-6 overflow-y-auto px-3 pt-5 pb-10 sm:px-6">
 					<section class="space-y-3">
 						<div class="flex flex-wrap items-center gap-2">
 							<Badge
@@ -300,8 +240,20 @@ function decisionText(decision) {
 							/>
 							<Badge v-bind="severityBadge(issue)" variant="subtle" />
 							<span class="text-sm text-ink-gray-5">
-								{{ issueLocation(issue)
-								}}<template v-if="issue.target.section">
+								{{ issueLocation(issue) }}
+								<template v-if="issue.target.wiki_document">
+									·
+									<RouterLink
+										:to="{
+											name: 'ImportDetail',
+											params: { name: importName, tab: 'wiki' },
+											query: { page: issue.target.wiki_document },
+										}"
+										class="hover:text-ink-gray-7 hover:underline"
+										>{{ issue.target.section }}</RouterLink
+									>
+								</template>
+								<template v-else-if="issue.target.section">
 									· {{ issue.target.section }}</template
 								>
 							</span>

@@ -44,20 +44,26 @@ const routes = [
 		component: () => import("@/pages/ImportGraph.vue"),
 		props: true,
 	},
-	{
-		// The Wiki tab used to be its own route; old links land on the merged tab.
-		path: "/import/:name/wiki",
+	...Object.entries({
+		review: "overview",
+		pdf: "overview",
+		pages: "overview",
+		tree: "wiki",
+	}).map(([old, tab]) => ({
+		path: `/import/:name/${old}`,
 		redirect: (to) => ({
 			name: "ImportDetail",
-			params: { name: to.params.name, tab: "tree" },
-			query: to.query,
+			params: { name: to.params.name, tab },
+			query: spotQuery(to.query),
 		}),
-	},
+	})),
 	{
 		path: "/import/:name/:tab?",
 		name: "ImportDetail",
 		component: () => import("@/pages/ImportDetail.vue"),
 		props: true,
+		beforeEnter: (to) =>
+			to.query.item ? { ...to, query: spotQuery(to.query), replace: true } : true,
 	},
 	// No component: the page the dialog was opened over stays mounted behind it.
 	{ path: "/settings", redirect: `/settings/${DEFAULT_SETTINGS_TAB}` },
@@ -76,6 +82,11 @@ const routes = [
 		component: () => import("@/pages/NotFound.vue"),
 	},
 ];
+
+// ponytail: ?item= is the 0.7 name for ?spot=; drop the alias after 0.8.
+function spotQuery({ item, ...query }) {
+	return item ? { ...query, spot: item } : query;
+}
 
 // __FRONTEND_ROUTE__ is injected by the frappe-ui vite plugin (= '/wikify').
 const router = createRouter({

@@ -8,7 +8,7 @@ const props = defineProps({
 	issues: { type: Array, default: () => [] },
 	loading: { type: Boolean, default: false },
 });
-const emit = defineEmits(["open"]);
+const emit = defineEmits(["open", "preview"]);
 
 const summary = computed(() => props.review?.summary);
 const kpis = computed(() => {
@@ -23,7 +23,7 @@ const kpis = computed(() => {
 const tab = ref("open");
 const tabOptions = computed(() => [
 	{ label: `Open ${summary.value?.open ?? 0}`, value: "open" },
-	{ label: `Reviewed ${summary.value?.reviewed ?? 0}`, value: "reviewed" },
+	{ label: `Done ${summary.value?.reviewed ?? 0}`, value: "done" },
 ]);
 
 const groups = computed(() =>
@@ -43,7 +43,7 @@ function decisionLabel(decision) {
 </script>
 
 <template>
-	<div class="body-container space-y-8 pt-5 pb-40">
+	<div class="mx-auto w-full max-w-[44rem] space-y-6 px-3 pt-5 pb-10 sm:px-5">
 		<template v-if="loading">
 			<Skeleton class="h-6 w-2/3 rounded" />
 			<Skeleton class="h-20 w-full rounded" />
@@ -73,8 +73,9 @@ function decisionLabel(decision) {
 			<Alert
 				v-if="review.read_only"
 				theme="blue"
-				title="This wiki is published"
-				description="You can read the review, but fixes now happen in the Wiki app."
+				:dismissible="false"
+				title="Published"
+				description="Edit pages in the Wiki app."
 			/>
 
 			<section class="space-y-4">
@@ -92,7 +93,9 @@ function decisionLabel(decision) {
 							<span class="lucide-circle-check size-6" aria-hidden="true" />
 						</div>
 						<p class="text-base text-ink-gray-7">Nothing left to review</p>
-						<p class="text-sm text-ink-gray-5">All pages are ready for the wiki.</p>
+						<p class="text-sm text-ink-gray-5">
+							The wiki matches the PDF. Publish it when you are ready.
+						</p>
 					</div>
 
 					<div v-for="group in groups" :key="group.key" class="space-y-1.5">
@@ -115,6 +118,7 @@ function decisionLabel(decision) {
 								:key="issue.id"
 								class="flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-b border-outline-gray-1 px-4 py-2.5 text-left last:border-b-0 hover:bg-surface-gray-2 sm:flex-nowrap"
 								@click="emit('open', issue.id)"
+								@mouseenter="emit('preview', issue)"
 							>
 								<span
 									class="w-20 shrink-0 whitespace-nowrap text-sm tabular-nums text-ink-gray-5"
@@ -132,7 +136,7 @@ function decisionLabel(decision) {
 								</span>
 								<span
 									v-if="issue.suggested"
-									class="hidden w-60 shrink-0 items-center gap-1.5 text-sm text-ink-gray-6 md:flex"
+									class="hidden w-48 shrink-0 items-center gap-1.5 text-sm text-ink-gray-6 2xl:flex"
 								>
 									<span
 										class="lucide-sparkles size-3.5 shrink-0 text-ink-gray-4"
@@ -153,7 +157,7 @@ function decisionLabel(decision) {
 						v-if="!review.reviewed.length"
 						class="py-16 text-center text-base text-ink-gray-7"
 					>
-						Nothing reviewed yet. Spots you fix or mark as fine show up here.
+						Nothing done yet. Spots you fix or mark as fine show up here.
 					</p>
 					<div v-else class="rounded-md border border-outline-gray-1">
 						<button

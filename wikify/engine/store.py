@@ -527,6 +527,7 @@ def get_review_sections(source_document: str) -> list[dict]:
 			"section_type",
 			"lint_issues",
 			"markdown",
+			"wiki_document",
 		],
 		order_by="lft asc",
 	)

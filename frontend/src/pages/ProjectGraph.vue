@@ -36,8 +36,8 @@ function onSelect(node) {
 	if (node.kind === "section") {
 		router.push({
 			name: "ImportDetail",
-			params: { name: imp, tab: "tree" },
-			query: { section: node.id },
+			params: { name: imp, tab: "wiki" },
+			query: node.wiki_document ? { page: node.wiki_document } : {},
 		});
 	} else {
 		router.push({ name: "ImportDetail", params: { name: imp } });

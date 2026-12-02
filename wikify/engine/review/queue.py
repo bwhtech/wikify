@@ -10,7 +10,6 @@ from wikify.engine.review import rules
 from wikify.engine.review.suggestions import suggestions_for
 
 IMPROVED_SOURCES = ("cleanup", "vlm")
-MAX_SECTION_IMAGES = 20
 
 
 class ReviewQueue:
@@ -47,7 +46,6 @@ class ReviewQueue:
 			"suggestions": suggestions_for(found, row, self.taxonomy),
 			"history": [d for d in self.decisions if d.issue_id == issue_id],
 			"markdown": self._markdown(found, row),
-			"images": self._images(found),
 		}
 
 	def find(self, issue_id: str) -> dict | None:
@@ -119,14 +117,6 @@ class ReviewQueue:
 		if found["target"]["doctype"] == "Source Section":
 			return row.markdown
 		return None
-
-	def _images(self, found: dict) -> list[dict]:
-		wanted = set(found["pages"][:MAX_SECTION_IMAGES])
-		if found["target"]["doctype"] == "Source Document":
-			return []
-		return [
-			{"page_no": p.page_no, "image": p.image} for p in self.pages if p.page_no in wanted and p.image
-		]
 
 	def _reviewed_pages(self) -> set[int]:
 		by_name = {p.name: p.page_no for p in self.pages}

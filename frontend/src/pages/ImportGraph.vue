@@ -20,8 +20,8 @@ function onSelect(node) {
 	if (node.kind === "section") {
 		router.push({
 			name: "ImportDetail",
-			params: { name: props.name, tab: "tree" },
-			query: { section: node.id },
+			params: { name: props.name, tab: "wiki" },
+			query: node.wiki_document ? { page: node.wiki_document } : {},
 		});
 	} else {
 		router.push({ name: "ImportDetail", params: { name: props.name } });

@@ -78,7 +78,7 @@ class Detector:
 				"doctype": "Source Page",
 				"name": page.name,
 				"page_no": page.page_no,
-				"section": self._owner_title(page.page_no),
+				**self._owner(page.page_no),
 			},
 			reasons=match_reasons([page_notes(page)]),
 			signals=page_signals(page),
@@ -113,6 +113,7 @@ class Detector:
 				"page_no": section.page_start,
 				"page_end": section.page_end if section.page_end != section.page_start else None,
 				"section": section.title,
+				"wiki_document": section.wiki_document,
 			},
 			reasons=match_reasons(reason_texts),
 			signals=[{"label": "Type", "value": section.section_type or "none", "mono": True}],
@@ -180,11 +181,12 @@ class Detector:
 			count > 0 and count >= DOC_FAILURE_MIN_SHARE * len(self.pages)
 		)
 
-	def _owner_title(self, page_no: int) -> str | None:
+	def _owner(self, page_no: int) -> dict:
 		covering = [s for s in self.sections if (s.page_start or 0) <= page_no <= (s.page_end or 0)]
 		if not covering:
-			return None
-		return min(reversed(covering), key=lambda s: s.page_end - s.page_start).title
+			return {"section": None, "wiki_document": None}
+		owner = min(reversed(covering), key=lambda s: s.page_end - s.page_start)
+		return {"section": owner.title, "wiki_document": owner.wiki_document}
 
 
 def issue(*, code, severity, category, target, reasons, signals, pages, fingerprint) -> dict:

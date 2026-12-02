@@ -111,3 +111,27 @@ def render_section_preview(section: str) -> dict:
 		# rendered page looks broken.
 		"lint_issues": json.loads(sec.lint_issues) if sec.lint_issues else [],
 	}
+
+
+@frappe.whitelist()
+def render_wiki_page(wiki_document: str) -> dict:
+	"""One page of an import's wiki, rendered the way the Wiki app renders it."""
+	doc = frappe.get_doc("Wiki Document", wiki_document)
+	doc.check_permission("read")
+	section = frappe.db.get_value(
+		"Source Section",
+		{"wiki_document": doc.name},
+		["section_type", "page_start", "page_end"],
+		as_dict=True,
+	)
+	return {
+		"name": doc.name,
+		"title": doc.title,
+		"route": doc.route,
+		"html": render_markdown(doc.content or ""),
+		"section_type": section
+		and section.section_type
+		and frappe.db.get_value("Section Type", section.section_type, "label"),
+		"page_start": section and section.page_start,
+		"page_end": section and section.page_end,
+	}

@@ -338,6 +338,30 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 0)
 		self.assertEqual(self._published_pages(imp.wiki_space), {0})
 
+	def test_render_wiki_page_shows_the_draft_page_and_its_pdf_pages(self):
+		from wikify.api.wiki import render_wiki_page
+
+		self._build_draft()
+		doc = frappe.db.get_value(
+			"Source Section", {"source_document": self.sd.name, "title": "1.2 Scope"}, "wiki_document"
+		)
+
+		page = render_wiki_page(doc)
+
+		self.assertEqual(page["title"], "1.2 Scope")
+		self.assertIn("In scope.", page["html"])
+		self.assertEqual((page["page_start"], page["page_end"]), (2, 2))
+
+	def test_issues_name_the_wiki_page_that_holds_them(self):
+		from wikify.engine.review import rules
+
+		self._build_draft()
+		sections = store.get_review_sections(self.sd.name)
+		scope = next(s for s in sections if s.title == "1.2 Scope")
+		detector = rules.Detector(self.sd.name, [], sections, 0.7, None)
+
+		self.assertEqual(detector._owner(2), {"section": "1.2 Scope", "wiki_document": scope.wiki_document})
+
 	def test_job_rebuilds_into_the_existing_draft(self):
 		imp = self._build_draft()
 		space = imp.wiki_space
