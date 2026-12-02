@@ -1,0 +1,292 @@
+# 0.9: Review Workspace
+
+> This is the behavior spec. The delivery order is in
+> [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) (slices 41 to 44).
+
+## 1. Layout
+
+`/import/:name/wiki` shows the workspace under the import header and tabs.
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ Import title   [In Review]                     [Publish]   [⋯]       │
+│ Wiki  Logs                                 3 spots · 1 blocks        │
+├──────────┬──────────────────────────────┬─┬──────────────────────────┤
+│ Contents │  Rendered wiki page          │┃│ Source PDF      12 of 180│
+│ tree     │                              │┃│ ┌──────────────────────┐ │
+│  • page  │                              │┃│ │ page 11              │ │
+│  • page● │                              │┃│ └──────────────────────┘ │
+│          │  ┌────────────────────────┐  │┃│ ┏━━━━━━━━━━━━━━━━━━━━━━┓ │
+│          │  │ Review tray            │  │┃│ ┃ page 12  Needs review┃ │
+│          │  └────────────────────────┘  │┃│ ┗━━━━━━━━━━━━━━━━━━━━━━┛ │
+└──────────┴──────────────────────────────┴─┴──────────────────────────┘
+```
+
+Three parts:
+
+| Part | Content |
+|---|---|
+| Wiki pane | The contents tree (collapsible) and the rendered wiki page. |
+| Divider | Drag to resize. Double-click resets to the default width. |
+| PDF pane | Every page of the source PDF in one vertical scroll. Collapsible. |
+
+The review tray floats over the wiki pane (section 4).
+
+The tab bar shows a short count on the right: "N spots · M blocks", or "All reviewed"
+when nothing is open. It is hidden on phones.
+
+## 2. Wiki pane
+
+### Contents tree
+
+- The `Wiki Document` tree from `wiki.api.wiki_space.get_wiki_tree`, as the 0.8 Wiki
+  tab shows it.
+- A dot marks a page with open spots. Amber for `review`, red for `blocks`.
+- The tree is 200 px wide. A button in the pane header hides and shows it. The state is
+  saved per browser.
+- The selected page is in the route as `?page=<wiki document>`.
+
+### Page
+
+- Rendered by `wikify.api.wiki.render_wiki_page`, as today.
+- The header shows the page title, the section type badge and a link that opens the
+  page in the Wiki app.
+- While `In Review`, a one-line note under the header says "Unpublished draft. Readers
+  cannot see this wiki yet."
+- The article has bottom padding equal to the tray height plus 24 px, so the last line
+  can scroll above the tray.
+
+### Following the PDF
+
+Selecting a wiki page scrolls the PDF pane to the page's `page_start`. The PDF pane does
+not drive the wiki: scrolling the PDF never changes the wiki page.
+
+## 3. PDF pane
+
+### Header
+
+- "Source PDF", the file name as a link that opens the PDF in a new tab.
+- The current page as "12 of 180". Clicking the number turns it into an input. Enter
+  jumps to the page.
+- Previous and next page buttons.
+- A collapse button. When the pane is collapsed, the wiki pane header shows
+  **Show PDF**.
+
+### Pages
+
+- Every `Source Page.image` in `page_no` order, in one vertical scroll, 16 px apart.
+- Images use `loading="lazy"` and the CSS `aspect-ratio: auto 210 / 297`, so a page
+  holds its space before its image loads and takes its real shape after. A 400-page
+  PDF must scroll without loading every image.
+- The current page is the page with the largest visible area. The header updates as
+  the user scrolls.
+- A page with no image shows a gray box with "No image for page N".
+
+### Flagged pages
+
+A page is flagged when an open spot lists it in `issue.pages`.
+
+| Severity | Outline | Badge |
+|---|---|---|
+| `blocks` | 2 px red | "Blocks publish" |
+| `review` | 2 px amber | "Needs review" |
+
+Clicking the badge selects that spot in the tray (section 4).
+
+When a spot is previewed or selected, the PDF scrolls to its first page and draws its
+`regions` as outlined boxes, as the 0.8 PDF pane does.
+
+### Resize and collapse
+
+- The divider is a 5 px handle with `role="separator"` and `aria-orientation="vertical"`.
+  Pointer drag resizes. Left and Right arrow keys move it by 2%.
+- The wiki pane stays between 35% and 75% of the workspace.
+- The width and the open state are saved in `localStorage` under
+  `wikify.workspace.pdf`. Reads and writes are wrapped so a blocked storage falls back
+  to the defaults.
+
+## 4. Review tray
+
+The tray floats 24 px above the bottom of the wiki pane, centered, up to 640 px wide.
+It has a border, `shadow-xl` and `rounded-xl`, on `bg-surface-base`.
+
+### Collapsed
+
+A single row: a severity dot, "3 spots to review", **Fix all (N)** and an expand
+button. With nothing open it reads "All reviewed" and **Fix all** is hidden.
+
+### Expanded
+
+```
+┌────────────────────────────────────────────────────────────┐
+│ Review   3 open · 2 done          [Fix all (2)]  [Open ▾]  [⌄]│
+├────────────────────────────────────────────────────────────┤
+│ ● Table lost its separator row     Fluid balance · p. 12   │
+│ ● Page could not be read           Glucogenesis · p. 19    │
+│ ● Heading looks wrong              Overview · p. 7         │
+├────────────────────────────────────────────────────────────┤
+│ Previewing: Repair the table      [Other fixes ▾]          │
+│ [ Tell the assistant what to change…               ]       │
+│                         [Mark as fine]  [Apply fix]        │
+└────────────────────────────────────────────────────────────┘
+```
+
+- **Header:** the open and done counts, **Fix all (N)**, an Open and Done filter, and
+  collapse.
+- **List:** one row per spot, in the 0.8 sort order. Each row shows the severity dot,
+  the plain title and the location ("wiki page · p. N"). The list scrolls after 4 rows.
+- **Footer:** shown when a spot is previewed or selected. It names the fix, offers
+  **Other fixes**, the assistant input, **Mark as fine** and **Apply fix**. **Apply fix**
+  is the only solid button in the tray.
+- The Done filter lists settled spots with their outcome and **Undo** where 0.8 allows
+  it.
+
+### Preview and select
+
+| Input | Result |
+|---|---|
+| Pointer enters a row, or the row gets focus | Preview the spot (section 5). |
+| Pointer leaves the tray, nothing selected | The wiki page and PDF return to where they were. |
+| Click a row, or Enter on a focused row | Select the spot. The preview stays. The route gets `?spot=<issue id>`. |
+| Escape | Clear the selection and the preview. |
+| Arrow Up and Arrow Down | Move focus between rows, which previews them. |
+| Cmd or Ctrl + Enter | Apply the selected fix. |
+
+A hover preview waits 120 ms before it starts, so moving the pointer across the list
+does not fire a request per row.
+
+### Actions
+
+All actions call the 0.8 APIs in `wikify.api.review`. None of their behavior changes.
+
+| Action | API | After |
+|---|---|---|
+| **Apply fix** | `apply` | Toast "Fixed on the wiki" with **Undo**. The next open spot is selected. |
+| **Mark as fine** | `accept` | The next open spot is selected. |
+| **Other fixes** | menu of `issue.suggestions` | Hovering an item previews it. Clicking it makes it the fix that **Apply fix** runs. Items with `options` show a select. |
+| Assistant input | `ask` | The row shows a spinner. When the proposal arrives over realtime, it becomes the recommended fix and the preview refreshes. |
+| **Re-read page** (spots with an `on_request` suggestion) | `preview_reparse` | Same as the assistant: spinner, then the new reading is the fix to preview. |
+| **Fix all (N)** | `fix_all` | The 0.8 confirm, then progress in the tray header. |
+| **Undo** | `undo` | In the toast and in the Done filter. |
+
+When the import is not `In Review`, the tray is hidden (D7).
+
+## 5. Live preview
+
+### What the user sees
+
+1. The wiki pane opens the spot's `target.wiki_document` if another page is shown.
+2. The page renders with the fix applied. Changed blocks are highlighted:
+
+   | Change | Style |
+   |---|---|
+   | Added or changed block | `bg-surface-green-2`, a 2 px green left rule |
+   | Removed block | `bg-surface-red-1`, struck through, `text-ink-gray-5` |
+
+3. The first changed block scrolls into view.
+4. The PDF pane scrolls to the spot's first page and outlines its regions.
+
+A spot with no `wiki_document` (a document spot such as `doc_vision_failed`) does not
+change the wiki pane. The tray footer explains the fix in words instead.
+
+A suggestion that needs a model call (`on_request`) cannot preview on hover. Its row
+shows "Preview needs a re-read" and the **Re-read page** button.
+
+### API: `wikify.api.review.preview_fix`
+
+```python
+@frappe.whitelist()
+def preview_fix(import_name: str, issue_id: str, suggestion: str, value: str = "") -> dict
+```
+
+- Read permission on the import. No write. No decision. No log line.
+- Finds the suggestion as `apply` does. If it has `make`, calls it to get the new
+  content. If it does not, or it is `on_request`, returns `{"previewable": False}`.
+- Returns:
+
+  ```python
+  {
+      "previewable": True,
+      "wiki_document": "...",
+      "fingerprint": "...",   # the issue's 0.8 fingerprint, a hash of the page content
+      "html": "...",          # the page rendered with the change blocks wrapped
+  }
+  ```
+
+- The diff is by block. `engine/review/preview.py` splits the before and after markdown
+  on blank lines, outside fenced code, and compares the blocks with
+  `difflib.SequenceMatcher`. Each block is rendered with `render_markdown`. Changed and
+  inserted blocks are wrapped in `<div class="wikify-change" data-change="added">`.
+  Deleted blocks are wrapped with `data-change="removed"`.
+- The frontend keeps the last 20 previews in memory, keyed by issue, suggestion and
+  fingerprint. A realtime change to the wiki page clears that page's entries.
+
+**Apply fix** sends the preview's `fingerprint`, so `apply` refuses if the page changed
+between the preview and the click. 0.8 already supports this argument.
+
+## 6. Other states
+
+| Status | Wiki pane | PDF pane | Tray |
+|---|---|---|---|
+| `Processing` | The 0.8 step list and progress bar, centered | Pages appear as `Source Page` rows exist | Hidden |
+| `In Review` | As above | As above | Shown |
+| `Published` | The wiki, with "Published. Edit pages in the Wiki app." | As above | Hidden |
+| `Failed` | The 0.8 red Alert | As above if pages exist | Hidden |
+
+## 7. Phones (under 768 px)
+
+- The contents tree becomes a dropdown in the wiki pane header.
+- The PDF pane is collapsed. **Show PDF** opens it as a full-height sheet over the
+  wiki, with a close button. It opens at the current spot's page.
+- The tray is docked to the bottom edge, full width, with its list capped at 40% of the
+  screen height.
+- There is no hover. A tap selects a spot, which previews it.
+- No horizontal scroll at 390 px.
+
+## 8. Routes
+
+| Old | New |
+|---|---|
+| `/import/:name/overview` | `/import/:name/wiki` |
+| `/import/:name/overview?spot=<id>` | `/import/:name/wiki?spot=<id>` |
+| `/import/:name/wiki?page=<doc>` | unchanged |
+| `/import/:name/logs` | unchanged |
+
+`?spot=` selects the spot and opens its wiki page. If both `spot` and `page` are set,
+`spot` wins.
+
+## 9. Removed
+
+- `components/review/OverviewTab.vue`, `ReviewDashboard.vue`, `ReviewItem.vue`,
+  `DiffView.vue`, and `WikiTab.vue` once the workspace replaces it.
+- The page-number strip and the single-page view in `PdfPane.vue`.
+- The Overview tab.
+
+`SuggestionCard.vue`, `RereadPanel.vue` and `meta.js` stay if the tray reuses them.
+Delete any that end up unused.
+
+## 10. Tests
+
+### Backend
+
+- `preview_fix` returns the same content that `apply` would write, for every
+  suggestion with `make`.
+- `preview_fix` writes nothing: no `Wiki Document` change, no `Wikify Review Decision`,
+  no log line.
+- `preview_fix` returns `previewable: False` for `on_request` suggestions and document
+  spots.
+- The block diff marks an added, a removed and a changed block, and leaves a fenced
+  code block with a blank line inside it whole.
+
+### Frontend (Playwright)
+
+- The PDF pane scrolls through all pages. The header page number follows the scroll.
+- A flagged page has the outline and badge. Clicking the badge selects its spot.
+- Dragging the divider resizes the panes. Collapse and reload keep the PDF collapsed.
+- Hovering a spot shows the highlighted change on the wiki and scrolls the PDF to the
+  page. Leaving the tray restores the page.
+- Clicking a spot, then **Apply fix**, writes the wiki, shows the Undo toast and
+  selects the next spot. Undo restores the page.
+- `/import/<name>/overview?spot=<id>` lands on the workspace with the spot selected.
+- At 390 px: no horizontal scroll, the tray docks to the bottom, the PDF opens as a
+  sheet.
