@@ -275,6 +275,7 @@ function onKeydown(e) {
 							variant="solid"
 							theme="red"
 							label="Run it"
+							:disabled="isRunning"
 							@click="chat.approveTool(m)"
 						/>
 						<Button variant="outline" label="Cancel" @click="chat.dismissConfirm(m)" />

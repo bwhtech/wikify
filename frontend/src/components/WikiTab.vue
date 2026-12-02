@@ -26,7 +26,6 @@ watch(
 	(space) => space && tree.reload(),
 	{ immediate: true }
 );
-defineExpose({ reload: () => props.wikiSpace && tree.reload() });
 
 const nodes = computed(() => {
 	const flat = [];
@@ -67,6 +66,15 @@ const page = useCall({
 	immediate: false,
 });
 watch(selected, (name) => name && page.submit({ wiki_document: name }), { immediate: true });
+
+// An assistant change can rename, move or rewrite the page on screen, so both reload.
+defineExpose({
+	reload() {
+		if (!props.wikiSpace) return;
+		tree.reload();
+		if (selected.value) page.submit({ wiki_document: selected.value });
+	},
+});
 
 watch(
 	() => page.data,

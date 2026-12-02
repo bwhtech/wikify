@@ -178,7 +178,8 @@ function onProgress(payload) {
 		imp.reload();
 		wikiTab.value?.reload();
 		reloadReview();
-	} else if (statusChanged) {
+	} else if (statusChanged || !imp.doc.started_at) {
+		// The job stamps started_at as it starts, and the Logs tab shows it.
 		imp.reload();
 	}
 }
