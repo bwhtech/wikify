@@ -280,8 +280,9 @@ function readTreeOpen() {
 									class="ml-auto"
 									variant="ghost"
 									size="sm"
-									icon-right="lucide-arrow-up-right"
-									label="Open in Wiki app"
+									icon="lucide-arrow-up-right"
+									label="Open in Wiki"
+									tooltip="Open in Wiki"
 									:link="`/wiki-app/spaces/${wikiSpace}/page/${page.data.name}`"
 								/>
 							</div>
