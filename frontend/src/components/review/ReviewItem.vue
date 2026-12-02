@@ -50,7 +50,7 @@ watch(issue, (found, before) => {
 	reread.error = "";
 	value.value = "";
 	showCurrent.value = false;
-	if (found) emit("pages", found.pages);
+	if (found) emit("pages", found.pages, found.regions || []);
 	attachAgentContext(found);
 });
 

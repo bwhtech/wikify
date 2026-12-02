@@ -558,3 +558,42 @@ class TestAssistant(FrappeTestCase):
 	def test_an_edit_that_misses_changes_nothing(self):
 		with self.assertRaises(ValueError):
 			self.run_with(self.reply(("edit_wiki_page", '{"find": "absent", "replace": "x"}')))
+
+
+class TestRegions(FrappeTestCase):
+	def pdf_with_a_table(self) -> str:
+		import tempfile
+
+		import fitz
+
+		document = fitz.open()
+		page = document.new_page(width=600, height=800)
+		for row in range(4):
+			for column in range(3):
+				x, y = 100 + column * 120, 200 + row * 40
+				page.draw_rect(fitz.Rect(x, y, x + 120, y + 40), color=(0, 0, 0), width=1)
+				page.insert_text((x + 8, y + 25), f"R{row}C{column}", fontsize=10)
+		path = tempfile.mktemp(suffix=".pdf")
+		document.save(path)
+		return path
+
+	def spot(self, category: str) -> dict:
+		return {
+			"category": category,
+			"title": "A table on this page did not come through",
+			"target": {"doctype": "Source Page", "page_no": 1},
+		}
+
+	def test_a_table_spot_outlines_the_table_on_its_page(self):
+		from wikify.engine.review import regions
+
+		(region,) = regions.for_issue(self.pdf_with_a_table(), self.spot("tables"))
+		self.assertEqual(region["label"], "Table")
+		x0, y0, x1, y1 = region["box"]
+		table = (100 / 600, 200 / 800, 460 / 600, 360 / 800)
+		self.assertTrue(table[0] <= x0 < x1 <= table[2] and table[1] <= y0 < y1 <= table[3], region["box"])
+
+	def test_a_text_spot_has_no_region(self):
+		from wikify.engine.review import regions
+
+		self.assertEqual(regions.for_issue(self.pdf_with_a_table(), self.spot("text")), [])

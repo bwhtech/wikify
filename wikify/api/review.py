@@ -6,7 +6,7 @@ from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import assert_readable
 from wikify.engine import llm, store
-from wikify.engine.review import ReviewQueue, actions
+from wikify.engine.review import ReviewQueue, actions, regions
 from wikify.jobs._util import import_job_id, log
 from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, ask_job_id, fix_all_job_id, preview_job_id
 
@@ -37,7 +37,17 @@ def get_issue(import_name: str, issue_id: str) -> dict:
 		"read_only": imp.status != "In Review",
 		"reading": reading,
 		"asking": is_job_enqueued(ask_job_id(imp.source_document, issue_id)),
+		"regions": _regions(imp.source_document, detail),
 	}
+
+
+def _regions(source_document: str, issue: dict) -> list[dict]:
+	# An outline is a nicety; a PDF the parser cannot reopen must not break the spot.
+	try:
+		return regions.for_issue(store.get_import_pdf_path(source_document), issue)
+	except Exception:
+		frappe.log_error(f"Could not find regions for {issue['id']}")
+		return []
 
 
 @frappe.whitelist(methods=["POST"])

@@ -35,6 +35,7 @@ const currentStep = computed(() =>
 
 const pdfPage = ref(1);
 const markedPages = ref([]);
+const regions = ref([]);
 const isNarrow = useIsNarrow();
 const pdfOpen = ref(false);
 
@@ -47,10 +48,12 @@ function closeSpot() {
 	delete query.spot;
 	router.push({ query });
 	markedPages.value = [];
+	regions.value = [];
 }
 
-function showPages(pages) {
+function showPages(pages, found = []) {
 	markedPages.value = pages;
+	regions.value = found.map((region) => ({ ...region, page: pages[0] }));
 	if (pages.length) pdfPage.value = pages[0];
 }
 
@@ -165,6 +168,7 @@ function previewIssue(issue) {
 				:source-document="imp.source_document"
 				:pdf="imp.pdf"
 				:marked="markedPages"
+				:regions="regions"
 			/>
 		</div>
 	</div>
