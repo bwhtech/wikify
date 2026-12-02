@@ -117,220 +117,74 @@ export async function pageRows(api: Api, sourceDocument: string): Promise<Row[]>
 	});
 }
 
-// move_section rebuilds lft/rgt for the whole document from sort_order.
-export async function renumberTree(api: Api, sourceDocument: string): Promise<void> {
-	const [firstRoot] = await api.getList("Source Section", {
-		filters: { source_document: sourceDocument, parent_source_section: ["is", "not set"] },
-		orderBy: "sort_order asc, lft asc",
-		limit: 1,
-	});
-	if (!firstRoot) return;
-	await api.call("wikify.api.sections.move_section", {
-		name: firstRoot.name,
-		new_parent: "",
-		new_index: 0,
-	});
-}
-
-// A REST save on a section with an empty old_parent runs NestedSet's move and scrambles lft, so
-// renumber the tree afterwards.
-export async function setSectionMarkdown(
-	api: Api,
-	sourceDocument: string,
-	updates: { name: string; markdown: string }[],
-): Promise<void> {
-	if (!updates.length) return;
-	for (const { name, markdown } of updates) {
-		await api.setValue("Source Section", name, { markdown });
-	}
-	await renumberTree(api, sourceDocument);
-}
-
-const IMPORT_FIELDS = ["pdf", "page_count", "stage_label", "stage_progress", "started_at"];
-const DOCUMENT_FIELDS = [
-	"pdf",
-	"page_count",
-	"parser_used",
-	"mean_score",
-	"canonical_mean",
-	"llm_cost",
-	"status",
-];
-const PAGE_FIELDS = [
-	"page_no",
-	"kind",
-	"image",
-	"verdict",
-	"composite",
-	"text_recall",
-	"extra_ratio",
-	"table_score",
-	"judge_score",
-	"llm_cost",
-	"notes",
-	"baseline_markdown",
-	"remediation_method",
-	"remediation_adopted",
-	"remediation_composite",
-	"remediation_notes",
-	"remediation_markdown",
-	"canonical_source",
-	"canonical_composite",
-	"canonical_markdown",
-];
-const SECTION_FIELDS = [
-	"title",
-	"is_group",
-	"section_type",
-	"level",
-	"sort_order",
-	"page_start",
-	"page_end",
-	"include_in_wiki",
-	"hierarchy_path",
-	"markdown",
-];
-const REFERENCE_FIELDS = ["target_page", "anchor_text", "occurrences"];
-
-function pick(row: Row, fields: string[]): Row {
-	return Object.fromEntries(fields.map((field) => [field, row[field]]));
-}
-
-async function insertMany(api: Api, doctype: string, docs: Row[]): Promise<string[]> {
-	const names: string[] = [];
-	for (let start = 0; start < docs.length; start += 50) {
-		const batch = docs.slice(start, start + 50).map((doc) => ({ doctype, ...doc }));
-		names.push(...(await api.call<string[]>("frappe.client.insert_many", { docs: batch })));
-	}
-	return names;
-}
-
+// Copies the rows server side and builds the clone its own draft wiki, as the parse job does.
 export async function cloneImport(
 	api: Api,
 	sourceImport: string,
 	{ title, project }: { title: string; project: string },
-): Promise<{ import: string; sourceDocument: string }> {
-	const original = await api.getValue<Row>("Wikify Import", sourceImport, [
-		"source_document",
-		...IMPORT_FIELDS,
-	]);
-	const from = original.source_document;
-	const document = await api.getDoc("Source Document", from);
-	const sourceDocument: string = (
-		await api.call("frappe.client.insert", {
-			doc: { doctype: "Source Document", title, project, ...pick(document, DOCUMENT_FIELDS) },
-		})
-	).name;
-
-	const pages = await api.getList("Source Page", {
-		filters: { source_document: from },
-		fields: PAGE_FIELDS,
-		orderBy: "page_no asc",
+): Promise<{ import: string; sourceDocument: string; wikiSpace: string }> {
+	const clone = await api.call("wikify.tests.e2e_support.clone_import", {
+		source_import: sourceImport,
+		title,
+		project,
 	});
-	await insertMany(
-		api,
-		"Source Page",
-		pages.map((page) => ({ ...page, source_document: sourceDocument })),
-	);
+	return { import: clone.import, sourceDocument: clone.source_document, wikiSpace: clone.wiki_space };
+}
 
-	// A child needs its parent's new name, so each pass inserts the rows whose parent is already copied.
-	let pending = await api.getList("Source Section", {
-		filters: { source_document: from },
-		fields: ["name", "parent_source_section", ...SECTION_FIELDS],
+export type WikiPage = {
+	name: string;
+	title: string;
+	content: string;
+	is_group: number;
+	parent_wiki_document: string;
+	is_published: number;
+};
+
+// Every page and group of a draft wiki, below its root group.
+export async function wikiPages(api: Api, wikiSpace: string): Promise<WikiPage[]> {
+	const root = await api.getValue("Wiki Space", wikiSpace, "root_group");
+	const { lft, rgt } = await api.getValue("Wiki Document", root, ["lft", "rgt"]);
+	return api.getList<WikiPage>("Wiki Document", {
+		filters: { lft: [">", lft], rgt: ["<", rgt] },
+		fields: ["name", "title", "content", "is_group", "parent_wiki_document", "is_published"],
 		orderBy: "lft asc",
 	});
-	const names = new Map<string, string>();
-	while (pending.length) {
-		const ready = pending.filter(
-			(row) => !row.parent_source_section || names.has(row.parent_source_section),
-		);
-		if (!ready.length) throw new Error(`Orphan sections in ${from}: ${JSON.stringify(pending)}`);
-		const inserted = await insertMany(
-			api,
-			"Source Section",
-			ready.map((row) => ({
-				...pick(row, SECTION_FIELDS),
-				source_document: sourceDocument,
-				parent_source_section: names.get(row.parent_source_section) ?? null,
-			})),
-		);
-		ready.forEach((row, index) => names.set(row.name, inserted[index]));
-		pending = pending.filter((row) => !names.has(row.name));
-	}
-	await renumberTree(api, sourceDocument);
+}
 
-	const references = await api.getList("Section Reference", {
-		filters: { source_document: from },
-		fields: ["from_section", "to_section", ...REFERENCE_FIELDS],
-	});
-	await insertMany(
-		api,
-		"Section Reference",
-		references
-			.filter((row) => names.has(row.from_section) && names.has(row.to_section))
-			.map((row) => ({
-				...pick(row, REFERENCE_FIELDS),
-				from_section: names.get(row.from_section),
-				to_section: names.get(row.to_section),
-				source_document: sourceDocument,
-			})),
+// A leaf page with some text and a title no other page has, so a prompt can name it.
+export async function textPage(api: Api, wikiSpace: string): Promise<WikiPage> {
+	const pages = await wikiPages(api, wikiSpace);
+	const page = pages.find(
+		(row) =>
+			!row.is_group &&
+			(row.content || "").length > 200 &&
+			pages.filter((other) => other.title === row.title).length === 1,
 	);
-
-	const importName: string = (
-		await api.call("frappe.client.insert", {
-			doc: {
-				doctype: "Wikify Import",
-				import_title: title,
-				project,
-				status: "Review",
-				source_document: sourceDocument,
-				...pick(original, IMPORT_FIELDS),
-			},
-		})
-	).name;
-	await api.setValue("Source Document", sourceDocument, { import: importName });
-	return { import: importName, sourceDocument };
+	if (!page) throw new Error(`No text page in ${wikiSpace}`);
+	return page;
 }
 
 export function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-// Page edits are pushed into their sections by a queued job.
-export async function propagationPending(api: Api, sourceDocument: string): Promise<boolean> {
-	// RQ Job's virtual get_list needs an explicit order_by and a positive page length.
-	const jobs = await api.call<{ arguments: string }[]>("frappe.client.get_list", {
-		doctype: "RQ Job",
-		filters: {
-			queue: "long",
-			status: ["in", ["queued", "started"]],
-			job_name: "wikify.rag.events.propagate_dirty_pages",
-		},
-		fields: ["arguments"],
-		order_by: "creation desc",
-		limit_page_length: 1000,
-	});
-	return jobs.some((job) => JSON.parse(job.arguments).kwargs?.source_document === sourceDocument);
-}
-
 // Two parses of the same PDF differ in headings, captions and even tree shape, so specs pick
-// sections by position and figures by search, never by title or page number.
+// sections by position, never by title or page number: the children of the widest section.
 export async function outline(api: Api, sourceDocument: string) {
 	const rows = await sectionRows(api, sourceDocument);
-	const topLevel = rows.filter((row) => !row.parent_source_section);
 	const childrenOf = (parent: SectionRow) =>
 		rows.filter((row) => row.parent_source_section === parent.name);
-	const widest = topLevel.reduce<SectionRow | undefined>(
+	const topLevel = rows.filter((row) => !row.parent_source_section);
+	const root = rows.reduce<SectionRow | undefined>(
 		(best, row) => (!best || childrenOf(row).length > childrenOf(best).length ? row : best),
 		undefined,
 	);
-	const root = widest && childrenOf(widest).length >= 5 ? widest : undefined;
-	const children = root ? childrenOf(root) : topLevel;
-	if (children.length < 5) {
+	const children = root && childrenOf(root).length >= topLevel.length ? childrenOf(root) : topLevel;
+	if (children.length < 3) {
 		const shape = rows.map((row) => [row.title, row.parent_source_section]);
 		throw new Error(`Unexpected section tree for ${sourceDocument}: ${JSON.stringify(shape)}`);
 	}
-	return { rows, root, children };
+	return { rows, root: children === topLevel ? undefined : root, children };
 }
 
 export async function findFigure(
