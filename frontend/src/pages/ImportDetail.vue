@@ -19,7 +19,7 @@ import { statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { plural } from "@/utils/format";
 import LogsTab from "@/components/LogsTab.vue";
-import WikiTab from "@/components/WikiTab.vue";
+import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
 import OverviewTab from "@/components/review/OverviewTab.vue";
 import { setDocument, setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
@@ -309,11 +309,10 @@ onUnmounted(() => {
 					:imp="imp.doc"
 					:review="review"
 				/>
-				<WikiTab
+				<ReviewWorkspace
 					v-else-if="tab.key === 'wiki'"
 					ref="wikiTab"
-					:wiki-space="imp.doc?.wiki_space"
-					:status="status"
+					:imp="imp.doc"
 					:issues="review.data?.issues || []"
 				/>
 				<LogsTab v-else :import-name="name" :imp="imp.doc" />

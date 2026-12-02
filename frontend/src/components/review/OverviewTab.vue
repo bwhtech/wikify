@@ -5,7 +5,7 @@ import { Alert, Button, LoadingIndicator, Progress } from "frappe-ui";
 import PdfPane from "@/components/PdfPane.vue";
 import ReviewDashboard from "@/components/review/ReviewDashboard.vue";
 import ReviewItem from "@/components/review/ReviewItem.vue";
-import { sortIssues } from "@/components/review/meta";
+import { flaggedPages, sortIssues } from "@/components/review/meta";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 
 const props = defineProps({
@@ -19,6 +19,7 @@ const router = useRouter();
 const status = computed(() => props.imp?.status);
 const issues = computed(() => sortIssues(props.review.data?.issues || []));
 const spotId = computed(() => route.query.spot || null);
+const flagged = computed(() => flaggedPages(issues.value));
 
 const STEPS = [
 	{ label: "Parsing", match: /^(Queued|Parsing|Removing)/ },
@@ -34,7 +35,6 @@ const currentStep = computed(() =>
 );
 
 const pdfPage = ref(1);
-const markedPages = ref([]);
 const regions = ref([]);
 const isNarrow = useIsNarrow();
 const pdfOpen = ref(false);
@@ -47,12 +47,10 @@ function closeSpot() {
 	const query = { ...route.query };
 	delete query.spot;
 	router.push({ query });
-	markedPages.value = [];
 	regions.value = [];
 }
 
 function showPages(pages, found = []) {
-	markedPages.value = pages;
 	regions.value = found.map((region) => ({ ...region, page: pages[0] }));
 	if (pages.length) pdfPage.value = pages[0];
 }
@@ -167,7 +165,7 @@ function previewIssue(issue) {
 				class="min-h-0 flex-1"
 				:source-document="imp.source_document"
 				:pdf="imp.pdf"
-				:marked="markedPages"
+				:flagged="flagged"
 				:regions="regions"
 			/>
 		</div>

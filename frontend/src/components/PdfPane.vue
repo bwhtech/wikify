@@ -1,16 +1,24 @@
 <script setup>
-import { computed, nextTick, ref, watch } from "vue";
-import { Button, useList } from "frappe-ui";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { Badge, Button, TextInput, useList } from "frappe-ui";
 
 const props = defineProps({
 	sourceDocument: { type: String, default: null },
 	pdf: { type: String, default: null },
-	// Pages the open spot covers; they get a dot in the strip.
-	marked: { type: Array, default: () => [] },
+	// Page number to "blocks" or "review", from flaggedPages().
+	flagged: { type: Map, default: () => new Map() },
 	// Boxes to outline, as { page, label, box: [x0, y0, x1, y1] } in fractions of the page.
 	regions: { type: Array, default: () => [] },
+	collapsible: { type: Boolean, default: false },
 });
+const emit = defineEmits(["collapse"]);
 const current = defineModel("page", { type: Number, default: 1 });
+
+const A4_RATIO = "210 / 297";
+const FLAG = {
+	blocks: { label: "Blocks publish", theme: "red", ring: "ring-outline-red-3" },
+	review: { label: "Needs review", theme: "amber", ring: "ring-outline-amber-3" },
+};
 
 const pages = useList({
 	doctype: "Source Page",
@@ -21,9 +29,100 @@ const pages = useList({
 	auto: true,
 });
 const count = computed(() => pages.data?.length || 0);
-const page = computed(() => pages.data?.find((p) => p.page_no === current.value));
-const markedSet = computed(() => new Set(props.marked));
-const shownRegions = computed(() => props.regions.filter((r) => r.page === current.value));
+// Placeholders take the first page's shape, so lazy images do not shift a jump.
+const pageRatio = ref(null);
+const shownPages = computed(() => (pageRatio.value ? pages.data || [] : []));
+
+const scroller = ref(null);
+const visible = new Map();
+let shown = current.value;
+let observer = null;
+
+watch(
+	() => pages.data,
+	async (rows) => {
+		const first = rows?.find((row) => row.image);
+		pageRatio.value = first ? await imageRatio(first.image) : A4_RATIO;
+		await nextTick();
+		observePages();
+		scrollTo(current.value);
+	},
+	{ immediate: true }
+);
+
+watch(current, (pageNo) => {
+	if (pageNo !== shown) scrollTo(pageNo);
+});
+
+onBeforeUnmount(() => observer?.disconnect());
+
+function observePages() {
+	observer?.disconnect();
+	visible.clear();
+	observer = new IntersectionObserver(onIntersect, {
+		root: scroller.value,
+		threshold: [0, 0.25, 0.5, 0.75, 1],
+	});
+	scroller.value?.querySelectorAll("[data-page]").forEach((el) => observer.observe(el));
+}
+
+function onIntersect(entries) {
+	for (const entry of entries) {
+		visible.set(Number(entry.target.dataset.page), entry.intersectionRect.height);
+	}
+	let best = shown;
+	let bestHeight = 0;
+	for (const [pageNo, height] of visible) {
+		if (height > bestHeight) [best, bestHeight] = [pageNo, height];
+	}
+	if (bestHeight && best !== shown) {
+		shown = best;
+		current.value = best;
+	}
+}
+
+function scrollTo(pageNo, behavior = "auto") {
+	const target = scroller.value?.querySelector(`[data-page="${pageNo}"]`);
+	if (!target) return;
+	shown = pageNo;
+	target.scrollIntoView({ behavior, block: "start" });
+}
+
+function step(delta) {
+	const pageNo = Math.min(Math.max(current.value + delta, 1), count.value || 1);
+	current.value = pageNo;
+	scrollTo(pageNo, "smooth");
+}
+
+const jumping = ref(false);
+const jumpTo = ref("");
+const jumpBox = ref(null);
+
+async function startJump() {
+	jumpTo.value = String(current.value);
+	jumping.value = true;
+	await nextTick();
+	jumpBox.value?.querySelector("input")?.select();
+}
+
+function jump() {
+	const pageNo = Number(jumpTo.value);
+	if (pageNo >= 1 && pageNo <= count.value) current.value = pageNo;
+	jumping.value = false;
+}
+
+function imageRatio(src) {
+	const probe = new Image();
+	probe.src = src;
+	return probe
+		.decode()
+		.then(() => `${probe.naturalWidth} / ${probe.naturalHeight}`)
+		.catch(() => A4_RATIO);
+}
+
+function regionsOn(pageNo) {
+	return props.regions.filter((region) => region.page === pageNo);
+}
 
 function regionStyle({ box: [x0, y0, x1, y1] }) {
 	const percent = (value) => `${value * 100}%`;
@@ -34,22 +133,10 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 		height: percent(y1 - y0),
 	};
 }
-
-function go(pageNo) {
-	current.value = Math.min(Math.max(pageNo, 1), count.value || 1);
-}
-
-const strip = ref(null);
-watch(current, async (pageNo) => {
-	await nextTick();
-	strip.value
-		?.querySelector(`[data-page="${pageNo}"]`)
-		?.scrollIntoView({ block: "nearest", inline: "center" });
-});
 </script>
 
 <template>
-	<section class="flex h-full min-h-0 flex-col bg-surface-gray-1">
+	<section class="flex h-full min-h-0 min-w-0 flex-col bg-surface-gray-1">
 		<div
 			class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-3"
 		>
@@ -61,73 +148,102 @@ watch(current, async (pageNo) => {
 				>Source PDF</a
 			>
 			<span v-else class="text-sm text-ink-gray-6">Source PDF</span>
-			<div class="flex items-center gap-1">
+			<div class="flex shrink-0 items-center gap-1">
 				<Button
 					variant="ghost"
 					size="sm"
-					icon="lucide-chevron-left"
+					icon="lucide-chevron-up"
 					label="Previous page"
 					:disabled="current <= 1"
-					@click="go(current - 1)"
+					@click="step(-1)"
 				/>
-				<span class="min-w-16 text-center text-sm tabular-nums text-ink-gray-7"
-					>{{ current }} of {{ count }}</span
-				>
+				<div v-if="jumping" ref="jumpBox" class="w-16">
+					<TextInput
+						v-model="jumpTo"
+						type="number"
+						size="sm"
+						:min="1"
+						:max="count"
+						aria-label="Go to page"
+						@keydown.enter="jump"
+						@keydown.esc="jumping = false"
+						@blur="jumping = false"
+					/>
+				</div>
+				<Button
+					v-else
+					variant="ghost"
+					size="sm"
+					class="min-w-16 tabular-nums"
+					:label="`${current} of ${count}`"
+					@click="startJump"
+				/>
 				<Button
 					variant="ghost"
 					size="sm"
-					icon="lucide-chevron-right"
+					icon="lucide-chevron-down"
 					label="Next page"
 					:disabled="current >= count"
-					@click="go(current + 1)"
+					@click="step(1)"
+				/>
+				<Button
+					v-if="collapsible"
+					variant="ghost"
+					size="sm"
+					icon="lucide-panel-right-close"
+					label="Hide PDF"
+					@click="emit('collapse')"
 				/>
 			</div>
 		</div>
-		<div class="min-h-0 flex-1 overflow-auto p-4">
-			<div v-if="page?.image" class="relative">
+		<div
+			ref="scroller"
+			class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
+			:style="{ '--page-ratio': pageRatio }"
+		>
+			<div
+				v-for="page in shownPages"
+				:key="page.page_no"
+				:data-page="page.page_no"
+				class="relative mx-auto max-w-[48rem] scroll-mt-4 rounded-sm bg-surface-white shadow-sm"
+				:class="
+					flagged.has(page.page_no)
+						? ['ring-2', FLAG[flagged.get(page.page_no)].ring]
+						: 'ring-1 ring-outline-gray-2'
+				"
+			>
 				<img
-					:key="page.image"
+					v-if="page.image"
 					:src="page.image"
 					:alt="`PDF page ${page.page_no}`"
-					class="mx-auto w-full rounded-sm border border-outline-gray-2 bg-surface-white shadow-sm"
+					loading="lazy"
+					decoding="async"
+					class="block h-auto w-full rounded-sm [aspect-ratio:auto_var(--page-ratio)]"
 				/>
 				<div
-					v-for="(region, index) in shownRegions"
+					v-else
+					class="flex items-center justify-center bg-surface-gray-2 text-sm text-ink-gray-5 [aspect-ratio:var(--page-ratio)]"
+				>
+					No image for page {{ page.page_no }}
+				</div>
+				<Badge
+					v-if="flagged.has(page.page_no)"
+					class="absolute -top-2.5 right-3"
+					variant="subtle"
+					:label="FLAG[flagged.get(page.page_no)].label"
+					:theme="FLAG[flagged.get(page.page_no)].theme"
+				/>
+				<div
+					v-for="(region, index) in regionsOn(page.page_no)"
 					:key="index"
 					class="pointer-events-none absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
 					:style="regionStyle(region)"
 					:title="region.label"
 				/>
 			</div>
-			<p v-else-if="!pages.loading" class="py-10 text-center text-sm text-ink-gray-5">
-				No image for this page.
+			<p v-if="!pages.loading && !count" class="py-10 text-center text-sm text-ink-gray-5">
+				No pages yet.
 			</p>
-		</div>
-		<div
-			ref="strip"
-			class="flex shrink-0 gap-1 overflow-x-auto border-t border-outline-gray-1 px-3 py-2"
-		>
-			<button
-				v-for="p in pages.data || []"
-				:key="p.page_no"
-				:data-page="p.page_no"
-				class="flex h-7 min-w-7 shrink-0 items-center justify-center gap-0.5 rounded px-1.5 text-xs tabular-nums"
-				:class="
-					p.page_no === current
-						? 'bg-surface-gray-4 text-ink-gray-9'
-						: 'text-ink-gray-6 hover:bg-surface-gray-2'
-				"
-				:aria-label="`Page ${p.page_no}`"
-				:aria-current="p.page_no === current ? 'page' : undefined"
-				@click="current = p.page_no"
-			>
-				{{ p.page_no }}
-				<span
-					v-if="markedSet.has(p.page_no)"
-					class="size-1.5 rounded-full bg-surface-amber-7"
-					aria-hidden="true"
-				/>
-			</button>
 		</div>
 	</section>
 </template>

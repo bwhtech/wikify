@@ -19,6 +19,17 @@ export function issueLocation(issue) {
 	return end ? `p. ${start}-${end}` : `p. ${start}`;
 }
 
+// PDF page number to the worst severity of the open spots on it.
+export function flaggedPages(issues) {
+	const flagged = new Map();
+	for (const issue of issues) {
+		for (const page of issue.pages || []) {
+			if (flagged.get(page) !== "blocks") flagged.set(page, issue.severity);
+		}
+	}
+	return flagged;
+}
+
 // Blocking items first, then page order; document items lead the queue.
 export function sortIssues(issues) {
 	return [...issues].sort(

@@ -133,6 +133,8 @@ test.describe("smoke", () => {
 			await nav.getByText(leaf.title, { exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`page=${leaf.name}`));
 			await expect(page.getByRole("heading", { level: 1, name: leaf.title })).toBeVisible();
+			const start = await api.getValue("Source Section", { wiki_document: leaf.name }, "page_start");
+			await expect(page.getByRole("button", { name: new RegExp(`^${start} of \\d+$`) })).toBeVisible();
 			await expect(page.getByRole("link", { name: "Open in Wiki app" })).toHaveAttribute(
 				"href",
 				`/wiki-app/spaces/${run.wikiSpace}/page/${leaf.name}`,

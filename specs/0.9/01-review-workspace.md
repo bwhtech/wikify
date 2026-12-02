@@ -75,9 +75,11 @@ not drive the wiki: scrolling the PDF never changes the wiki page.
 ### Pages
 
 - Every `Source Page.image` in `page_no` order, in one vertical scroll, 16 px apart.
-- Images use `loading="lazy"` and the CSS `aspect-ratio: auto 210 / 297`, so a page
-  holds its space before its image loads and takes its real shape after. A 400-page
-  PDF must scroll without loading every image.
+- Images use `loading="lazy"`. Before the list renders, the pane reads the first page
+  image's size and gives every page `aspect-ratio: auto <width> / <height>`, so a page
+  holds its space before its image loads and a jump does not shift. A page of another
+  shape takes its real shape once it loads. A 400-page PDF must scroll without loading
+  every image.
 - The current page is the page with the largest visible area. The header updates as
   the user scrolls.
 - A page with no image shows a gray box with "No image for page N".
@@ -233,7 +235,11 @@ between the preview and the click. 0.8 already supports this argument.
 | `Published` | The wiki, with "Published. Edit pages in the Wiki app." | As above | Hidden |
 | `Failed` | The 0.8 red Alert | As above if pages exist | Hidden |
 
-## 7. Phones (under 768 px)
+## 7. Narrow screens (under 1024 px)
+
+The workspace uses the app's narrow breakpoint (`useIsNarrow`), where the desktop
+sidebar leaves no room for a split.
+
 
 - The contents tree becomes a dropdown in the wiki pane header.
 - The PDF pane is collapsed. **Show PDF** opens it as a full-height sheet over the

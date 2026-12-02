@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Alert, Badge, Button, LoadingIndicator, useCall } from "frappe-ui";
+import { Badge, Button, LoadingIndicator, useCall } from "frappe-ui";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { setWikiPage } from "@/data/agentContext";
 import { renderMermaidIn } from "@/utils/mermaid";
@@ -11,7 +11,9 @@ const props = defineProps({
 	status: { type: String, default: null },
 	// Open review spots; a page holding one gets a dot in the tree.
 	issues: { type: Array, default: () => [] },
+	pdfOpen: { type: Boolean, default: true },
 });
+const emit = defineEmits(["show-pdf", "source-page"]);
 const route = useRoute();
 const router = useRouter();
 const isNarrow = useIsNarrow();
@@ -38,14 +40,25 @@ const nodes = computed(() => {
 	walk(tree.data?.children || [], 0);
 	return flat;
 });
-const spotCounts = computed(() => {
-	const counts = {};
+const spotSeverity = computed(() => {
+	const severity = {};
 	for (const issue of props.issues) {
 		const doc = issue.target.wiki_document;
-		if (doc) counts[doc] = (counts[doc] || 0) + 1;
+		if (doc && severity[doc] !== "blocks") severity[doc] = issue.severity;
 	}
-	return counts;
+	return severity;
 });
+
+const TREE_KEY = "wikify.workspace.tree";
+const treeOpen = ref(readTreeOpen());
+watch(treeOpen, (open) => {
+	try {
+		localStorage.setItem(TREE_KEY, String(open));
+	} catch {
+		// Blocked storage only loses the remembered layout.
+	}
+});
+const showTree = computed(() => (isNarrow.value ? !selected.value : treeOpen.value));
 
 const selected = computed(
 	() =>
@@ -78,7 +91,11 @@ defineExpose({
 
 watch(
 	() => page.data,
-	(shown) => shown && setWikiPage({ name: shown.name, label: shown.title })
+	(shown) => {
+		if (!shown) return;
+		setWikiPage({ name: shown.name, label: shown.title });
+		if (shown.page_start) emit("source-page", shown.page_start);
+	}
 );
 
 const body = ref(null);
@@ -103,10 +120,53 @@ function onBodyClick(event) {
 	event.preventDefault();
 	select(target.name);
 }
+
+function readTreeOpen() {
+	try {
+		return localStorage.getItem(TREE_KEY) !== "false";
+	} catch {
+		return true;
+	}
+}
 </script>
 
 <template>
-	<div class="flex h-[calc(100dvh-9.5rem)] min-h-0 sm:h-[calc(100vh-7rem)]">
+	<div class="flex h-full min-h-0 min-w-0 flex-col">
+		<div class="flex h-10 shrink-0 items-center gap-1 border-b border-outline-gray-1 px-2">
+			<Button
+				v-if="wikiSpace && !isNarrow"
+				variant="ghost"
+				size="sm"
+				:icon="treeOpen ? 'lucide-panel-left-close' : 'lucide-panel-left-open'"
+				:label="treeOpen ? 'Hide contents' : 'Show contents'"
+				@click="treeOpen = !treeOpen"
+			/>
+			<Button
+				v-if="isNarrow && selected"
+				variant="ghost"
+				size="sm"
+				icon-left="lucide-arrow-left"
+				label="All pages"
+				@click="back"
+			/>
+			<template v-if="status === 'In Review'">
+				<span class="shrink-0 px-1 text-sm text-ink-gray-7">Unpublished draft</span>
+				<span class="hidden truncate text-sm text-ink-gray-5 sm:inline"
+					>Readers cannot see this wiki yet.</span
+				>
+			</template>
+			<span v-else class="px-1 text-sm text-ink-gray-7">Wiki</span>
+			<Button
+				v-if="!pdfOpen && !isNarrow"
+				class="ml-auto"
+				variant="outline"
+				size="sm"
+				icon-left="lucide-panel-right-open"
+				label="Show PDF"
+				@click="emit('show-pdf')"
+			/>
+		</div>
+
 		<div
 			v-if="!wikiSpace"
 			class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
@@ -114,10 +174,10 @@ function onBodyClick(event) {
 			<p class="text-base text-ink-gray-7">No wiki yet</p>
 			<p class="text-sm text-ink-gray-5">The draft wiki appears when processing finishes.</p>
 		</div>
-		<template v-else>
+		<div v-else class="flex min-h-0 flex-1">
 			<nav
-				v-if="!isNarrow || !selected"
-				class="w-full shrink-0 space-y-0.5 overflow-y-auto p-2 lg:w-72 lg:border-r lg:border-outline-gray-1"
+				v-if="showTree"
+				class="w-full shrink-0 space-y-0.5 overflow-y-auto p-2 lg:w-[200px] lg:border-r lg:border-outline-gray-1"
 				aria-label="Wiki pages"
 			>
 				<div v-if="tree.loading && !tree.data" class="flex justify-center py-10">
@@ -126,41 +186,36 @@ function onBodyClick(event) {
 				<button
 					v-for="node in nodes"
 					:key="node.name"
-					class="flex w-full items-center gap-2 rounded py-1.5 pr-2 text-left text-base"
+					class="flex w-full items-center gap-2 rounded py-1.5 pr-2 text-left text-sm"
 					:class="
 						node.name === selected
 							? 'bg-surface-gray-3 text-ink-gray-9'
 							: 'text-ink-gray-7 hover:bg-surface-gray-2'
 					"
-					:style="{ paddingLeft: `${0.5 + node.depth * 0.875}rem` }"
+					:style="{ paddingLeft: `${0.5 + node.depth * 0.75}rem` }"
 					:aria-current="node.name === selected ? 'page' : undefined"
 					@click="select(node.name)"
 				>
 					<span class="min-w-0 flex-1 truncate">{{ node.title }}</span>
 					<span
-						v-if="spotCounts[node.name]"
-						class="size-2 shrink-0 rounded-full bg-surface-amber-7"
-						:title="`${spotCounts[node.name]} spots to review`"
+						v-if="spotSeverity[node.name]"
+						class="size-2 shrink-0 rounded-full"
+						:class="
+							spotSeverity[node.name] === 'blocks'
+								? 'bg-surface-red-6'
+								: 'bg-surface-amber-7'
+						"
+						:title="
+							spotSeverity[node.name] === 'blocks'
+								? 'Has spots that block publishing'
+								: 'Has spots to review'
+						"
 					/>
 				</button>
 			</nav>
 
 			<article v-if="selected" class="min-w-0 flex-1 overflow-y-auto">
 				<div class="mx-auto max-w-3xl space-y-5 px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
-					<Button
-						v-if="isNarrow"
-						variant="ghost"
-						icon-left="lucide-arrow-left"
-						label="All pages"
-						@click="back"
-					/>
-					<Alert
-						v-if="status === 'In Review'"
-						theme="yellow"
-						:dismissible="false"
-						title="Unpublished draft"
-						description="Readers cannot see this wiki yet."
-					/>
 					<div v-if="page.loading && !page.data" class="flex justify-center py-10">
 						<LoadingIndicator class="size-5 text-ink-gray-5" />
 					</div>
@@ -195,24 +250,18 @@ function onBodyClick(event) {
 					</template>
 				</div>
 			</article>
-		</template>
+		</div>
 	</div>
 </template>
 
 <style>
+/* Wide tables scroll on their own instead of widening the pane. */
 .wiki-page-body table {
-	width: 100%;
+	display: block;
+	width: max-content;
+	max-width: 100%;
+	overflow-x: auto;
 	border-collapse: collapse;
-}
-
-/* Wide rowspan tables scroll on their own instead of widening the page. */
-@media (max-width: 1023px) {
-	.wiki-page-body table {
-		display: block;
-		width: max-content;
-		max-width: 100%;
-		overflow-x: auto;
-	}
 }
 .wiki-page-body th,
 .wiki-page-body td {
