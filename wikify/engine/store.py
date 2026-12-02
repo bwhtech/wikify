@@ -514,23 +514,66 @@ def get_review_pages(source_document: str) -> list[dict]:
 
 
 def get_review_sections(source_document: str) -> list[dict]:
-	return frappe.get_all(
+	"""Sections with `wiki_document` and `content` set to the wiki page showing their text."""
+	sections = frappe.get_all(
 		"Source Section",
 		filters={"source_document": source_document},
 		fields=[
 			"name",
+			"source_document",
 			"title",
 			"page_start",
 			"page_end",
 			"is_group",
 			"include_in_wiki",
 			"section_type",
-			"lint_issues",
 			"markdown",
 			"wiki_document",
 		],
 		order_by="lft asc",
 	)
+	pages = wiki_content_pages(sections)
+	docs = frappe.get_all(
+		"Wiki Document",
+		filters={"name": ["in", list(pages.values()) or [""]]},
+		fields=["name", "content"],
+	)
+	content = {d.name: d.content or "" for d in docs}
+	for section in sections:
+		page = pages.get(section.name)
+		section.wiki_document = page if page in content else None
+		section.content = content.get(page, "")
+	return sections
+
+
+def wiki_content_pages(sections: list[dict]) -> dict[str, str]:
+	"""Section name to the Wiki Document that shows its text. A group with its own body
+	shows it on an Overview child page, whose route ends in the section name."""
+	own_body = {
+		s.wiki_document: s.name
+		for s in sections
+		if s.wiki_document and s.is_group and (s.markdown or "").strip()
+	}
+	overviews = frappe.get_all(
+		"Wiki Document",
+		filters={"parent_wiki_document": ["in", list(own_body) or [""]], "is_group": 0},
+		fields=["name", "parent_wiki_document", "route"],
+	)
+	pages = {s.name: s.wiki_document for s in sections if s.wiki_document}
+	for doc in overviews:
+		section = own_body[doc.parent_wiki_document]
+		if doc.route.endswith(f"-{section}"):
+			pages[section] = doc.name
+	return pages
+
+
+def set_wiki_content(wiki_document: str, content: str) -> str:
+	"""Write the page and return the content as stored. A full save, so the Wiki app
+	drops its rendered-content cache for the page."""
+	doc = frappe.get_doc("Wiki Document", wiki_document)
+	doc.content = content
+	doc.save(ignore_permissions=True)
+	return doc.content
 
 
 def get_other_section_type() -> str | None:
@@ -553,6 +596,8 @@ def get_review_decisions(source_document: str) -> list[dict]:
 			"suggestion",
 			"instruction",
 			"outcome",
+			"wiki_document",
+			"content_after",
 			"owner",
 			"creation",
 		],

@@ -1,14 +1,15 @@
 <script setup>
 import { computed, ref } from "vue";
-import { Alert, Badge, Skeleton, TabButtons, dayjs } from "frappe-ui";
+import { Alert, Badge, Button, Skeleton, TabButtons, dayjs, toast, useCall } from "frappe-ui";
 import { CATEGORIES, issueLocation, severityBadge } from "@/components/review/meta";
 
 const props = defineProps({
+	importName: { type: String, required: true },
 	review: { type: Object, default: null },
 	issues: { type: Array, default: () => [] },
 	loading: { type: Boolean, default: false },
 });
-const emit = defineEmits(["open", "preview"]);
+const emit = defineEmits(["open", "preview", "changed"]);
 
 const summary = computed(() => props.review?.summary);
 const kpis = computed(() => {
@@ -35,6 +36,25 @@ const groups = computed(() =>
 		}))
 		.filter((g) => g.items.length)
 );
+
+const undoCall = useCall({
+	url: "/api/v2/method/wikify.api.review.undo",
+	method: "POST",
+	immediate: false,
+});
+const undoing = ref(null);
+
+async function undo(decision) {
+	undoing.value = decision.name;
+	await undoCall.submit({ import_name: props.importName, decision: decision.name });
+	undoing.value = null;
+	if (undoCall.error) {
+		toast.error(undoCall.error.messages?.[0] || "Could not undo the fix");
+		return;
+	}
+	toast.success("Fix undone");
+	emit("changed");
+}
 
 function decisionLabel(decision) {
 	if (decision.action === "accepted") return "Marked as fine";
@@ -160,22 +180,39 @@ function decisionLabel(decision) {
 						Nothing done yet. Spots you fix or mark as fine show up here.
 					</p>
 					<div v-else class="rounded-md border border-outline-gray-1">
-						<button
+						<div
 							v-for="decision in review.reviewed"
 							:key="decision.name"
-							class="flex w-full flex-wrap items-center gap-x-4 gap-y-1 border-b border-outline-gray-1 px-4 py-2.5 text-left last:border-b-0 hover:bg-surface-gray-2 sm:flex-nowrap"
-							@click="emit('open', decision.issue_id)"
+							class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-outline-gray-1 px-4 py-2.5 last:border-b-0 sm:flex-nowrap"
 						>
-							<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">{{
-								decision.issue_title
-							}}</span>
-							<span class="shrink-0 truncate text-sm text-ink-gray-6">{{
-								decisionLabel(decision)
-							}}</span>
-							<span class="shrink-0 text-sm text-ink-gray-5">{{
-								dayjs(decision.creation).fromNow()
-							}}</span>
-						</button>
+							<div class="min-w-0 flex-1">
+								<button
+									v-if="decision.exists"
+									class="block max-w-full truncate text-left text-base text-ink-gray-8 hover:underline"
+									@click="emit('open', decision.issue_id)"
+								>
+									{{ decision.issue_title }}
+								</button>
+								<p v-else class="truncate text-base text-ink-gray-8">
+									{{ decision.issue_title }}
+								</p>
+								<p class="mt-0.5 truncate text-sm text-ink-gray-5">
+									{{ decisionLabel(decision) }} ·
+									{{ dayjs(decision.creation).fromNow() }}
+									<span v-if="decision.changed" class="text-ink-amber-6">
+										· Changed since you reviewed it</span
+									>
+								</p>
+							</div>
+							<Button
+								v-if="decision.can_undo && !review.read_only"
+								size="sm"
+								icon-left="lucide-undo-2"
+								label="Undo"
+								:loading="undoing === decision.name"
+								@click="undo(decision)"
+							/>
+						</div>
 					</div>
 				</template>
 			</section>

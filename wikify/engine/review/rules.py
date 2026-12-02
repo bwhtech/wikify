@@ -4,9 +4,9 @@ review issues. Pure: takes rows, returns dicts, no frappe calls, no writes."""
 from __future__ import annotations
 
 import hashlib
-import json
 from textwrap import shorten
 
+from wikify.engine.lint import lint_markdown
 from wikify.engine.remediate import MIN_CANONICAL_CHARS, content_chars
 from wikify.engine.review.text import DEFAULT_TITLES, QUESTIONS, SOURCE_LABELS, match_reasons
 
@@ -70,6 +70,7 @@ class Detector:
 		return self._page_issue_base(page, "page_low_score", severity, category)
 
 	def _page_issue_base(self, page: dict, code: str, severity: str, category: str) -> dict:
+		owner = self._owner(page.page_no)
 		return issue(
 			code=code,
 			severity=severity,
@@ -78,16 +79,17 @@ class Detector:
 				"doctype": "Source Page",
 				"name": page.name,
 				"page_no": page.page_no,
-				**self._owner(page.page_no),
+				"section": owner and owner.title,
+				"wiki_document": owner and owner.wiki_document,
 			},
 			reasons=match_reasons([page_notes(page)]),
 			signals=page_signals(page),
 			pages=[page.page_no],
-			fingerprint=fingerprint(page.canonical_markdown),
+			fingerprint=fingerprint(owner and owner.content),
 		)
 
 	def _section_issue(self, section: dict) -> dict | None:
-		lint = parse_lint(section.lint_issues)
+		lint = lint_markdown(section.content) if section.wiki_document else []
 		if lint:
 			return self._lint_issue(section, lint)
 		if self._needs_type(section) and self._unclassified_sections() is None:
@@ -118,7 +120,7 @@ class Detector:
 			reasons=match_reasons(reason_texts),
 			signals=[{"label": "Type", "value": section.section_type or "none", "mono": True}],
 			pages=page_range(section),
-			fingerprint=fingerprint(section.markdown, section.section_type),
+			fingerprint=fingerprint(section.content, section.section_type),
 		)
 
 	def _doc_vision_failed_issue(self) -> dict:
@@ -181,12 +183,14 @@ class Detector:
 			count > 0 and count >= DOC_FAILURE_MIN_SHARE * len(self.pages)
 		)
 
-	def _owner(self, page_no: int) -> dict:
-		covering = [s for s in self.sections if (s.page_start or 0) <= page_no <= (s.page_end or 0)]
-		if not covering:
-			return {"section": None, "wiki_document": None}
-		owner = min(reversed(covering), key=lambda s: s.page_end - s.page_start)
-		return {"section": owner.title, "wiki_document": owner.wiki_document}
+	def _owner(self, page_no: int) -> dict | None:
+		"""The smallest section on the wiki that covers the page; the last one wins ties."""
+		covering = [
+			s
+			for s in self.sections
+			if s.wiki_document and (s.page_start or 0) <= page_no <= (s.page_end or 0)
+		]
+		return min(reversed(covering), key=lambda s: s.page_end - s.page_start, default=None)
 
 
 def issue(*, code, severity, category, target, reasons, signals, pages, fingerprint) -> dict:
@@ -243,13 +247,6 @@ def page_signals(page: dict) -> list[dict]:
 		("Judge score", page.judge_score, "{:.2f}"),
 	]
 	return signals + [{"label": label, "value": fmt.format(v)} for label, v, fmt in metrics if v is not None]
-
-
-def parse_lint(lint_issues: str | None) -> list[dict]:
-	try:
-		return json.loads(lint_issues) if lint_issues else []
-	except ValueError:
-		return []
 
 
 def page_range(section: dict) -> list[int]:

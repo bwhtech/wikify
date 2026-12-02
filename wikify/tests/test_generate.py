@@ -360,7 +360,24 @@ class TestWikiGenerate(FrappeTestCase):
 		scope = next(s for s in sections if s.title == "1.2 Scope")
 		detector = rules.Detector(self.sd.name, [], sections, 0.7, None)
 
-		self.assertEqual(detector._owner(2), {"section": "1.2 Scope", "wiki_document": scope.wiki_document})
+		self.assertEqual(detector._owner(2).wiki_document, scope.wiki_document)
+
+	def test_a_group_with_its_own_text_reviews_its_overview_page(self):
+		self._build_draft()
+		intro = next(s for s in store.get_review_sections(self.sd.name) if s.title == "1. Intro")
+
+		self.assertEqual(frappe.db.get_value("Wiki Document", intro.wiki_document, "title"), "Overview")
+		self.assertEqual(intro.content, "overview")
+
+	def test_an_overview_page_shows_its_groups_pdf_pages(self):
+		from wikify.api.wiki import render_wiki_page
+
+		self._build_draft()
+		intro = next(s for s in store.get_review_sections(self.sd.name) if s.title == "1. Intro")
+
+		page = render_wiki_page(intro.wiki_document)
+
+		self.assertEqual((page["page_start"], page["page_end"]), (1, 3))
 
 	def test_job_rebuilds_into_the_existing_draft(self):
 		imp = self._build_draft()

@@ -134,11 +134,13 @@ function previewIssue(issue) {
 			/>
 			<ReviewDashboard
 				v-else
+				:import-name="importName"
 				:review="review.data"
 				:issues="issues"
 				:loading="review.loading && !review.data"
 				@open="openSpot"
 				@preview="previewIssue"
+				@changed="review.reload()"
 			/>
 		</div>
 

@@ -16,7 +16,10 @@
   "action",
   "suggestion",
   "instruction",
-  "outcome"
+  "outcome",
+  "wiki_document",
+  "content_before",
+  "content_after"
  ],
  "fields": [
   {
@@ -86,11 +89,27 @@
    "fieldname": "outcome",
    "fieldtype": "Small Text",
    "label": "Outcome"
+  },
+  {
+   "fieldname": "wiki_document",
+   "fieldtype": "Link",
+   "label": "Wiki Document",
+   "options": "Wiki Document"
+  },
+  {
+   "fieldname": "content_before",
+   "fieldtype": "Long Text",
+   "label": "Content Before"
+  },
+  {
+   "fieldname": "content_after",
+   "fieldtype": "Long Text",
+   "label": "Content After"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-24 00:00:00",
+ "modified": "2026-12-02 00:00:00",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Review Decision",

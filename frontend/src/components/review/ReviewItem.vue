@@ -1,12 +1,20 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import { Alert, Badge, Button, LoadingIndicator, dayjs, dialog, toast, useCall } from "frappe-ui";
+import {
+	Alert,
+	Badge,
+	Button,
+	FormControl,
+	LoadingIndicator,
+	dayjs,
+	toast,
+	useCall,
+} from "frappe-ui";
 import MarkdownPreview from "@/components/MarkdownPreview.vue";
 import RereadPanel from "@/components/review/RereadPanel.vue";
 import SuggestionCard from "@/components/review/SuggestionCard.vue";
-import { CATEGORIES, agentDraft, issueLocation, severityBadge } from "@/components/review/meta";
+import { CATEGORIES, issueLocation, severityBadge } from "@/components/review/meta";
 import { setPage, setSection } from "@/data/agentContext";
-import { askAgent } from "@/data/agentPanel";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -28,17 +36,20 @@ const editable = computed(
 
 const choice = ref(null);
 const value = ref("");
-const showExtracted = ref(false);
+const showCurrent = ref(false);
 const reread = reactive({ running: false, error: "" });
+const assistant = reactive({ instruction: "", running: false, error: "" });
 
-watch(issue, (found) => {
+watch(issue, (found, before) => {
 	reread.running = Boolean(found?.reading);
+	assistant.running = Boolean(found?.asking);
+	if (found?.id !== before?.id) Object.assign(assistant, { instruction: "", error: "" });
 	choice.value = reread.running
 		? "reparse"
 		: found?.suggestions.find((s) => s.recommended)?.id ?? null;
 	reread.error = "";
 	value.value = "";
-	showExtracted.value = false;
+	showCurrent.value = false;
 	if (found) emit("pages", found.pages);
 	attachAgentContext(found);
 });
@@ -46,23 +57,33 @@ watch(issue, (found) => {
 const position = computed(() => props.queue.findIndex((i) => i.id === props.issueId));
 const prevId = computed(() => props.queue[position.value - 1]?.id);
 const nextId = computed(() => props.queue[position.value + 1]?.id);
+const latest = computed(() => issue.value?.history[0]);
 const settledTitle = computed(() => {
-	const latest = issue.value?.history[0];
-	if (!latest || latest.action === "accepted") return "Marked as fine";
-	return `Fixed: ${latest.outcome}`;
+	if (!latest.value || latest.value.action === "accepted") return "Marked as fine";
+	return `Fixed: ${latest.value.outcome}`;
 });
+const changedAfterFix = computed(
+	() =>
+		latest.value?.action === "applied" && latest.value.wiki_document && !latest.value.can_undo
+);
 const chosen = computed(() => issue.value?.suggestions.find((s) => s.id === choice.value));
 const canApply = computed(
 	() => chosen.value && !chosen.value.on_request && (!chosen.value.options || value.value)
 );
-const canAskAgent = computed(
-	() => editable.value && issue.value.target.doctype === "Source Section"
-);
+const canAsk = computed(() => editable.value && issue.value.target.wiki_document);
 
 const applyCall = reviewCall("apply");
 const acceptCall = reviewCall("accept");
 const reopenCall = reviewCall("reopen");
+const undoCall = reviewCall("undo");
 const previewCall = reviewCall("preview_reparse");
+const askCall = reviewCall("ask");
+
+async function ask() {
+	assistant.error = "";
+	assistant.running = true;
+	if (!(await run(askCall, { instruction: assistant.instruction }))) assistant.running = false;
+}
 
 async function startReread(instruction) {
 	reread.error = "";
@@ -79,8 +100,10 @@ async function startReread(instruction) {
 }
 
 function onPreview(payload) {
+	if (payload.import !== props.importName) return;
+	if (payload.issue_id) return onAnswer(payload);
 	const target = issue.value?.target;
-	if (payload.import !== props.importName || target?.doctype !== "Source Page") return;
+	if (target?.doctype !== "Source Page") return;
 	if (payload.page_no !== target.page_no) return;
 	reread.running = false;
 	if (!payload.ok) {
@@ -91,31 +114,39 @@ function onPreview(payload) {
 	detail.reload();
 }
 
+function onAnswer(payload) {
+	if (payload.issue_id !== props.issueId) return;
+	assistant.running = false;
+	if (!payload.ok) {
+		assistant.error = payload.error;
+		return;
+	}
+	assistant.instruction = "";
+	toast.success("The assistant's edit is ready. Check the change, then apply it.");
+	detail.reload();
+}
+
 const socket = useSocket();
 onMounted(() => socket?.on("wikify_review_preview", onPreview));
 onUnmounted(() => socket?.off("wikify_review_preview", onPreview));
 
 async function apply() {
-	const result = await run(applyCall, { suggestion: choice.value, value: value.value });
+	const result = await run(applyCall, {
+		suggestion: choice.value,
+		value: value.value,
+		fingerprint: issue.value.fingerprint,
+	});
 	if (!result) return;
 	emit("changed");
-	if (result.follow_up?.length) showFollowUp(result);
-	else toast.success(result.outcome);
+	toast.success(result.wiki ? "Fixed on the wiki" : result.outcome);
 	goNext();
 }
 
-function showFollowUp({ follow_up, follow_up_kind }) {
-	const names = follow_up.map((s) => `'${s.title}'`).join(", ");
-	const message =
-		follow_up_kind === "shared_page"
-			? `The page changed, but its wiki section did not. The page is shared by ${names}, so we could not tell where the new text belongs. Ask the agent to place it.`
-			: `The section was rebuilt from whole pages. It shares a page with ${names}, so some text may now appear twice. Check those sections in the Wiki tab.`;
-	dialog.confirm({
-		title: "Fix applied. One thing to check.",
-		message,
-		theme: "yellow",
-		actions: [{ label: "Got it", variant: "solid" }],
-	});
+async function undo() {
+	if (!(await run(undoCall, { decision: latest.value.name }))) return;
+	toast.success("Fix undone");
+	emit("changed");
+	detail.reload();
 }
 
 async function accept() {
@@ -274,21 +305,21 @@ function decisionText(decision) {
 								>
 							</div>
 						</div>
-						<div v-if="issue.markdown != null">
+						<div v-if="issue.content != null">
 							<Button
 								variant="ghost"
 								size="sm"
 								:icon-left="
-									showExtracted ? 'lucide-chevron-down' : 'lucide-chevron-right'
+									showCurrent ? 'lucide-chevron-down' : 'lucide-chevron-right'
 								"
-								label="What we extracted"
-								@click="showExtracted = !showExtracted"
+								label="The wiki page now"
+								@click="showCurrent = !showCurrent"
 							/>
 							<div
-								v-if="showExtracted"
+								v-if="showCurrent"
 								class="mt-2 max-h-80 overflow-auto rounded-md border border-outline-gray-1 p-3"
 							>
-								<MarkdownPreview :content="issue.markdown" />
+								<MarkdownPreview :content="issue.content" />
 							</div>
 						</div>
 						<ul v-if="issue.history.length" class="space-y-1">
@@ -305,20 +336,33 @@ function decisionText(decision) {
 					<Alert
 						v-if="issue.read_only"
 						theme="blue"
+						:dismissible="false"
 						title="Published. Edit pages in the Wiki app."
 					/>
 					<Alert
 						v-else-if="issue.status === 'settled'"
 						theme="green"
+						:dismissible="false"
 						:title="settledTitle"
+						:description="changedAfterFix ? 'This page changed after the fix.' : ''"
 					>
 						<template #footer>
-							<Button
-								label="Reopen"
-								size="sm"
-								:loading="reopenCall.loading"
-								@click="reopen"
-							/>
+							<div class="flex gap-2">
+								<Button
+									v-if="latest?.can_undo"
+									label="Undo"
+									size="sm"
+									icon-left="lucide-undo-2"
+									:loading="undoCall.loading"
+									@click="undo"
+								/>
+								<Button
+									label="Reopen"
+									size="sm"
+									:loading="reopenCall.loading"
+									@click="reopen"
+								/>
+							</div>
 						</template>
 					</Alert>
 
@@ -344,21 +388,37 @@ function decisionText(decision) {
 						</div>
 						<p v-if="!issue.suggestions.length" class="text-p-sm text-ink-gray-5">
 							We have no automatic fix for this one. Mark it as fine, or ask the
-							agent in the chat panel.
+							assistant below.
 						</p>
 					</section>
 
-					<section
-						v-if="canAskAgent"
-						class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border border-outline-gray-1 px-3 py-2.5"
-					>
-						<p class="flex-1 text-p-sm text-ink-gray-6">
-							None of these fit? The agent can edit this section for you.
-						</p>
-						<Button
-							icon-left="lucide-sparkles"
-							label="Ask the agent"
-							@click="askAgent(agentDraft(issue))"
+					<section v-if="canAsk" class="space-y-3">
+						<FormControl
+							v-model="assistant.instruction"
+							type="textarea"
+							:rows="2"
+							label="Tell the assistant what to change"
+							description="It edits this wiki page only. You see the change before anything is written."
+							:disabled="assistant.running"
+						/>
+						<div class="flex flex-wrap items-center gap-3">
+							<Button
+								icon-left="lucide-sparkles"
+								label="Ask"
+								:loading="assistant.running"
+								:disabled="!assistant.instruction.trim()"
+								@click="ask"
+							/>
+							<span v-if="assistant.running" class="text-sm text-ink-gray-5">
+								The assistant is editing the page. This takes up to a minute.
+							</span>
+						</div>
+						<Alert
+							v-if="assistant.error"
+							class="[overflow-wrap:anywhere]"
+							theme="red"
+							title="The assistant could not edit the page"
+							:description="assistant.error"
 						/>
 					</section>
 				</div>

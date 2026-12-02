@@ -1,5 +1,5 @@
-"""The fixes offered for each issue, with their previews. Each one maps onto an existing
-engine path; `apply` lives in `review.actions`."""
+"""The fixes offered for each issue. A fix that edits the wiki carries `make`, which
+returns the new content of the wiki page; `review.actions` writes it."""
 
 from __future__ import annotations
 
@@ -14,40 +14,45 @@ USE_LABELS = {
 }
 
 
-def suggestions_for(issue: dict, row: dict | None, taxonomy: list[str]) -> list[dict]:
+def suggestions_for(issue: dict, row: dict | None, section: dict | None, taxonomy: list[str]) -> list[dict]:
+	"""`row` is the issue's page or section, `section` the one whose wiki page holds it."""
 	builder = {
 		"page_low_score": page_suggestions,
 		"page_vision_failed": page_suggestions,
 		"page_image_only": page_suggestions,
-		"section_lint": lint_suggestions,
-		"section_other_type": lambda issue, row: type_suggestions(taxonomy),
-		"doc_vision_failed": lambda issue, row: [retry_remediation()],
-		"doc_unclassified": lambda issue, row: [reclassify()],
+		"section_lint": lambda issue, row, section: lint_suggestions(issue, section),
+		"section_other_type": lambda issue, row, section: type_suggestions(taxonomy),
+		"doc_vision_failed": lambda issue, row, section: [],
+		"doc_unclassified": lambda issue, row, section: [reclassify()],
 	}[issue["code"]]
-	found = builder(issue, row)
+	found = builder(issue, row, section)
 	if found and not any(s["recommended"] for s in found):
 		found[0]["recommended"] = True
 	return found
 
 
-def page_suggestions(issue: dict, page: dict) -> list[dict]:
+def page_suggestions(issue: dict, page: dict, section: dict | None) -> list[dict]:
+	if not section:
+		return []
 	found = []
-	if candidate := alternative(page):
-		found.append(use_candidate(page, candidate))
-	if llm.has_openrouter():
+	rebuildable = can_rebuild(section)
+	if rebuildable and (candidate := alternative(page)):
+		found.append(use_candidate(page, candidate, section))
+	if rebuildable and llm.has_openrouter():
 		found.append(reparse())
-	if page.image and page.image not in (page.canonical_markdown or ""):
-		found.append(page_image(page))
+	if page.image and page.image not in section.content:
+		found.append(page_image(page, section))
 	return found
 
 
-# (lint code, suggestion id, label, detail, safe, fix)
+# (lint code, suggestion id, label, detail, outcome, safe, fix)
 LINT_FIXES = [
 	(
 		"missing_separator",
 		"fix_separators",
 		"Add the missing table header lines",
 		"Inserts one |---| row under each table header. Nothing else changes.",
+		"Added the missing table header lines",
 		True,
 		fix_table_separators,
 	),
@@ -56,6 +61,7 @@ LINT_FIXES = [
 		"close_fence",
 		"Close the code block at the end",
 		"Adds the closing fence after the last line. Nothing else changes.",
+		"Closed the code block",
 		True,
 		close_fences,
 	),
@@ -63,46 +69,77 @@ LINT_FIXES = [
 		"ragged_row",
 		"pad_rows",
 		"Fill short rows with empty cells",
-		"Makes the table render, but a cell can still sit in the wrong column. Check the preview.",
+		"Makes the table render, but a cell can still sit in the wrong column. Check the change.",
+		"Filled short table rows",
 		False,
 		pad_ragged_rows,
 	),
 ]
-LINT_FIX_FUNCTIONS = {fix_id: fix for _, fix_id, _, _, _, fix in LINT_FIXES}
 
 
 def lint_suggestions(issue: dict, section: dict) -> list[dict]:
 	codes = {i["code"] for i in issue["lint"]}
-	markdown = section.markdown or ""
+	content = section.content
 	found = [
-		suggestion(fix_id, label, detail, safe=safe, recommended=safe, preview=fix(markdown))
-		for code, fix_id, label, detail, safe, fix in LINT_FIXES
+		suggestion(
+			fix_id,
+			label,
+			detail,
+			outcome=outcome,
+			safe=safe,
+			recommended=safe,
+			make=lambda fix=fix: fix(content),
+		)
+		for code, fix_id, label, detail, outcome, safe, fix in LINT_FIXES
 		if code in codes
 	]
-	if rebuilt := rebuilt_markdown(section):
+	if rebuilt := rebuilt_content(section):
 		found.append(
 			suggestion(
 				"rebuild_from_pages",
-				"Rebuild this section from its pages",
-				"Re-reads the section from the page text it came from. Edits made to this section are replaced.",
+				"Rebuild this page from the PDF",
+				"Reads the page again from the PDF text it came from. Edits made to this page are replaced.",
+				outcome="Rebuilt the page from the PDF",
 				recommended=not any(s["safe"] for s in found),
-				preview=rebuilt,
+				make=lambda: rebuilt,
 			)
 		)
 	return found
 
 
-def rebuilt_markdown(section: dict) -> str | None:
-	"""The section rebuilt from its pages, when that is lint-clean and actually different.
-	Skipped when a neighbour shares a page: whole-page adoption would copy its text in."""
-	from wikify.engine.sectionize import overlapping_sections, rebuild_section_markdown
+def can_rebuild(section: dict) -> bool:
+	"""A leaf section that owns its pages. A group spans its children's pages, and a
+	neighbour sharing a page would have its text copied in."""
+	from wikify.engine.sectionize import overlapping_sections
 
-	if not (section.page_start and section.page_end) or overlapping_sections(section.name):
+	return bool(
+		not section.is_group
+		and section.page_start
+		and section.page_end
+		and not overlapping_sections(section.name)
+	)
+
+
+def section_content(section: dict, overrides: dict[int, str] | None = None) -> str:
+	"""The wiki page text rebuilt from the section's PDF pages, links included."""
+	import frappe
+
+	from wikify.engine.generate import link_page_refs
+	from wikify.engine.sectionize import rebuild_section_markdown
+
+	markdown = rebuild_section_markdown(section.name, dry_run=True, overrides=overrides)["markdown"]
+	route = frappe.db.get_value("Wiki Document", section.wiki_document, "route")
+	return link_page_refs(section.source_document, markdown or f"# {section.title}\n", route)
+
+
+def rebuilt_content(section: dict) -> str | None:
+	"""The rebuilt page, when that is lint-clean and actually different."""
+	if not can_rebuild(section):
 		return None
-	markdown = rebuild_section_markdown(section.name, dry_run=True)["markdown"]
-	if markdown.strip() == (section.markdown or "").strip() or lint_markdown(markdown):
+	content = section_content(section)
+	if content.strip() == section.content.strip() or lint_markdown(content):
 		return None
-	return markdown
+	return content
 
 
 def type_suggestions(taxonomy: list[str]) -> list[dict]:
@@ -110,7 +147,7 @@ def type_suggestions(taxonomy: list[str]) -> list[dict]:
 		suggestion(
 			"set_type",
 			"Pick a section type",
-			"Sets the type used by Explore and the wiki templates.",
+			"Sets the type used by Explore and the Wiki tab.",
 			options=taxonomy,
 		)
 	]
@@ -120,17 +157,8 @@ def reparse() -> dict:
 	return suggestion(
 		"reparse",
 		"Re-read the page with the vision model",
-		"Reads the page image again, about 10 to 30 seconds. You see the result before anything changes.",
+		"Reads the page image again, about 10 to 30 seconds. You see the change before anything is written.",
 		on_request=True,
-	)
-
-
-def retry_remediation() -> dict:
-	return suggestion(
-		"retry_remediation",
-		"Retry the vision pass on the failed pages",
-		"Runs remediation again on only these pages. Progress shows on the import.",
-		recommended=True,
 	)
 
 
@@ -143,7 +171,7 @@ def reclassify() -> dict:
 	)
 
 
-def use_candidate(page: dict, candidate: dict) -> dict:
+def use_candidate(page: dict, candidate: dict, section: dict) -> dict:
 	current = page.canonical_composite
 	better = candidate["composite"] is not None and (current is None or candidate["composite"] > current)
 	detail = f"Scores {candidate['composite']:.2f}" if candidate["composite"] is not None else "Not scored"
@@ -151,22 +179,38 @@ def use_candidate(page: dict, candidate: dict) -> dict:
 		detail += f". The version in use scores {current:.2f}."
 	if candidate["source"] == "preview" and page.preview_instruction:
 		detail += f' You asked: "{page.preview_instruction.rstrip(".")}".'
+	detail += " The wiki page is rebuilt from its PDF pages, so earlier edits to it are replaced."
 	return suggestion(
 		"use_candidate",
 		USE_LABELS.get(candidate["source"], "Use the other version"),
 		detail,
+		outcome=f"{USE_LABELS.get(candidate['source'], 'Used the other version')} of page {page.page_no}",
 		recommended=better,
 		confidence=candidate["composite"],
-		preview=candidate["markdown"],
+		instruction=page.preview_instruction if candidate["source"] == "preview" else None,
+		make=lambda: section_content(section, {page.page_no: candidate["markdown"]}),
 	)
 
 
-def page_image(page: dict) -> dict:
+def page_image(page: dict, section: dict) -> dict:
 	return suggestion(
 		"page_image",
 		"Add the page as an image",
 		"Keeps the text and adds a picture of the whole page under it, so nothing on the page is lost.",
-		preview=f"{(page.canonical_markdown or '').rstrip()}\n\n![Page {page.page_no}]({page.image})".strip(),
+		outcome=f"Added page {page.page_no} as an image",
+		make=lambda: f"{section.content.rstrip()}\n\n![Page {page.page_no}]({page.image})\n".lstrip(),
+	)
+
+
+def ask_agent(proposal: dict) -> dict:
+	return suggestion(
+		"ask_agent",
+		"Use the assistant's edit",
+		f'You asked: "{proposal["instruction"].rstrip(".")}".',
+		outcome="Applied the assistant's edit",
+		recommended=True,
+		instruction=proposal["instruction"],
+		make=lambda: proposal["content"],
 	)
 
 
@@ -192,21 +236,25 @@ def suggestion(
 	label: str,
 	detail: str,
 	*,
+	outcome: str | None = None,
 	safe: bool = False,
 	recommended: bool = False,
 	confidence: float | None = None,
-	preview: str | None = None,
 	options: list[str] | None = None,
 	on_request: bool = False,
+	instruction: str | None = None,
+	make=None,
 ) -> dict:
 	return {
 		"id": id,
 		"label": label,
 		"detail": detail,
+		"outcome": outcome,
 		"safe": safe,
 		"recommended": recommended,
 		"confidence": confidence,
-		"preview": preview,
 		"options": options,
 		"on_request": on_request,
+		"instruction": instruction,
+		"make": make,
 	}

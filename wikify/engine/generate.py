@@ -463,6 +463,28 @@ def sync_section(section_name: str) -> dict:
 	return {"synced": True, "chars": len(content), "links": links, "route": own_route}
 
 
+def link_page_refs(source_document: str, content: str, current_route: str | None) -> str:
+	"""Turn "page N" mentions into links to the wiki page covering N, as generation does."""
+	sections = [
+		s for s in store.get_sections_for_wiki(source_document) if s["include_in_wiki"] and s["wiki_document"]
+	]
+	routes = dict(
+		frappe.get_all(
+			"Wiki Document",
+			filters={"name": ["in", [s["wiki_document"] for s in sections] or [""]]},
+			fields=["name", "route"],
+			as_list=True,
+		)
+	)
+
+	def route_for_page(n: int) -> str | None:
+		best = smallest_covering(sections, n)
+		return routes.get(best["wiki_document"]) if best else None
+
+	page_count = frappe.db.get_value("Source Document", source_document, "page_count")
+	return rewrite_page_refs(content, page_count or 10**9, route_for_page, current_route=current_route)[0]
+
+
 def preview_wiki(source_document: str) -> dict:
 	"""Projected wiki structure without writes — the included Source Section tree as a
 	nested list, plus counts. Drives the Wiki tab's pre-generation preview."""

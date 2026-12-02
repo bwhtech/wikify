@@ -13,8 +13,8 @@ slice cuts through every layer it touches and ends in something you can demo.
 | 36 | Statuses: the four new options, `stage_label` per stage, the migration patch, badges on cards and the header | AFK | none | ✅ |
 | 37 | Draft wiki at parse end: `generate_wiki` writes drafts, the Building wiki stage, `wiki_space` set by the job, the patch builds drafts for imports in review, `publish` API and the confirm | HITL | 36 | ✅ |
 | 38 | Three tabs: Overview with the PDF pane, Wiki tab on `Wiki Document`, Logs, route redirects, issue `target.wiki_document` for the tree dots, remove PDF, Pages, tree editing and the space picker | HITL | 37 | ✅ |
-| 39 | Fixes on the wiki: lint on wiki content, decision before and after, `apply` writes the wiki, Undo, Ask the assistant with wiki tools only | HITL | 38 | |
-| 40 | Agent and cleanup: wiki tree and edit tools replace section tools, Fix all job, Retry on Failed, remove dead APIs and components | HITL | 39 | |
+| 39 | Fixes on the wiki: lint on wiki content, decision before and after, `apply` writes the wiki, Undo, Ask the assistant with wiki tools only | HITL | 38 | ✅ |
+| 40 | Agent and cleanup: wiki tree and edit tools replace section tools, Fix all job, Retry on Failed, remove dead APIs, components and the stale tree and crop e2e specs | HITL | 39 | |
 
 36 ships alone: users see four clear statuses at once. 37 is the core change. After
 it, every new import lands on a readable draft wiki. 38 and 39 move review onto that

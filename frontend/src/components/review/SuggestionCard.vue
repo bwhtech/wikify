@@ -1,6 +1,6 @@
 <script setup>
 import { Badge, Select } from "frappe-ui";
-import MarkdownPreview from "@/components/MarkdownPreview.vue";
+import DiffView from "@/components/review/DiffView.vue";
 
 const props = defineProps({
 	suggestion: { type: Object, required: true },
@@ -79,13 +79,9 @@ function pick() {
 		<div v-else-if="selected && suggestion.on_request" class="px-3.5 pb-3.5 sm:pl-10">
 			<slot />
 		</div>
-		<div v-else-if="selected && suggestion.preview" class="px-3.5 pb-3.5 sm:pl-10">
-			<p class="mb-1.5 text-xs text-ink-gray-5">How it will look on the wiki</p>
-			<div
-				class="max-h-96 overflow-auto rounded-md border border-outline-gray-1 bg-surface-base p-3"
-			>
-				<MarkdownPreview :content="suggestion.preview" />
-			</div>
+		<div v-else-if="selected && suggestion.diff" class="px-3.5 pb-3.5 sm:pl-10">
+			<p class="mb-1.5 text-xs text-ink-gray-5">Change to the wiki page</p>
+			<DiffView :rows="suggestion.diff" />
 		</div>
 	</div>
 </template>

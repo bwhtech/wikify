@@ -86,7 +86,7 @@ QUESTIONS = {
 	"page_low_score": "Which version of this page should go to the wiki?",
 	"page_vision_failed": "Which version of this page should go to the wiki?",
 	"page_image_only": "Is the picture enough, or do you need the text from it?",
-	"section_lint": "How should we fix this section?",
+	"section_lint": "How should we fix this page?",
 	"section_other_type": "What kind of section is this?",
 	"doc_vision_failed": "Try the vision pass again on these pages?",
 	"doc_unclassified": "Classify the sections now?",

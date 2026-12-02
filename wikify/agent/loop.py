@@ -68,6 +68,19 @@ def claims_unbacked_action(text: str) -> bool:
 	return bool(text and _UNBACKED_CLAIM_RE.search(text))
 
 
+def accumulate_tool_call(acc: dict[int, dict], tcd) -> None:
+	"""Merge one streamed tool call delta into `acc`, keyed by the call's index."""
+	entry = acc.setdefault(tcd.index or 0, {"id": "", "name": "", "arguments": ""})
+	if getattr(tcd, "id", None):
+		entry["id"] = tcd.id
+	fn = getattr(tcd, "function", None)
+	if fn:
+		if getattr(fn, "name", None):
+			entry["name"] = fn.name
+		if getattr(fn, "arguments", None):
+			entry["arguments"] += fn.arguments
+
+
 def cancel_key(session_id: str) -> str:
 	return f"wikify_agent_cancel:{session_id}"
 
@@ -194,7 +207,7 @@ class AgentRunner:
 				text_acc += delta.content
 				self._emit("wikify_agent_stream", {"message_id": message_id, "chunk": delta.content})
 			for tcd in getattr(delta, "tool_calls", None) or []:
-				self._accumulate_tool_call(tool_calls, tcd)
+				accumulate_tool_call(tool_calls, tcd)
 
 		if self._cancelled():
 			session.update_message(message_id, content=text_acc, status="done")
@@ -274,18 +287,6 @@ class AgentRunner:
 			messages.append({"role": "tool", "tool_call_id": call["id"], "content": result})
 		session.clear_old_tool_results(messages)
 		return False
-
-	def _accumulate_tool_call(self, acc: dict[int, dict], tcd) -> None:
-		idx = tcd.index or 0
-		entry = acc.setdefault(idx, {"id": "", "name": "", "arguments": ""})
-		if getattr(tcd, "id", None):
-			entry["id"] = tcd.id
-		fn = getattr(tcd, "function", None)
-		if fn:
-			if getattr(fn, "name", None):
-				entry["name"] = fn.name
-			if getattr(fn, "arguments", None):
-				entry["arguments"] += fn.arguments
 
 	def _run_tool(self, call: dict) -> str:
 		"""Run one tool call and return the result string fed back to the model."""

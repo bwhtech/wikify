@@ -1,15 +1,16 @@
-"""The review queue of one Source Document: detected issues minus accepted ones, plus the
+"""The review queue of one Source Document: detected issues minus settled ones, plus the
 dashboard numbers. Built fresh on every read, so it never goes stale."""
 
 from __future__ import annotations
 
+import difflib
 from functools import cached_property
 
 from wikify.engine import settings, store
-from wikify.engine.review import rules
-from wikify.engine.review.suggestions import suggestions_for
+from wikify.engine.review import assist, rules
+from wikify.engine.review.suggestions import ask_agent, suggestions_for
 
-IMPROVED_SOURCES = ("cleanup", "vlm")
+DIFF_CONTEXT = 2
 
 
 class ReviewQueue:
@@ -30,7 +31,6 @@ class ReviewQueue:
 	def overview(self) -> dict:
 		return {
 			"summary": self.summary(),
-			"page_map": self.page_map(),
 			"issues": [self._listed(i) for i in self.open],
 			"reviewed": self.reviewed(),
 		}
@@ -39,71 +39,83 @@ class ReviewQueue:
 		found = self.find(issue_id)
 		if not found:
 			return None
-		row = self.row(found)
+		section = self.section_of(found)
+		current = section.content if section else None
 		return {
 			**found,
 			"status": "open" if found in self.open else "settled",
-			"suggestions": suggestions_for(found, row, self.taxonomy),
-			"history": [d for d in self.decisions if d.issue_id == issue_id],
-			"markdown": self._markdown(found, row),
+			"suggestions": [
+				{**public(s), "diff": diff(current, s["make"]()) if s["make"] else None}
+				for s in self.suggestions(found)
+			],
+			"history": [undoable(d, self.content) for d in self.decisions if d.issue_id == issue_id],
+			"content": current,
 		}
 
 	def find(self, issue_id: str) -> dict | None:
 		return next((i for i in self.detected if i["id"] == issue_id), None)
 
+	def suggestions(self, found: dict) -> list[dict]:
+		section = self.section_of(found)
+		offered = suggestions_for(found, self.row(found), section, self.taxonomy)
+		proposal = section and assist.get_proposal(self.source_document, found["id"], section.content)
+		if proposal:
+			for option in offered:
+				option["recommended"] = False
+			offered.insert(0, ask_agent(proposal))
+		return offered
+
 	@cached_property
 	def open(self) -> list[dict]:
-		settled = {(d.issue_id, d.fingerprint) for d in self.decisions if d.fingerprint}
-		return [i for i in self.detected if (i["id"], i["fingerprint"]) not in settled]
+		return [i for i in self.detected if not self._settled(i)]
 
 	@cached_property
 	def taxonomy(self) -> list[str]:
 		return store.get_section_taxonomy()
 
+	@cached_property
+	def content(self) -> dict[str, str]:
+		return {s.wiki_document: s.content for s in self.sections if s.wiki_document}
+
 	def summary(self) -> dict:
-		open_pages = {n for i in self.open for n in i["pages"]}
 		return {
 			"pages": len(self.pages),
-			"ready": len(self.pages) - len(open_pages),
-			"improved": sum(1 for p in self.pages if p.canonical_source in IMPROVED_SOURCES),
 			"open": len(self.open),
 			"blocks": sum(1 for i in self.open if i["severity"] == "blocks"),
 			"reviewed": len(self.reviewed()),
-			"safe": len(self.safe_issues()),
 		}
 
-	def safe_issues(self) -> list[tuple[dict, dict]]:
-		"""(issue, suggestion) pairs whose recommended fix is safe to apply in bulk."""
-		pairs = []
-		for found in self.open:
-			recommended = self._recommended(found)
-			if recommended and recommended["safe"]:
-				pairs.append((found, recommended))
-		return pairs
-
-	def page_map(self) -> list[dict]:
-		worst: dict[int, dict] = {}
-		for found in sorted(self.open, key=lambda i: (i["severity"] == "blocks", len(i["pages"]) == 1)):
-			for page_no in found["pages"]:
-				worst[page_no] = found
-		reviewed = self._reviewed_pages()
-		return [self._tile(p, worst.get(p.page_no), reviewed) for p in self.pages]
-
 	def reviewed(self) -> list[dict]:
+		"""The latest decision per settled issue, newest first."""
 		open_ids = {i["id"] for i in self.open}
+		detected = {i["id"]: i for i in self.detected}
 		latest: dict[str, dict] = {}
 		for decision in self.decisions:
-			if decision.issue_id not in open_ids:
-				latest.setdefault(decision.issue_id, decision)
+			if decision.issue_id in open_ids or decision.issue_id in latest:
+				continue
+			found = detected.get(decision.issue_id)
+			latest[decision.issue_id] = {
+				**undoable(decision, self.content),
+				"exists": bool(found),
+				"changed": bool(
+					found and decision.fingerprint and found["fingerprint"] != decision.fingerprint
+				),
+			}
 		return list(latest.values())
 
-	def _listed(self, found: dict) -> dict:
-		recommended = self._recommended(found)
-		return {**found, "suggested": recommended["label"] if recommended else None}
+	def _settled(self, found: dict) -> bool:
+		"""A page score never moves after the wiki is edited, so any decision closes a page
+		issue. Other issues stay closed only while their content matches the decision."""
+		for decision in self.decisions:
+			if decision.issue_id != found["id"] or not decision.fingerprint:
+				continue
+			if found["target"]["doctype"] == "Source Page" or decision.fingerprint == found["fingerprint"]:
+				return True
+		return False
 
-	def _recommended(self, found: dict) -> dict | None:
-		options = suggestions_for(found, self.row(found), self.taxonomy)
-		return next((s for s in options if s["recommended"]), None)
+	def _listed(self, found: dict) -> dict:
+		recommended = next((s for s in self.suggestions(found) if s["recommended"]), None)
+		return {**found, "suggested": recommended["label"] if recommended else None}
 
 	def row(self, found: dict) -> dict | None:
 		rows = {"Source Page": self.pages, "Source Section": self.sections}.get(
@@ -111,30 +123,38 @@ class ReviewQueue:
 		)
 		return next((r for r in rows if r.name == found["target"]["name"]), None)
 
-	def _markdown(self, found: dict, row: dict | None) -> str | None:
-		if found["target"]["doctype"] == "Source Page":
-			return row.canonical_markdown
-		if found["target"]["doctype"] == "Source Section":
-			return row.markdown
-		return None
+	def section_of(self, found: dict) -> dict | None:
+		"""The section whose wiki page holds the issue."""
+		wiki_document = found["target"].get("wiki_document")
+		return next((s for s in self.sections if wiki_document and s.wiki_document == wiki_document), None)
 
-	def _reviewed_pages(self) -> set[int]:
-		by_name = {p.name: p.page_no for p in self.pages}
-		sections = {s.name: rules.page_range(s) for s in self.sections}
-		pages: set[int] = set()
-		for decision in self.reviewed():
-			if decision.target_name in by_name:
-				pages.add(by_name[decision.target_name])
-			pages.update(sections.get(decision.target_name, []))
-		return pages
 
-	def _tile(self, page: dict, found: dict | None, reviewed: set[int]) -> dict:
-		if found:
-			return {"page_no": page.page_no, "state": found["severity"], "issue_id": found["id"]}
-		if page.page_no in reviewed:
-			state = "reviewed"
-		elif page.canonical_source in IMPROVED_SOURCES:
-			state = "improved"
+def public(option: dict) -> dict:
+	return {key: value for key, value in option.items() if key != "make"}
+
+
+def undoable(decision: dict, content: dict[str, str]) -> dict:
+	"""The decision without its stored content, plus whether Undo can still restore it."""
+	after = decision.get("content_after")
+	row = {key: value for key, value in decision.items() if key != "content_after"}
+	row["can_undo"] = bool(
+		decision.action == "applied"
+		and after is not None
+		and decision.wiki_document
+		and content.get(decision.wiki_document) == after
+	)
+	return row
+
+
+def diff(before: str | None, after: str) -> list[dict]:
+	"""Changed lines with a little context, as `{kind, text}` rows: `add`, `remove`,
+	`same`, or `gap` between hunks."""
+	rows = []
+	lines = difflib.unified_diff((before or "").splitlines(), after.splitlines(), lineterm="", n=DIFF_CONTEXT)
+	for line in list(lines)[2:]:
+		if line.startswith("@@"):
+			rows.append({"kind": "gap", "text": ""})
 		else:
-			state = "clean"
-		return {"page_no": page.page_no, "state": state, "issue_id": None}
+			kind = {"+": "add", "-": "remove"}.get(line[:1], "same")
+			rows.append({"kind": kind, "text": line[1:]})
+	return rows[1:] if rows and rows[0]["kind"] == "gap" else rows

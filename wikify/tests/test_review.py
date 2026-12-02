@@ -1,17 +1,17 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
-import json
 from unittest.mock import patch
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
 from wikify.api import review as review_api
-from wikify.engine import store
+from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
-from wikify.engine.review import rules
+from wikify.engine.review import assist, rules
 from wikify.engine.review.suggestions import alternative
 from wikify.jobs import review as review_job
+from wikify.tests import _cleanup
 from wikify.tests.test_ask_history import make_project, make_user
 
 THRESHOLD = 0.70
@@ -52,8 +52,9 @@ def section(name, **values):
 		"is_group": 0,
 		"include_in_wiki": 1,
 		"section_type": "clinical_protocols",
-		"lint_issues": None,
 		"markdown": "Body",
+		"wiki_document": f"wiki-{name}",
+		"content": "Body",
 	}
 	return frappe._dict({**row, **values})
 
@@ -102,18 +103,20 @@ class TestReviewRules(FrappeTestCase):
 		visual = page(1, kind="visual", canonical_markdown="![Source page](/files/p1.png)")
 		self.assertEqual(codes(detect([visual])), ["page_image_only"])
 
-	def test_lint_issues_make_a_blocking_section_item(self):
-		lint = json.dumps([{"code": "missing_separator", "line": 1, "message": "x"}])
-		(found,) = detect([page(1)], [section("intro", lint_issues=lint, markdown=BROKEN_TABLE)])
+	def test_broken_markup_on_the_wiki_page_makes_a_blocking_item(self):
+		(found,) = detect([page(1)], [section("intro", content=BROKEN_TABLE)])
 		self.assertEqual(
 			(found["code"], found["severity"], found["category"]), ("section_lint", "blocks", "tables")
 		)
 		self.assertEqual(found["title"], "A table lost its header line")
 
 	def test_unclosed_fence_alone_is_formatting(self):
-		lint = json.dumps([{"code": "unclosed_fence", "line": 0, "message": "x"}])
-		(found,) = detect([page(1)], [section("intro", lint_issues=lint)])
+		(found,) = detect([page(1)], [section("intro", content="```\ncode")])
 		self.assertEqual(found["category"], "formatting")
+
+	def test_lint_reads_the_wiki_page_not_the_section(self):
+		self.assertEqual(detect([page(1)], [section("intro", markdown=BROKEN_TABLE)]), [])
+		self.assertEqual(detect([page(1)], [section("intro", content=BROKEN_TABLE, wiki_document=None)]), [])
 
 	def test_mostly_untyped_sections_group_into_one_document_item(self):
 		sections = [section(f"s{n}", section_type="other") for n in range(4)]
@@ -123,10 +126,12 @@ class TestReviewRules(FrappeTestCase):
 		sections = [section(f"s{n}") for n in range(6)] + [section("odd", section_type="other")]
 		self.assertEqual(codes(detect([page(1)], sections)), ["section_other_type"])
 
-	def test_fingerprint_follows_the_markdown(self):
+	def test_page_issue_points_at_its_wiki_page_and_follows_its_content(self):
 		low = page(1, canonical_composite=0.5)
-		changed = page(1, canonical_composite=0.5, canonical_markdown="Different text")
-		self.assertNotEqual(detect([low])[0]["fingerprint"], detect([changed])[0]["fingerprint"])
+		(found,) = detect([low], [section("intro")])
+		self.assertEqual(found["target"]["wiki_document"], "wiki-intro")
+		(edited,) = detect([low], [section("intro", content="Edited")])
+		self.assertNotEqual(found["fingerprint"], edited["fingerprint"])
 
 
 class TestCandidates(FrappeTestCase):
@@ -160,6 +165,7 @@ class TestReviewApi(FrappeTestCase):
 				"title": "Review doc",
 				"project": self.project,
 				"pdf": "/files/r.pdf",
+				"page_count": 3,
 			}
 		).insert(ignore_permissions=True)
 		self.imp = frappe.get_doc(
@@ -172,6 +178,7 @@ class TestReviewApi(FrappeTestCase):
 				"source_document": self.sd.name,
 			}
 		).insert(ignore_permissions=True)
+		self.addCleanup(_cleanup.delete_document, self.sd.name)
 		for page_no in (1, 2, 3):
 			frappe.get_doc(
 				{
@@ -182,7 +189,7 @@ class TestReviewApi(FrappeTestCase):
 					"composite": 0.95,
 					"canonical_composite": 0.95,
 					"canonical_source": "baseline",
-					"canonical_markdown": f"Page {page_no} text that is long enough to count.",
+					"canonical_markdown": f"Sheet {page_no} text that is long enough to count.",
 				}
 			).insert(ignore_permissions=True)
 		store.replace_sections(
@@ -201,6 +208,19 @@ class TestReviewApi(FrappeTestCase):
 		frappe.db.set_value(
 			"Source Section", {"source_document": self.sd.name}, "section_type", "clinical_protocols"
 		)
+		space = generate_wiki(
+			self.sd.name,
+			new_space={"space_name": "Review doc", "route": "review-" + frappe.generate_hash(length=8)},
+		)["space"]
+		self.addCleanup(_cleanup.delete_wiki_space, space)
+		self.imp.db_set("wiki_space", space)
+		self.section = frappe.db.get_value(
+			"Source Section",
+			{"source_document": self.sd.name},
+			["name", "markdown", "wiki_document"],
+			as_dict=True,
+		)
+		self.wiki = self.section.wiki_document
 		self.low = frappe.db.get_value("Source Page", {"source_document": self.sd.name, "page_no": 2})
 		frappe.db.set_value(
 			"Source Page",
@@ -209,86 +229,124 @@ class TestReviewApi(FrappeTestCase):
 				"canonical_composite": 0.5,
 				"notes": "low text recall",
 				"remediation_method": "vlm",
-				"remediation_markdown": "A much better read of page 2.",
+				"remediation_markdown": "A much better read of the second sheet.",
 				"remediation_composite": 0.93,
 			},
 		)
 		self.issue_id = f"page_low_score:{self.low}"
 		self.addCleanup(frappe.set_user, "Administrator")
 
-	def test_overview_counts_and_page_map(self):
+	def wiki_content(self):
+		return frappe.db.get_value("Wiki Document", self.wiki, "content")
+
+	def break_the_table(self):
+		store.set_wiki_content(self.wiki, BROKEN_TABLE)
+		return f"section_lint:{self.section.name}"
+
+	def test_overview_counts(self):
 		result = review_api.get_review(self.imp.name)
-		self.assertEqual(result["summary"]["pages"], 3)
-		self.assertEqual(result["summary"]["open"], 1)
-		self.assertEqual(result["summary"]["blocks"], 1)
-		self.assertEqual(result["summary"]["ready"], 2)
-		self.assertEqual([t["state"] for t in result["page_map"]], ["clean", "blocks", "clean"])
+		self.assertEqual(result["summary"], {"pages": 3, "open": 1, "blocks": 1, "reviewed": 0})
+		self.assertEqual(result["issues"][0]["target"]["wiki_document"], self.wiki)
 		self.assertEqual(result["issues"][0]["suggested"], "Use the vision model version")
 
-	def test_issue_detail_previews_the_stored_candidate(self):
+	def test_issue_detail_shows_the_wiki_change(self):
 		detail = review_api.get_issue(self.imp.name, self.issue_id)
+		self.assertEqual(detail["content"], CLEAN_TABLE)
 		candidate = detail["suggestions"][0]
 		self.assertEqual(candidate["id"], "use_candidate")
 		self.assertTrue(candidate["recommended"])
-		self.assertEqual(candidate["preview"], "A much better read of page 2.")
+		self.assertIn({"kind": "add", "text": "A much better read of the second sheet."}, candidate["diff"])
+		self.assertIn({"kind": "remove", "text": "| 1 | 2 |"}, candidate["diff"])
+		self.assertNotIn("make", candidate)
 
-	def test_accept_hides_until_the_markdown_changes(self):
-		review_api.accept(self.imp.name, self.issue_id)
-		result = review_api.get_review(self.imp.name)
-		self.assertEqual(result["summary"]["open"], 0)
-		self.assertEqual(result["reviewed"][0]["issue_id"], self.issue_id)
-		self.assertEqual(result["page_map"][1]["state"], "reviewed")
-
-		frappe.db.set_value("Source Page", self.low, "canonical_markdown", "Edited later")
-		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 1)
-
-	def test_apply_candidate_publishes_it_and_closes_the_item(self):
+	def test_apply_writes_the_wiki_and_leaves_the_source_alone(self):
 		result = review_api.apply(self.imp.name, self.issue_id, "use_candidate")
-		self.assertEqual(result["follow_up"], [])
-		page = frappe.db.get_value(
-			"Source Page",
-			self.low,
-			["canonical_markdown", "canonical_source", "remediation_adopted"],
-			as_dict=True,
+
+		self.assertEqual(result["outcome"], "Use the vision model version of page 2")
+		self.assertIn("A much better read of the second sheet.", self.wiki_content())
+		self.assertEqual(
+			frappe.db.get_value("Source Page", self.low, "canonical_markdown"),
+			"Sheet 2 text that is long enough to count.",
 		)
-		self.assertEqual(page.canonical_markdown, "A much better read of page 2.")
-		self.assertEqual((page.canonical_source, page.remediation_adopted), ("vlm", 1))
+		self.assertEqual(frappe.db.get_value("Source Section", self.section.name, "markdown"), CLEAN_TABLE)
+		decision = frappe.get_last_doc("Wikify Review Decision", {"source_document": self.sd.name})
+		self.assertEqual(
+			(decision.wiki_document, decision.content_before, decision.content_after),
+			(self.wiki, CLEAN_TABLE, self.wiki_content()),
+		)
 		review = review_api.get_review(self.imp.name)
 		self.assertEqual(review["summary"]["open"], 0)
-		self.assertIn("0.50 to 0.93", review["reviewed"][0]["outcome"])
-
-	def test_fix_that_keeps_the_signal_still_closes_the_item(self):
-		frappe.db.set_value("Source Page", self.low, {"image": "/files/p2.png", "remediation_markdown": ""})
-		review_api.apply(self.imp.name, self.issue_id, "page_image")
-		self.assertIn(
-			"![Page 2](/files/p2.png)", frappe.db.get_value("Source Page", self.low, "canonical_markdown")
+		self.assertTrue(review["reviewed"][0]["can_undo"])
+		self.assertTrue(
+			frappe.db.exists("Import Log Entry", {"import": self.imp.name, "message": ["like", "Fixed:%"]})
 		)
-		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 0)
+
+	def test_undo_restores_the_page_and_reopens_the_spot(self):
+		review_api.apply(self.imp.name, self.issue_id, "use_candidate")
+		decision = review_api.get_review(self.imp.name)["reviewed"][0]["name"]
+
+		review_api.undo(self.imp.name, decision)
+
+		self.assertEqual(self.wiki_content(), CLEAN_TABLE)
+		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 1)
+
+	def test_undo_refuses_when_the_page_changed_after_the_fix(self):
+		review_api.apply(self.imp.name, self.issue_id, "use_candidate")
+		store.set_wiki_content(self.wiki, "Edited in the Wiki app")
+		reviewed = review_api.get_review(self.imp.name)["reviewed"][0]
+		self.assertFalse(reviewed["can_undo"])
+
+		with self.assertRaises(frappe.ValidationError):
+			review_api.undo(self.imp.name, reviewed["name"])
+		self.assertEqual(self.wiki_content(), "Edited in the Wiki app")
+
+	def test_a_page_issue_closes_by_decision_and_notes_later_edits(self):
+		review_api.accept(self.imp.name, self.issue_id)
+		store.set_wiki_content(self.wiki, "Edited later")
+
+		review = review_api.get_review(self.imp.name)
+		self.assertEqual(review["summary"]["open"], 0)
+		self.assertTrue(review["reviewed"][0]["changed"])
 		review_api.reopen(self.imp.name, self.issue_id)
 		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 1)
+
+	def test_page_image_adds_the_picture_to_the_wiki_page(self):
+		frappe.db.set_value("Source Page", self.low, {"image": "/files/p2.png", "remediation_markdown": ""})
+		review_api.apply(self.imp.name, self.issue_id, "page_image")
+		self.assertEqual(self.wiki_content(), f"{CLEAN_TABLE}\n\n![Page 2](/files/p2.png)\n")
+		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 0)
+
+	def test_lint_fix_repairs_the_wiki_page_and_the_spot_goes(self):
+		issue_id = self.break_the_table()
+		ids = [s["id"] for s in review_api.get_issue(self.imp.name, issue_id)["suggestions"]]
+		self.assertEqual(ids[0], "fix_separators")
+
+		review_api.apply(self.imp.name, issue_id, "fix_separators")
+
+		self.assertEqual(self.wiki_content(), CLEAN_TABLE)
+		review = review_api.get_review(self.imp.name)
+		self.assertNotIn(issue_id, [i["id"] for i in review["issues"]])
+		done = next(d for d in review["reviewed"] if d["issue_id"] == issue_id)
+		self.assertEqual((done["exists"], done["can_undo"]), (False, True))
+
+	def test_apply_refuses_a_page_that_changed_since_it_was_opened(self):
+		issue_id = self.break_the_table()
+		seen = review_api.get_issue(self.imp.name, issue_id)["fingerprint"]
+		store.set_wiki_content(self.wiki, BROKEN_TABLE + "\n\nMore")
+		with self.assertRaises(frappe.ValidationError):
+			review_api.apply(self.imp.name, issue_id, "fix_separators", fingerprint=seen)
 
 	def test_a_fix_that_is_not_offered_is_refused(self):
 		with self.assertRaises(frappe.ValidationError):
 			review_api.apply(self.imp.name, self.issue_id, "close_fence")
 
-	def test_apply_safe_runs_only_safe_fixes(self):
-		section = frappe.db.get_value("Source Section", {"source_document": self.sd.name})
-		store.set_section_markdown(section, BROKEN_TABLE)
-		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["safe"], 1)
-		self.assertEqual(review_api.apply_safe(self.imp.name), {"applied": 1})
-		self.assertEqual(frappe.db.get_value("Source Section", section, "markdown"), CLEAN_TABLE)
-		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 1)
-
-	def test_reopen_brings_an_accepted_issue_back(self):
-		review_api.accept(self.imp.name, self.issue_id)
-		review_api.reopen(self.imp.name, self.issue_id)
-		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 1)
-
-	def test_published_import_is_read_only(self):
+	def test_writes_are_refused_unless_in_review(self):
 		self.imp.db_set("status", "Published")
 		self.assertTrue(review_api.get_review(self.imp.name)["read_only"])
 		with self.assertRaises(frappe.ValidationError):
 			review_api.accept(self.imp.name, self.issue_id)
+		with self.assertRaises(frappe.ValidationError):
+			review_api.apply(self.imp.name, self.issue_id, "use_candidate")
 
 	def test_user_without_access_cannot_read_or_accept(self):
 		frappe.set_user(make_user("review-other@example.com"))
@@ -297,12 +355,12 @@ class TestReviewApi(FrappeTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			review_api.accept(self.imp.name, self.issue_id)
 
-	def test_applying_a_preview_publishes_it_as_the_vision_version(self):
+	def test_a_reread_is_offered_as_the_new_reading(self):
 		frappe.db.set_value(
 			"Source Page",
 			self.low,
 			{
-				"preview_markdown": "The re-read page 2.",
+				"preview_markdown": "The re-read second sheet.",
 				"preview_composite": 0.95,
 				"preview_instruction": "Drop the footer",
 			},
@@ -312,22 +370,7 @@ class TestReviewApi(FrappeTestCase):
 		self.assertIn("Drop the footer", detail["suggestions"][0]["detail"])
 
 		review_api.apply(self.imp.name, self.issue_id, "use_candidate")
-		page = frappe.db.get_value(
-			"Source Page",
-			self.low,
-			[
-				"canonical_markdown",
-				"canonical_source",
-				"remediation_markdown",
-				"remediation_adopted",
-				"preview_markdown",
-			],
-			as_dict=True,
-		)
-		self.assertEqual(page.canonical_markdown, "The re-read page 2.")
-		self.assertEqual((page.canonical_source, page.remediation_adopted), ("vlm", 1))
-		self.assertEqual(page.remediation_markdown, "The re-read page 2.")
-		self.assertIsNone(page.preview_markdown)
+		self.assertIn("The re-read second sheet.", self.wiki_content())
 		self.assertEqual(
 			review_api.get_review(self.imp.name)["reviewed"][0]["instruction"], "Drop the footer"
 		)
@@ -381,3 +424,65 @@ class TestReviewApi(FrappeTestCase):
 				),
 			],
 		)
+
+	def test_ask_queues_the_assistant_for_the_spot(self):
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.api.review.is_job_enqueued", return_value=False),
+			patch("frappe.enqueue") as enqueue,
+		):
+			review_api.ask(self.imp.name, self.issue_id, "  Merge the two rows  ")
+		kwargs = enqueue.call_args.kwargs
+		self.assertEqual(kwargs["job_id"], f"review-ask:{self.sd.name}:{self.issue_id}")
+		self.assertEqual(kwargs["instruction"], "Merge the two rows")
+
+	def test_the_assistant_edit_is_offered_first_and_applies_like_a_fix(self):
+		self.addCleanup(assist.clear_proposal, self.sd.name, self.issue_id)
+		events = []
+		with (
+			patch.object(assist, "propose", return_value="Rewritten by the assistant"),
+			patch("frappe.publish_realtime", lambda event, payload, **kw: events.append(payload)),
+		):
+			review_job.ask(self.imp.name, self.issue_id, "Rewrite it")
+		self.assertEqual(events, [{"import": self.imp.name, "issue_id": self.issue_id, "ok": True}])
+
+		first = review_api.get_issue(self.imp.name, self.issue_id)["suggestions"][0]
+		self.assertEqual((first["id"], first["recommended"]), ("ask_agent", True))
+
+		review_api.apply(self.imp.name, self.issue_id, "ask_agent")
+		self.assertEqual(self.wiki_content(), "Rewritten by the assistant")
+		self.assertEqual(review_api.get_review(self.imp.name)["reviewed"][0]["instruction"], "Rewrite it")
+
+	def test_a_proposal_is_dropped_once_the_page_changes(self):
+		self.addCleanup(assist.clear_proposal, self.sd.name, self.issue_id)
+		assist.save_proposal(self.sd.name, self.issue_id, CLEAN_TABLE, "Proposed", "Do it")
+		store.set_wiki_content(self.wiki, "Edited")
+		ids = [s["id"] for s in review_api.get_issue(self.imp.name, self.issue_id)["suggestions"]]
+		self.assertNotIn("ask_agent", ids)
+
+
+class TestAssistant(FrappeTestCase):
+	def reply(self, *calls):
+		return {
+			"text": "",
+			"calls": [
+				{"id": f"c{n}", "name": name, "arguments": args} for n, (name, args) in enumerate(calls)
+			],
+		}
+
+	def run_with(self, *rounds):
+		replies = iter([(r["text"], r["calls"]) for r in rounds] + [("Done", [])])
+		issue = {"title": "Bad table", "reason": "Rows are off."}
+		with patch.object(assist, "complete", lambda model, messages: next(replies)):
+			return assist.propose("| a |\n| 1 |\nfooter", issue, "Drop the footer", "model")
+
+	def test_edits_apply_in_order_to_a_draft(self):
+		content = self.run_with(
+			self.reply(("edit_wiki_page", '{"find": "\\nfooter", "replace": ""}')),
+			self.reply(("edit_wiki_page", '{"find": "| 1 |", "replace": "| 2 |"}')),
+		)
+		self.assertEqual(content, "| a |\n| 2 |")
+
+	def test_an_edit_that_misses_changes_nothing(self):
+		with self.assertRaises(ValueError):
+			self.run_with(self.reply(("edit_wiki_page", '{"find": "absent", "replace": "x"}')))
