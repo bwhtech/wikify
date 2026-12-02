@@ -289,6 +289,24 @@ function decisionText(decision) {
 								>
 							</span>
 						</div>
+						<p v-if="issue.target.also_on?.length" class="text-sm text-ink-gray-5">
+							Also on
+							<template
+								v-for="(other, index) in issue.target.also_on"
+								:key="other.wiki_document"
+							>
+								<template v-if="index">, </template>
+								<RouterLink
+									:to="{
+										name: 'ImportDetail',
+										params: { name: importName, tab: 'wiki' },
+										query: { page: other.wiki_document },
+									}"
+									class="hover:text-ink-gray-7 hover:underline"
+									>{{ other.section }}</RouterLink
+								>
+							</template>
+						</p>
 						<h2 class="text-xl font-semibold text-ink-gray-9">{{ issue.title }}</h2>
 						<p class="max-w-[640px] text-p-base text-ink-gray-7">{{ issue.reason }}</p>
 						<div class="flex flex-wrap gap-x-5 gap-y-1.5">

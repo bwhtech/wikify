@@ -126,6 +126,13 @@ class TestReviewRules(FrappeTestCase):
 		sections = [section(f"s{n}") for n in range(6)] + [section("odd", section_type="other")]
 		self.assertEqual(codes(detect([page(1)], sections)), ["section_other_type"])
 
+	def test_a_page_shared_by_two_sections_names_the_other_as_also_on(self):
+		low = page(1, canonical_composite=0.5)
+		sections = [section("intro", page_end=2), section("scope"), section("book", is_group=1, page_end=9)]
+		(found,) = detect([low], sections)
+		self.assertEqual(found["target"]["wiki_document"], "wiki-scope")
+		self.assertEqual(found["target"]["also_on"], [{"section": "Intro", "wiki_document": "wiki-intro"}])
+
 	def test_page_issue_points_at_its_wiki_page_and_follows_its_content(self):
 		low = page(1, canonical_composite=0.5)
 		(found,) = detect([low], [section("intro")])

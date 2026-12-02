@@ -81,6 +81,11 @@ class Detector:
 				"page_no": page.page_no,
 				"section": owner and owner.title,
 				"wiki_document": owner and owner.wiki_document,
+				"also_on": [
+					{"section": s.title, "wiki_document": s.wiki_document}
+					for s in self._covering(page.page_no)
+					if s is not owner and not s.is_group
+				],
 			},
 			reasons=match_reasons([page_notes(page)]),
 			signals=page_signals(page),
@@ -183,13 +188,16 @@ class Detector:
 			count > 0 and count >= DOC_FAILURE_MIN_SHARE * len(self.pages)
 		)
 
-	def _owner(self, page_no: int) -> dict | None:
-		"""The smallest section on the wiki that covers the page; the last one wins ties."""
-		covering = [
+	def _covering(self, page_no: int) -> list[dict]:
+		return [
 			s
 			for s in self.sections
 			if s.wiki_document and (s.page_start or 0) <= page_no <= (s.page_end or 0)
 		]
+
+	def _owner(self, page_no: int) -> dict | None:
+		"""The smallest section on the wiki that covers the page; the last one wins ties."""
+		covering = self._covering(page_no)
 		return min(reversed(covering), key=lambda s: s.page_end - s.page_start, default=None)
 
 

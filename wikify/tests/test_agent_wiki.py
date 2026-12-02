@@ -165,6 +165,21 @@ class TestAgentWikiTools(FrappeTestCase):
 		wiki._delete_wiki_page(self.ctx, {"wiki_document": gamma})
 		self.assertFalse(frappe.db.exists("Wiki Document", gamma))
 
+	def test_structure_changes_show_in_done_without_undo(self):
+		wiki._rename_wiki_page(self.ctx, {"wiki_document": self.page["Beta"], "title": "Beta Two"})
+		done = review_api.get_review(self.imp.name)["reviewed"]
+		self.assertEqual([d["outcome"] for d in done], ["Renamed 'Beta' to 'Beta Two'"])
+		self.assertFalse(done[0]["can_undo"])
+
+	def test_a_page_with_an_earlier_fix_can_still_be_deleted(self):
+		wiki._edit_wiki_page(
+			self.ctx, {"wiki_document": self.page["Beta"], "find": "Third", "replace": "3rd"}
+		)
+		wiki._delete_wiki_page(self.ctx, {"wiki_document": self.page["Beta"]})
+		self.assertFalse(frappe.db.exists("Wiki Document", self.page["Beta"]))
+		outcomes = [d["outcome"] for d in review_api.get_review(self.imp.name)["reviewed"]]
+		self.assertIn("Deleted the page 'Beta'", outcomes)
+
 	def test_set_section_type_tags_the_section_behind_the_page(self):
 		out = wiki._set_section_type(self.ctx, {"wiki_document": self.page["Beta"], "section_type": "nope"})
 		self.assertIn("Unknown section type", out)

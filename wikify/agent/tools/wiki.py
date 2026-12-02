@@ -161,34 +161,47 @@ def document_of_page(wiki_document: str) -> str | None:
 
 
 def write_page(imp, wiki_document: str, content: str, what: str, instruction: str | None = None) -> str:
-	"""Write the page, record an undoable decision and a log line. Returns the result text."""
-	from wikify.jobs._util import log
-
+	"""Write the page and record it as an undoable change. Returns the result text."""
 	before = frappe.db.get_value("Wiki Document", wiki_document, "content") or ""
 	if content == before:
 		return _("Nothing changed: the page already reads like that.")
 	after = store.set_wiki_content(wiki_document, content)
 	title = frappe.db.get_value("Wiki Document", wiki_document, "title")
+	record(imp, f"{what} on '{title}'", wiki_document, before, after, instruction)
+	return _("{0} on '{1}' ({2} to {3} chars). The user can undo it from the review's Done list.").format(
+		what, title, len(before), len(after)
+	)
+
+
+def record(
+	imp,
+	summary: str,
+	wiki_document: str | None = None,
+	before: str | None = None,
+	after: str | None = None,
+	instruction: str | None = None,
+) -> None:
+	"""Show the change in the review's Done list and in Logs. Only a content change keeps
+	the text before and after, so only that one can be undone."""
+	from wikify.jobs._util import log
+
 	store.add_review_decision(
 		imp.source_document,
 		{
-			"id": f"chat:{wiki_document}:{frappe.generate_hash(length=8)}",
+			"id": f"chat:{frappe.generate_hash(length=10)}",
 			"code": "chat",
-			"title": f"Assistant: {what} on {title}",
+			"title": f"Assistant: {summary}",
 			"target": {"doctype": "Wiki Document", "name": wiki_document},
 			"fingerprint": "",
 		},
 		"applied",
-		outcome=what,
+		outcome=summary,
 		instruction=instruction,
 		wiki_document=wiki_document,
 		content_before=before,
 		content_after=after,
 	)
-	log(imp.name, "info", "assistant", f"{what} on {title}")
-	return _("{0} on '{1}' ({2} to {3} chars). The user can undo it from the review's Done list.").format(
-		what, title, len(before), len(after)
-	)
+	log(imp.name, "info", "assistant", summary)
 
 
 def _edit_wiki_page(ctx: Ctx, args: dict) -> str:
@@ -270,8 +283,6 @@ def _rewrite_wiki_page_from_pdf(ctx: Ctx, args: dict) -> str:
 
 
 def _rename_wiki_page(ctx: Ctx, args: dict) -> str:
-	from wikify.jobs._util import log
-
 	name, title = args.get("wiki_document"), (args.get("title") or "").strip()
 	if not title:
 		return _("Provide a non-empty `title`.")
@@ -282,14 +293,12 @@ def _rename_wiki_page(ctx: Ctx, args: dict) -> str:
 	doc = frappe.get_doc("Wiki Document", name)
 	old, doc.title = doc.title, title
 	doc.save(ignore_permissions=True)
-	log(imp.name, "info", "assistant", f"Renamed '{old}' to '{title}'")
+	record(imp, f"Renamed '{old}' to '{title}'", name)
 	return _("Renamed '{0}' to '{1}'.").format(old, title)
 
 
 def _move_wiki_page(ctx: Ctx, args: dict) -> str:
 	from wiki.api.wiki_space import reorder_wiki_documents
-
-	from wikify.jobs._util import log
 
 	name, parent = args.get("wiki_document"), args.get("new_parent")
 	try:
@@ -313,13 +322,11 @@ def _move_wiki_page(ctx: Ctx, args: dict) -> str:
 	siblings.insert(index, name)
 	reorder_wiki_documents(name, parent, index, json.dumps(siblings))
 	title, parent_title = (frappe.db.get_value("Wiki Document", n, "title") for n in (name, parent))
-	log(imp.name, "info", "assistant", f"Moved '{title}' under '{parent_title}'")
+	record(imp, f"Moved '{title}' under '{parent_title}'", name)
 	return _("Moved '{0}' under '{1}' at position {2}.").format(title, parent_title, index + 1)
 
 
 def _create_wiki_page(ctx: Ctx, args: dict) -> str:
-	from wikify.jobs._util import log
-
 	parent, title = args.get("parent"), (args.get("title") or "").strip()
 	if not title:
 		return _("Provide a non-empty `title`.")
@@ -339,13 +346,11 @@ def _create_wiki_page(ctx: Ctx, args: dict) -> str:
 			"content": args.get("content") or ("" if args.get("is_group") else f"# {title}\n"),
 		}
 	).insert(ignore_permissions=True)
-	log(imp.name, "info", "assistant", f"Created the page '{title}'")
+	record(imp, f"Created the page '{title}'", doc.name)
 	return _("Created '{0}' `{1}`.").format(title, doc.name)
 
 
 def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
-	from wikify.jobs._util import log
-
 	name = args.get("wiki_document")
 	try:
 		imp = import_of_page(name)
@@ -355,8 +360,15 @@ def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
 		return _("This group still holds pages. Move or delete them first.")
 	title = frappe.db.get_value("Wiki Document", name, "title")
 	frappe.db.set_value("Source Section", {"wiki_document": name}, "wiki_document", None)
+	frappe.db.set_value("Wikify Review Decision", {"wiki_document": name}, "wiki_document", None)
+	frappe.db.set_value(
+		"Wikify Review Decision",
+		{"target_doctype": "Wiki Document", "target_name": name},
+		"target_name",
+		None,
+	)
 	frappe.delete_doc("Wiki Document", name, ignore_permissions=True)
-	log(imp.name, "info", "assistant", f"Deleted the page '{title}'")
+	record(imp, f"Deleted the page '{title}'")
 	return _("Deleted '{0}'.").format(title)
 
 
@@ -372,6 +384,7 @@ def _set_section_type(ctx: Ctx, args: dict) -> str:
 	if not section:
 		return _("This page was not built from a PDF section, so it has no type.")
 	store.set_section_type(section.name, section_type or None)
+	record(imp, f"Set the type of '{section.title}' to {section_type or 'none'}", name)
 	return _("Tagged '{0}' as {1}.").format(section.title, section_type or "(untagged)")
 
 
