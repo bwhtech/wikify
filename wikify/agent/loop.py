@@ -24,24 +24,15 @@ MAX_ROUNDS = 25
 # Which data plane each write tool touches — the aggregated mutation payload names the
 # changed layers so open views refetch only what they show (0.4 slice 25).
 _TOOL_LAYERS = {
-	"edit_section_content": ["section"],
-	"edit_page_content": ["page"],
-	"rebuild_section_from_pages": ["section"],
-	"sync_wiki_page": ["wiki"],
-	"read_wiki_page": [],
-	"reparse_page": ["page", "section"],
-	"use_page_image": ["page", "section"],
-	"reparse_document": ["document"],
-	"reclassify": ["tree"],
-	"regenerate_wiki": ["wiki"],
-	"move_section": ["tree"],
-	"rename_section": ["tree"],
+	"edit_wiki_page": ["wiki"],
+	"add_page_image": ["wiki"],
+	"rewrite_wiki_page_from_pdf": ["wiki", "page"],
+	"rename_wiki_page": ["wiki"],
+	"move_wiki_page": ["wiki"],
+	"create_wiki_page": ["wiki"],
+	"delete_wiki_page": ["wiki"],
 	"set_section_type": ["tree"],
-	"toggle_include_in_wiki": ["tree"],
-	"create_section": ["tree"],
-	"delete_section": ["tree"],
-	"split_section": ["tree"],
-	"merge_sections": ["tree"],
+	"reclassify": ["tree"],
 	"create_section_type": ["taxonomy"],
 	"rename_section_type": ["taxonomy"],
 	"merge_section_types": ["taxonomy", "tree"],
@@ -52,7 +43,7 @@ _TOOL_LAYERS = {
 # verbs that map to a real write tool to avoid false positives on benign phrasing.
 _UNBACKED_CLAIM_RE = re.compile(
 	r"\bI(?:'ve| have)\s+(?:now\s+|just\s+|already\s+)?"
-	r"(?:moved|renamed|re-?tagged|re-?parsed|re-?classified|regenerated|embedded|"
+	r"(?:moved|renamed|re-?tagged|re-?parsed|re-?classified|rewrote|edited|deleted|embedded|"
 	r"toggled|set the (?:section )?type|created the (?:section )?type)\b",
 	re.IGNORECASE,
 )

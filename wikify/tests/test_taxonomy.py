@@ -3,7 +3,7 @@
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.api.sections import create_section_type
+from wikify.engine.taxonomy import create_section_type
 from wikify.patches.v0_4.merge_duplicate_section_types import execute as merge_patch
 from wikify.wikify.doctype.section_type.section_type import (
 	find_by_normalized_label,

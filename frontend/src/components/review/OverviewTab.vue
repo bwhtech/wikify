@@ -117,8 +117,9 @@ function previewIssue(issue) {
 			<div v-else-if="status === 'Failed'" class="mx-auto w-full max-w-[44rem] px-5 pt-6">
 				<Alert
 					theme="red"
+					:dismissible="false"
 					title="This document could not be processed"
-					description="No wiki was built. The error is on the Logs tab. Import the PDF again to retry."
+					description="No wiki was built. The error is on the Logs tab. Retry parses the PDF again."
 				/>
 			</div>
 

@@ -10,6 +10,16 @@ from wikify.engine import store
 from wikify.engine.review import assist
 
 
+def apply_and_record(queue, issue: dict, suggestion_id: str, value: str = "") -> dict:
+	"""Apply the fix, store the decision and add a line to Logs."""
+	from wikify.jobs._util import log
+
+	result = apply(queue, issue, suggestion_id, value)
+	record(queue.source_document, issue, suggestion_id, result)
+	log(queue.import_name, "info", "review", f"Fixed: {describe(issue)}. {result['outcome']}")
+	return result
+
+
 def apply(queue, issue: dict, suggestion_id: str, value: str = "") -> dict:
 	"""Run one suggestion on a fresh `issue` from `queue`. Returns `{outcome, ...}`."""
 	option = next((s for s in queue.suggestions(issue) if s["id"] == suggestion_id), None)
@@ -38,6 +48,33 @@ def write(queue, issue: dict, option: dict) -> dict:
 	}
 
 
+def record(source_document: str, issue: dict, suggestion: str, result: dict) -> None:
+	"""Keep the fingerprint of the content after the fix, so a fix that leaves the signal in
+	place still closes the item. Background jobs have not run yet, so their items stay
+	open until the signal itself goes."""
+	from wikify.engine.review.queue import ReviewQueue
+
+	after = ReviewQueue(source_document).find(issue["id"])
+	fingerprint = after["fingerprint"] if after and suggestion not in BACKGROUND else ""
+	store.add_review_decision(
+		source_document,
+		{**issue, "fingerprint": fingerprint},
+		"applied",
+		suggestion=suggestion,
+		outcome=result["outcome"],
+		instruction=result.get("instruction"),
+		wiki_document=result.get("wiki_document"),
+		content_before=result.get("content_before"),
+		content_after=result.get("content_after"),
+	)
+
+
+def describe(issue: dict) -> str:
+	target = issue["target"]
+	where = target.get("section") or (f"page {target['page_no']}" if target.get("page_no") else "document")
+	return f"{issue['title']} ({where})"
+
+
 def set_type(queue, issue: dict, value: str) -> dict:
 	if value not in queue.taxonomy:
 		frappe.throw(_("Choose one of the section types."))
@@ -46,9 +83,9 @@ def set_type(queue, issue: dict, value: str) -> dict:
 
 
 def reclassify(queue, issue: dict, value: str) -> dict:
-	from wikify.api.imports import reclassify as start_reclassify
+	from wikify.jobs import classify
 
-	start_reclassify(queue.import_name)
+	classify.enqueue(queue.import_name)
 	return {"outcome": "Queued classification for every section"}
 
 

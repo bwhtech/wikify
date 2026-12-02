@@ -72,7 +72,9 @@ def run(import_name: str) -> None:  # noqa: C901
 		# loudly, never silently.
 		page_count_ = frappe.db.count("Source Page", {"source_document": source_document})
 		if llm.has_openrouter():
-			publish_progress(import_name, 0, f"Improving {page_count_} pages")
+			publish_progress(
+				import_name, 0, "Improving 1 page" if page_count_ == 1 else f"Improving {page_count_} pages"
+			)
 			log(import_name, "info", "remediate", f"Remediating all {page_count_} pages (dual-pass)")
 
 			def rem_progress_cb(done: int, total: int) -> None:

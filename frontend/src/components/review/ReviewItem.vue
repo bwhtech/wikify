@@ -14,7 +14,7 @@ import MarkdownPreview from "@/components/MarkdownPreview.vue";
 import RereadPanel from "@/components/review/RereadPanel.vue";
 import SuggestionCard from "@/components/review/SuggestionCard.vue";
 import { CATEGORIES, issueLocation, severityBadge } from "@/components/review/meta";
-import { setPage, setSection } from "@/data/agentContext";
+import { setPage, setWikiPage } from "@/data/agentContext";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -201,9 +201,9 @@ function reviewCall(method) {
 
 function attachAgentContext(found) {
 	if (!found) return;
-	const { doctype, name, page_no, section } = found.target;
-	if (doctype === "Source Page") setPage({ name, label: `Page ${page_no}` });
-	if (doctype === "Source Section") setSection({ name, label: section });
+	const { wiki_document, section, doctype, name, page_no } = found.target;
+	if (wiki_document) setWikiPage({ name: wiki_document, label: section || "Wiki page" });
+	else if (doctype === "Source Page") setPage({ name, label: `Page ${page_no}` });
 }
 
 function decisionText(decision) {

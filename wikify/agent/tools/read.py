@@ -19,68 +19,6 @@ def _truncate(text: str) -> str:
 	return text if len(text) <= _BODY_LIMIT else text[:_BODY_LIMIT] + "\n… (truncated)"
 
 
-def render_tree(source_document: str) -> str:
-	from wikify.api.sections import get_tree
-
-	roots = get_tree(source_document)
-	if not roots:
-		return _("Document {0} has no sections yet.").format(source_document)
-
-	lines: list[str] = []
-
-	def walk(node: dict, depth: int) -> None:
-		indent = "  " * depth
-		pages = ""
-		start, end = node.get("page_start"), node.get("page_end")
-		if start:
-			pages = f" [p.{start}]" if not end or end == start else f" [p.{start}-{end}]"
-		stype = f" ({node['section_type']})" if node.get("section_type") else ""
-		lines.append(f"{indent}- {node.get('title') or '(untitled)'}{stype}{pages} `{node['name']}`")
-		for child in node.get("children", []):
-			walk(child, depth + 1)
-
-	for root in roots:
-		walk(root, 1)
-	return "\n".join(lines)
-
-
-def _read_tree(ctx: Ctx, args: dict) -> str:
-	source_document = ctx.default_document(args.get("source_document"))
-	if not source_document:
-		return _(
-			"No document specified. Ask the user which Source Document to read, or have "
-			"them open one (its tree will be attached automatically)."
-		)
-	return f"Section tree of {source_document}:\n{render_tree(source_document)}"
-
-
-def _read_section(ctx: Ctx, args: dict) -> str:
-	name = args.get("name")
-	if not name:
-		return _("Provide the section `name` (the id shown in backticks in the tree).")
-	row = frappe.db.get_value(
-		"Source Section",
-		name,
-		["title", "section_type", "hierarchy_path", "page_start", "page_end", "include_in_wiki", "markdown"],
-		as_dict=True,
-	)
-	if not row:
-		return _("Section {0} not found.").format(name)
-	pages = (
-		f"{row.page_start}-{row.page_end}"
-		if row.page_end and row.page_end != row.page_start
-		else row.page_start
-	)
-	meta = [
-		f"Title: {row.title}",
-		f"Type: {row.section_type or '(untagged)'}",
-		f"Path: {row.hierarchy_path or row.title}",
-		f"Pages: {pages or '—'}",
-		f"Included in wiki: {'yes' if row.include_in_wiki else 'no'}",
-	]
-	return "\n".join(meta) + "\n\n" + _truncate(row.markdown or "(no body)")
-
-
 def _read_page(ctx: Ctx, args: dict) -> str:
 	source_document = ctx.default_document(args.get("source_document"))
 	page_no = args.get("page_no")
@@ -238,56 +176,6 @@ def _search_sections(ctx: Ctx, args: dict) -> str:
 	return f"{header}\n{format_section_groups(narrowed)}"
 
 
-def _read_rendered_preview(ctx: Ctx, args: dict) -> str:
-	from wikify.api.wiki import render_section_preview
-
-	name = args.get("name")
-	if not name:
-		return _("Provide the section `name`.")
-	if not frappe.db.exists("Source Section", name):
-		return _("Section {0} not found.").format(name)
-	res = render_section_preview(name)
-	meta = [
-		f"Preview of: {' > '.join(res['breadcrumb'])}",
-		f"Included in wiki: {'yes' if res['include_in_wiki'] else 'no'}",
-		f"Page refs resolved: {res['page_refs_resolved']}",
-		"",
-		"Rendered markdown (what the user sees):",
-	]
-	return "\n".join(meta) + "\n" + _truncate(res["markdown"] or "(empty page)")
-
-
-def _read_wiki_page(ctx: Ctx, args: dict) -> str:
-	name = args.get("name")
-	if not name:
-		return _("Provide the section `name`.")
-	sec = frappe.db.get_value("Source Section", name, ["title", "markdown", "wiki_document"], as_dict=True)
-	if not sec:
-		return _(
-			"Section {0} not found. read_wiki_page takes a Source Section id from read_tree, not a "
-			"document or import id; this says nothing about whether the wiki is published."
-		).format(name)
-	if not sec.wiki_document or not frappe.db.exists("Wiki Document", sec.wiki_document):
-		return _(
-			"'{0}' has no generated wiki page yet. The wiki preview still works; generate the "
-			"wiki (or regenerate_wiki) to publish it."
-		).format(sec.title)
-	wd = frappe.db.get_value(
-		"Wiki Document", sec.wiki_document, ["content", "route", "modified"], as_dict=True
-	)
-	drift = (wd.content or "").strip() != (sec.markdown or "").strip()
-	meta = [
-		f"Generated wiki page for '{sec.title}' — route /{wd.route} (last written {wd.modified})",
-		(
-			"NOTE: differs from the section's current content — stale; sync_wiki_page will update it."
-			if drift
-			else "Matches the section's current content."
-		),
-		"",
-	]
-	return "\n".join(meta) + _truncate(wd.content or "(empty)")
-
-
 def read_history(ctx: Ctx, args: dict) -> str:
 	call_id = (args.get("call_id") or "").strip()
 	query = (args.get("query") or "").strip()
@@ -320,39 +208,6 @@ def read_history(ctx: Ctx, args: dict) -> str:
 
 TOOLS = [
 	Tool(
-		name="read_tree",
-		side="server",
-		# nosemgrep
-		description=(
-			"Read the Source Section tree (titles, section types, page ranges, hierarchy, "
-			"and each section's id) of a document. Defaults to the document the user is "
-			"currently looking at."
-		),
-		parameters={
-			"type": "object",
-			"properties": {
-				"source_document": {
-					"type": "string",
-					"description": "Source Document name. Omit to use the attached document.",
-				}
-			},
-		},
-		handler=_read_tree,
-	),
-	Tool(
-		name="read_section",
-		side="server",
-		description="Read one section's markdown body and metadata. Pass the section id (shown in backticks in the tree).",
-		parameters={
-			"type": "object",
-			"properties": {
-				"name": {"type": "string", "description": "Source Section id."},
-			},
-			"required": ["name"],
-		},
-		handler=_read_section,
-	),
-	Tool(
 		name="read_page",
 		side="server",
 		description="Read a page's canonical markdown, verdict, and scores. Defaults to the attached document.",
@@ -368,42 +223,6 @@ TOOLS = [
 			"required": ["page_no"],
 		},
 		handler=_read_page,
-	),
-	Tool(
-		name="read_rendered_preview",
-		side="server",
-		# nosemgrep
-		description=(
-			"Read what the user's wiki preview renders for a section — the content after "
-			"empty-group rollup and page-ref resolution. ALWAYS verify content fixes with this "
-			"(it reads the layer the user sees), never with read_page alone."
-		),
-		parameters={
-			"type": "object",
-			"properties": {
-				"name": {"type": "string", "description": "Source Section id."},
-			},
-			"required": ["name"],
-		},
-		handler=_read_rendered_preview,
-	),
-	Tool(
-		name="read_wiki_page",
-		side="server",
-		# nosemgrep
-		description=(
-			"Read the GENERATED wiki page (Wiki Document) for a section, with a staleness note "
-			"when it differs from the section's current content. Use to check whether a content "
-			"fix still needs sync_wiki_page."
-		),
-		parameters={
-			"type": "object",
-			"properties": {
-				"name": {"type": "string", "description": "Source Section id."},
-			},
-			"required": ["name"],
-		},
-		handler=_read_wiki_page,
 	),
 	Tool(
 		name="list_section_types",

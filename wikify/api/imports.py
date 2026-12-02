@@ -24,15 +24,18 @@ def _create_import(pdf_file_url: str, title: str, project: str) -> str:
 	imp.status = "Processing"
 	imp.stage_label = "Queued"
 	imp.insert()
+	_enqueue_parse(imp.name)
+	return imp.name
 
+
+def _enqueue_parse(import_name: str) -> None:
 	frappe.enqueue(
 		"wikify.jobs.parse.run",
 		queue="long",
 		timeout=IMPORT_JOB_TIMEOUT,
-		job_id=import_job_id(imp.name),
-		import_name=imp.name,
+		job_id=import_job_id(import_name),
+		import_name=import_name,
 	)
-	return imp.name
 
 
 @frappe.whitelist(methods=["POST"])
@@ -60,42 +63,27 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 
 
 @frappe.whitelist(methods=["POST"])
-def trigger_remediation(import_name: str, scope: str = "flagged") -> str:
-	if scope not in ("flagged", "all", "failed"):
-		frappe.throw(f"Invalid scope: {scope!r} (expected 'flagged', 'all' or 'failed').")
-
+def retry(import_name: str) -> str:
+	"""Parse a failed import again from its PDF, dropping what the failed run left."""
 	imp = frappe.get_doc("Wikify Import", import_name)
-	if not imp.source_document:
-		frappe.throw(_("Nothing to remediate — parse hasn't produced a document yet."))
-	if imp.status not in ("In Review", "Failed"):
-		frappe.throw(f"Can only remediate from In Review or Failed (current status: {imp.status}).")
+	imp.check_permission("write")
+	if imp.status != "Failed":
+		frappe.throw(_("Only a failed import can be retried."))
 	if is_job_enqueued(import_job_id(import_name)):
-		frappe.throw(_("This import is still being processed. Try again once it finishes."))
-
-	imp.db_set({"status": "Processing", "stage_label": "Queued", "error": None})
-	frappe.enqueue(
-		"wikify.jobs.remediate.run",
-		queue="long",
-		timeout=IMPORT_JOB_TIMEOUT,
-		job_id=import_job_id(import_name),
-		import_name=import_name,
-		scope=scope,
+		frappe.throw(_("This import is already being processed."))
+	if imp.source_document:
+		frappe.delete_doc("Source Document", imp.source_document, ignore_permissions=True, force=True)
+	imp.db_set(
+		{
+			"status": "Processing",
+			"stage_label": "Queued",
+			"stage_progress": 0,
+			"error": None,
+			"source_document": None,
+		}
 	)
-	return import_name
-
-
-@frappe.whitelist(methods=["POST"])
-def reclassify(import_name: str) -> str:
-	imp = frappe.get_doc("Wikify Import", import_name)
-	if not imp.source_document:
-		frappe.throw(_("Nothing to classify — parse hasn't produced a document yet."))
-
-	frappe.enqueue(
-		"wikify.jobs.classify.run",
-		queue="long",
-		timeout=1800,
-		import_name=import_name,
-	)
+	log(import_name, "info", "parse", "Retrying the import")
+	_enqueue_parse(import_name)
 	return import_name
 
 

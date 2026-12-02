@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Alert, Badge, Button, LoadingIndicator, useCall } from "frappe-ui";
 import { useIsNarrow } from "@/composables/useMediaQuery";
+import { setWikiPage } from "@/data/agentContext";
 import { renderMermaidIn } from "@/utils/mermaid";
 
 const props = defineProps({
@@ -66,6 +67,11 @@ const page = useCall({
 	immediate: false,
 });
 watch(selected, (name) => name && page.submit({ wiki_document: name }), { immediate: true });
+
+watch(
+	() => page.data,
+	(shown) => shown && setWikiPage({ name: shown.name, label: shown.title })
+);
 
 const body = ref(null);
 watch(

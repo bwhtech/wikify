@@ -15,6 +15,10 @@ from wikify.engine import classify_document
 from wikify.jobs._util import log, project_context, publish_progress
 
 
+def enqueue(import_name: str) -> None:
+	frappe.enqueue("wikify.jobs.classify.run", queue="long", timeout=1800, import_name=import_name)
+
+
 def run(import_name: str) -> None:
 	imp = frappe.get_doc("Wikify Import", import_name)
 	source_document = imp.source_document

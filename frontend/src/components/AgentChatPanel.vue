@@ -77,7 +77,7 @@ const CHIP_ICON = {
 	project: "lucide-folder",
 	document: "lucide-file-text",
 	page: "lucide-file",
-	section: "lucide-list-tree",
+	wiki_page: "lucide-book-open",
 };
 
 const shortModel = (m) => (m || "").split("/").pop() || "Default";

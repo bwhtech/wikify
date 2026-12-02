@@ -151,6 +151,20 @@ async function confirmPublish() {
 	});
 }
 
+const retryCall = useCall({
+	url: "/api/v2/method/wikify.api.imports.retry",
+	method: "POST",
+	immediate: false,
+});
+async function retry() {
+	await retryCall.submit({ import_name: props.name });
+	if (retryCall.error) {
+		toast.error(retryCall.error.messages?.[0] || "Could not retry the import");
+		return;
+	}
+	imp.reload();
+}
+
 // Realtime
 const socket = useSocket();
 function onProgress(payload) {
@@ -249,6 +263,14 @@ onUnmounted(() => {
 						label="Publish"
 						:loading="publishCall.loading"
 						@click="confirmPublish"
+					/>
+					<Button
+						v-else-if="status === 'Failed'"
+						variant="solid"
+						label="Retry"
+						icon-left="lucide-rotate-ccw"
+						:loading="retryCall.loading"
+						@click="retry"
 					/>
 					<Button
 						v-else-if="status === 'Published' && wikiUrl"

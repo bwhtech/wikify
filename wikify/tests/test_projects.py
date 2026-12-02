@@ -72,7 +72,7 @@ class TestProjects(FrappeTestCase):
 		projects_api.create_project("Zeta")
 		projects_api.create_project("Alpha")
 		names = [row["project_name"] for row in projects_api.list_projects()]
-		self.assertEqual(names, sorted(names))
+		self.assertEqual(names, sorted(names, key=str.casefold))
 
 	def test_explore_scopes_to_project(self):
 		"""type_summary / sections_by_type honour the project filter via denormalized docs."""

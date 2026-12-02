@@ -5,7 +5,6 @@ import fitz
 from wikify.engine import diagrams, images, llm, pdf_utils, regions, remediate, settings, store
 from wikify.engine.loader.cleanup_llm import clean_markdown
 from wikify.engine.parsers import vlm
-from wikify.engine.tags import find_tag_spans
 from wikify.engine.verify import score_page
 
 
@@ -82,28 +81,8 @@ def reparse_page(
 		"composite": new_ps.composite,
 		"verdict": new_ps.verdict,
 		"chars": len(new_md),
+		"markdown": new_md,
 	}
-
-
-def embed_page_image(source_document: str, page_no: int, caption: str) -> dict:
-	page = _page_row(source_document, page_no)
-	image_url = store.get_page_image(page["name"])
-	if not image_url:
-		raise ValueError(f"Page {page_no} has no rendered image to embed.")
-
-	old_markdown = page["canonical_markdown"] or page["baseline_markdown"] or ""
-	spans = find_tag_spans(old_markdown, caption)
-	if len(spans) == 0:
-		raise ValueError(f"No image tag captioned '{caption}' found on page {page_no}.")
-	if len(spans) > 1:
-		raise ValueError(
-			f"{len(spans)} image tags captioned '{caption}' found on page {page_no} — "
-			"captions must be unique on the page."
-		)
-	start, end = spans[0]
-	new_markdown = old_markdown[:start] + f"![{caption}]({image_url})" + old_markdown[end:]
-	store.set_canonical_markdown(page["name"], new_markdown)
-	return {"page_no": page_no, "image_url": image_url}
 
 
 def recompute_canonical_mean(source_document: str) -> None:

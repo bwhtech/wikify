@@ -27,6 +27,7 @@ class ReviewQueue:
 			float(settings.get("escalate_threshold")),
 			store.get_other_section_type(),
 		)
+		self._offered: dict[str, list[dict]] = {}
 
 	def overview(self) -> dict:
 		return {
@@ -56,6 +57,11 @@ class ReviewQueue:
 		return next((i for i in self.detected if i["id"] == issue_id), None)
 
 	def suggestions(self, found: dict) -> list[dict]:
+		if found["id"] not in self._offered:
+			self._offered[found["id"]] = self._suggestions(found)
+		return self._offered[found["id"]]
+
+	def _suggestions(self, found: dict) -> list[dict]:
 		section = self.section_of(found)
 		offered = suggestions_for(found, self.row(found), section, self.taxonomy)
 		proposal = section and assist.get_proposal(self.source_document, found["id"], section.content)
@@ -83,7 +89,27 @@ class ReviewQueue:
 			"open": len(self.open),
 			"blocks": sum(1 for i in self.open if i["severity"] == "blocks"),
 			"reviewed": len(self.reviewed()),
+			"fixable": len(self.fixable()),
 		}
+
+	def fixable(self) -> list[dict]:
+		"""Open spots whose suggested fix Fix all can run: it edits the wiki, sets a value
+		that needs no choice, or re-reads the page first."""
+		from wikify.engine.review.actions import ACTIONS
+
+		spots = []
+		for found in self.open:
+			option = self.recommended(found)
+			if option and (
+				option["make"]
+				or option["id"] == "reparse"
+				or (option["id"] in ACTIONS and not option["options"])
+			):
+				spots.append(found)
+		return spots
+
+	def recommended(self, found: dict) -> dict | None:
+		return next((s for s in self.suggestions(found) if s["recommended"]), None)
 
 	def reviewed(self) -> list[dict]:
 		"""The latest decision per settled issue, newest first."""
@@ -114,7 +140,7 @@ class ReviewQueue:
 		return False
 
 	def _listed(self, found: dict) -> dict:
-		recommended = next((s for s in self.suggestions(found) if s["recommended"]), None)
+		recommended = self.recommended(found)
 		return {**found, "suggested": recommended["label"] if recommended else None}
 
 	def row(self, found: dict) -> dict | None:

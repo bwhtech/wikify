@@ -10,7 +10,7 @@ import frappe
 from wikify.agent import llm
 from wikify.agent.loop import accumulate_tool_call
 from wikify.agent.registry import Tool
-from wikify.agent.tools.content import _apply_edit
+from wikify.agent.tools.wiki import apply_edit
 from wikify.engine.review.rules import fingerprint
 
 MAX_ROUNDS = 6
@@ -121,5 +121,5 @@ def edit(draft: str, call: dict) -> tuple[str, str]:
 		args = json.loads(call["arguments"] or "{}")
 	except ValueError:
 		return draft, "The arguments were not valid JSON."
-	new, error = _apply_edit(draft, {**args, "mode": "find_replace"})
+	new, error = apply_edit(draft, {**args, "mode": "find_replace"})
 	return (draft, error) if error else (new, "Done.")

@@ -156,9 +156,10 @@ class TestCandidates(FrappeTestCase):
 		self.assertEqual(alternative(row)["source"], "preview")
 
 
-class TestReviewApi(FrappeTestCase):
+class ReviewFixture(FrappeTestCase):
 	def setUp(self):
 		self.project = make_project("Review")
+		self.addCleanup(_cleanup.delete_project, self.project)
 		self.sd = frappe.get_doc(
 			{
 				"doctype": "Source Document",
@@ -243,9 +244,11 @@ class TestReviewApi(FrappeTestCase):
 		store.set_wiki_content(self.wiki, BROKEN_TABLE)
 		return f"section_lint:{self.section.name}"
 
+
+class TestReviewApi(ReviewFixture):
 	def test_overview_counts(self):
 		result = review_api.get_review(self.imp.name)
-		self.assertEqual(result["summary"], {"pages": 3, "open": 1, "blocks": 1, "reviewed": 0})
+		self.assertEqual(result["summary"], {"pages": 3, "open": 1, "blocks": 1, "reviewed": 0, "fixable": 1})
 		self.assertEqual(result["issues"][0]["target"]["wiki_document"], self.wiki)
 		self.assertEqual(result["issues"][0]["suggested"], "Use the vision model version")
 
@@ -459,6 +462,68 @@ class TestReviewApi(FrappeTestCase):
 		store.set_wiki_content(self.wiki, "Edited")
 		ids = [s["id"] for s in review_api.get_issue(self.imp.name, self.issue_id)["suggestions"]]
 		self.assertNotIn("ask_agent", ids)
+
+
+class TestFixAll(ReviewFixture):
+	def run_fix_all(self):
+		events = []
+		with patch(
+			"frappe.publish_realtime",
+			lambda event, payload, **kw: event == "wikify_review_fix_all" and events.append(payload),
+		):
+			review_job.fix_all(self.imp.name)
+		return events
+
+	def test_fix_all_queues_one_job_and_counts_the_spots(self):
+		with (
+			patch("wikify.api.review.is_job_enqueued", return_value=False),
+			patch("frappe.enqueue") as enqueue,
+		):
+			self.assertEqual(review_api.fix_all(self.imp.name), {"queued": True, "count": 1})
+		self.assertEqual(enqueue.call_args.kwargs["job_id"], f"review-fix-all:{self.imp.name}")
+
+	def test_fix_all_applies_each_suggested_fix_once(self):
+		events = self.run_fix_all()
+
+		self.assertIn("A much better read of the second sheet.", self.wiki_content())
+		decisions = frappe.get_all("Wikify Review Decision", filters={"source_document": self.sd.name})
+		self.assertEqual(len(decisions), 1)
+		self.assertEqual(events[-1], {"import": self.imp.name, "done": 1, "total": 1, "fixed": 1})
+		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 0)
+
+	def test_a_spot_whose_fix_fails_stays_open_and_is_logged(self):
+		with (
+			patch("wikify.engine.review.actions.apply", side_effect=ValueError("model down")),
+			patch("frappe.log_error"),
+		):
+			events = self.run_fix_all()
+
+		self.assertEqual(events[-1]["fixed"], 0)
+		self.assertEqual(review_api.get_review(self.imp.name)["summary"]["open"], 1)
+		self.assertTrue(
+			frappe.db.exists(
+				"Import Log Entry",
+				{"import": self.imp.name, "level": "error", "message": ["like", "%model down%"]},
+			)
+		)
+
+	def test_a_reread_fix_reads_the_page_then_uses_the_new_reading(self):
+		frappe.db.set_value("Source Page", self.low, {"remediation_markdown": "", "remediation_method": None})
+
+		def reread(source_document, pdf_path, page_no, **kwargs):
+			frappe.db.set_value(
+				"Source Page", self.low, {"preview_markdown": "Read again.", "preview_composite": 0.9}
+			)
+			return {"markdown": "Read again."}
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.store.get_import_pdf_path", return_value="/tmp/r.pdf"),
+			patch.object(review_job, "reparse_page", side_effect=reread),
+		):
+			self.run_fix_all()
+
+		self.assertIn("Read again.", self.wiki_content())
 
 
 class TestAssistant(FrappeTestCase):

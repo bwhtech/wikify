@@ -8,7 +8,7 @@ from wikify.api.permission import assert_readable
 from wikify.engine import llm, store
 from wikify.engine.review import ReviewQueue, actions
 from wikify.jobs._util import import_job_id, log
-from wikify.jobs.review import PREVIEW_TIMEOUT, ask_job_id, preview_job_id
+from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, ask_job_id, fix_all_job_id, preview_job_id
 
 MAX_INSTRUCTION = 2000
 
@@ -16,7 +16,11 @@ MAX_INSTRUCTION = 2000
 @frappe.whitelist()
 def get_review(import_name: str) -> dict:
 	imp = _get_import(import_name, "read")
-	return {**ReviewQueue(imp.source_document).overview(), "read_only": imp.status != "In Review"}
+	return {
+		**ReviewQueue(imp.source_document).overview(),
+		"read_only": imp.status != "In Review",
+		"fixing": is_job_enqueued(fix_all_job_id(import_name)),
+	}
 
 
 @frappe.whitelist()
@@ -41,7 +45,7 @@ def accept(import_name: str, issue_id: str) -> dict:
 	imp = _get_import(import_name, "write")
 	found = _find(ReviewQueue(imp.source_document), issue_id)
 	store.add_review_decision(imp.source_document, found, "accepted")
-	log(import_name, "info", "review", f"Marked as fine: {_spot(found)}")
+	log(import_name, "info", "review", f"Marked as fine: {actions.describe(found)}")
 	return {"ok": True}
 
 
@@ -52,10 +56,26 @@ def apply(import_name: str, issue_id: str, suggestion: str, value: str = "", fin
 	found = _find(queue, issue_id)
 	if fingerprint and fingerprint != found["fingerprint"]:
 		frappe.throw(_("This page changed since you opened it. Reload to see the latest."))
-	result = actions.apply(queue, found, suggestion, value)
-	_record_applied(imp.source_document, found, suggestion, result)
-	log(import_name, "info", "review", f"Fixed: {_spot(found)}. {result['outcome']}")
+	result = actions.apply_and_record(queue, found, suggestion, value)
 	return {"outcome": result["outcome"], "wiki": bool(result.get("wiki_document"))}
+
+
+@frappe.whitelist(methods=["POST"])
+def fix_all(import_name: str) -> dict:
+	imp = _get_import(import_name, "write")
+	count = len(ReviewQueue(imp.source_document).fixable())
+	if not count:
+		frappe.throw(_("No open spot has a fix to run."))
+	job_id = fix_all_job_id(import_name)
+	if not is_job_enqueued(job_id):
+		frappe.enqueue(
+			"wikify.jobs.review.fix_all",
+			queue="long",
+			timeout=FIX_ALL_TIMEOUT,
+			job_id=job_id,
+			import_name=import_name,
+		)
+	return {"queued": True, "count": count}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -145,32 +165,6 @@ def _get_import(import_name: str, ptype: str):
 def _assert_model() -> None:
 	if not llm.has_openrouter():
 		frappe.throw(_("This needs a model key. Add one in Wikify Settings."))
-
-
-def _record_applied(source_document: str, found: dict, suggestion: str, result: dict) -> None:
-	"""Keep the fingerprint of the content after the fix, so a fix that leaves the signal in
-	place still closes the item. Background jobs have not run yet, so their items stay
-	open until the signal itself goes."""
-	after = ReviewQueue(source_document).find(found["id"])
-	fingerprint = after["fingerprint"] if after and suggestion not in actions.BACKGROUND else ""
-	store.add_review_decision(
-		source_document,
-		{**found, "fingerprint": fingerprint},
-		"applied",
-		suggestion=suggestion,
-		outcome=result["outcome"],
-		instruction=result.get("instruction"),
-		wiki_document=result.get("wiki_document"),
-		content_before=result.get("content_before"),
-		content_after=result.get("content_after"),
-	)
-
-
-def _spot(found: dict) -> str:
-	where = found["target"].get("section") or (
-		f"page {found['target']['page_no']}" if found["target"].get("page_no") else "document"
-	)
-	return f"{found['title']} ({where})"
 
 
 def _find(queue: ReviewQueue, issue_id: str) -> dict:

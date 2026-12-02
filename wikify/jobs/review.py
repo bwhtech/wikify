@@ -1,6 +1,7 @@
-"""Review previews, computed in the background and never written to the wiki: re-read a
-page with the vision model, or let the assistant edit a spot's wiki page. The SPA hears
-`wikify_review_preview` and reloads the item."""
+"""Review background jobs. Previews are never written to the wiki: re-read a page with
+the vision model, or let the assistant edit a spot's wiki page; the SPA hears
+`wikify_review_preview` and reloads the item. Fix all applies the suggested fixes and
+streams `wikify_review_fix_all`."""
 
 from __future__ import annotations
 
@@ -8,7 +9,7 @@ import frappe
 
 from wikify.engine import store
 from wikify.engine.reparse import reparse_page
-from wikify.jobs._util import project_context
+from wikify.jobs._util import log, project_context
 
 PREVIEW_TIMEOUT = 10 * 60
 
@@ -72,3 +73,64 @@ def ask(import_name: str, issue_id: str, instruction: str) -> None:
 		frappe.log_error(f"Review assistant failed on {issue_id} of {import_name}")
 		payload.update(ok=False, error=str(error) or type(error).__name__)
 	frappe.publish_realtime("wikify_review_preview", payload, user=frappe.session.user)
+
+
+FIX_ALL_TIMEOUT = 60 * 60
+
+
+def fix_all_job_id(import_name: str) -> str:
+	return f"review-fix-all:{import_name}"
+
+
+def fix_all(import_name: str) -> None:
+	"""Apply the suggested fix of every open spot, re-reading a page first when that is the
+	suggestion. A spot whose fix fails stays open and the error goes to Logs."""
+	from wikify.engine.review import ReviewQueue
+
+	imp = frappe.get_doc("Wikify Import", import_name)
+	spots = [found["id"] for found in ReviewQueue(imp.source_document, import_name).fixable()]
+	fixed = 0
+	log(import_name, "info", "review", f"Fix all: {len(spots)} spots")
+	for done, issue_id in enumerate(spots, start=1):
+		try:
+			fixed += fix_one(imp, issue_id)
+		except Exception as error:
+			frappe.db.rollback()
+			frappe.log_error(f"Fix all failed on {issue_id} of {import_name}")
+			log(import_name, "error", "review", f"Could not fix {issue_id}: {error}")
+		frappe.db.commit()
+		frappe.publish_realtime(
+			"wikify_review_fix_all",
+			{"import": import_name, "done": done, "total": len(spots), "fixed": fixed},
+			user=frappe.session.user,
+		)
+	log(import_name, "info", "review", f"Fix all finished: {fixed} of {len(spots)} spots fixed")
+
+
+def fix_one(imp, issue_id: str) -> bool:
+	from wikify.engine.review import ReviewQueue, actions
+
+	queue = ReviewQueue(imp.source_document, imp.name)
+	found = queue.find(issue_id)
+	option = found and found in queue.open and queue.recommended(found)
+	if not option:
+		return False
+	if option["id"] == "reparse":
+		pdf_path = store.get_import_pdf_path(imp.source_document)
+		if not pdf_path:
+			raise ValueError("The source PDF of this import is missing.")
+		reparse_page(
+			imp.source_document,
+			pdf_path,
+			found["target"]["page_no"],
+			method="vlm",
+			project_context=project_context(imp),
+			adopt=False,
+		)
+		queue = ReviewQueue(imp.source_document, imp.name)
+		found = queue.find(issue_id)
+		option = next((s for s in queue.suggestions(found) if s["id"] == "use_candidate"), None)
+		if not option:
+			raise ValueError("The new reading did not give a version to use.")
+	actions.apply_and_record(queue, found, option["id"])
+	return True

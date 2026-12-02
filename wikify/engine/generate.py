@@ -400,69 +400,6 @@ def publish_wiki(wiki_space: str) -> int:
 	return len(names)
 
 
-def sync_section(section_name: str) -> dict:
-	"""Push ONE section's current content into its existing Wiki Document (0.3 Slice 19).
-
-	Content-only: title/route/parent/sort order stay owned by full generation's
-	sweep-and-rebuild. Mirrors `_WikiGenerator` for a single node — `_content_for`,
-	the empty-group Contents rollup, and the pass-2 page-ref rewrite, all resolved
-	against the routes recorded on each section's `wiki_document`.
-
-	Returns `{synced: bool, reason?, chars?, links?, route?}` — `synced=False` with
-	`reason="no_wiki_document"` when the section has never been generated, or
-	`reason="needs_regenerate"` when an included child lacks a wiki page (a structural
-	change only full regeneration can project).
-	"""
-	sec = frappe.db.get_value(
-		"Source Section",
-		section_name,
-		["source_document", "title", "is_group", "markdown", "include_in_wiki", "wiki_document"],
-		as_dict=True,
-	)
-	if not sec:
-		frappe.throw(f"Section {section_name} not found.")
-	if not sec.wiki_document or not frappe.db.exists("Wiki Document", sec.wiki_document):
-		return {"synced": False, "reason": "no_wiki_document"}
-	if not sec.include_in_wiki:
-		return {"synced": False, "reason": "excluded"}
-
-	sections = store.get_sections_for_wiki(sec.source_document)
-	included = [s for s in sections if s["include_in_wiki"]]
-	routes = {
-		s["name"]: frappe.db.get_value("Wiki Document", s["wiki_document"], "route")
-		for s in included
-		if s["wiki_document"]
-	}
-
-	content = _WikiGenerator._content_for(
-		{"markdown": sec.markdown, "is_group": sec.is_group, "title": sec.title}
-	)
-	if not content and sec.is_group:
-		kids = [s for s in included if s["parent_source_section"] == section_name]
-		if any(k["name"] not in routes for k in kids):
-			return {"synced": False, "reason": "needs_regenerate"}
-		if kids:
-			content = "## Contents\n\n" + "".join(f"- [{k['title']}](/{routes[k['name']]})\n" for k in kids)
-
-	routed = [s for s in included if s["name"] in routes]
-
-	def route_for_page(n: int) -> str | None:
-		best = smallest_covering(routed, n)
-		return routes[best["name"]] if best else None
-
-	target, own_route = sec.wiki_document, routes.get(section_name)
-	if has_own_body(sec):
-		own_route = overview_route(own_route.rpartition("/")[0], section_name)[0]
-		target = frappe.db.get_value("Wiki Document", {"route": own_route, "is_group": 0}, "name")
-		if not target:
-			return {"synced": False, "reason": "needs_regenerate"}
-	page_count = frappe.db.get_value("Source Document", sec.source_document, "page_count")
-	content, links = rewrite_page_refs(content, page_count or 10**9, route_for_page, current_route=own_route)
-
-	frappe.db.set_value("Wiki Document", target, "content", content, update_modified=False)
-	return {"synced": True, "chars": len(content), "links": links, "route": own_route}
-
-
 def link_page_refs(source_document: str, content: str, current_route: str | None) -> str:
 	"""Turn "page N" mentions into links to the wiki page covering N, as generation does."""
 	sections = [
@@ -483,32 +420,3 @@ def link_page_refs(source_document: str, content: str, current_route: str | None
 
 	page_count = frappe.db.get_value("Source Document", source_document, "page_count")
 	return rewrite_page_refs(content, page_count or 10**9, route_for_page, current_route=current_route)[0]
-
-
-def preview_wiki(source_document: str) -> dict:
-	"""Projected wiki structure without writes — the included Source Section tree as a
-	nested list, plus counts. Drives the Wiki tab's pre-generation preview."""
-	sections = store.get_sections_for_wiki(source_document)
-	included = [s for s in sections if s["include_in_wiki"]]
-	# Ship a count, not the raw issue JSON — the Wiki tab badges on it (0.6 Slice 31).
-	for s in included:
-		s["lint_count"] = store.lint_count(s.pop("lint_issues", None))
-	by_name = {s["name"]: {**s, "children": []} for s in included}
-	roots: list[dict] = []
-	for s in included:
-		node = by_name[s["name"]]
-		parent = s["parent_source_section"]
-		# Attach to nearest included ancestor; else it's a root.
-		anc = by_name.get(parent)
-		if anc is None and parent:
-			cur = next((x for x in sections if x["name"] == parent), None)
-			while cur is not None and cur["name"] not in by_name:
-				cur = next((x for x in sections if x["name"] == cur["parent_source_section"]), None)
-			anc = by_name.get(cur["name"]) if cur else None
-		(anc["children"] if anc else roots).append(node)
-	return {
-		"tree": roots,
-		"pages": sum(1 for s in included if not s["is_group"]),
-		"groups": sum(1 for s in included if s["is_group"]),
-		"excluded": sum(1 for s in sections if not s["include_in_wiki"]),
-	}

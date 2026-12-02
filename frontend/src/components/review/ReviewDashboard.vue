@@ -1,7 +1,19 @@
 <script setup>
-import { computed, ref } from "vue";
-import { Alert, Badge, Button, Skeleton, TabButtons, dayjs, toast, useCall } from "frappe-ui";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+	Alert,
+	Badge,
+	Button,
+	Progress,
+	Skeleton,
+	TabButtons,
+	dayjs,
+	dialog,
+	toast,
+	useCall,
+} from "frappe-ui";
 import { CATEGORIES, issueLocation, severityBadge } from "@/components/review/meta";
+import { useSocket } from "@/socket";
 
 const props = defineProps({
 	importName: { type: String, required: true },
@@ -56,6 +68,51 @@ async function undo(decision) {
 	emit("changed");
 }
 
+const fixAllCall = useCall({
+	url: "/api/v2/method/wikify.api.review.fix_all",
+	method: "POST",
+	immediate: false,
+});
+const fixing = ref(null);
+watch(
+	() => props.review?.fixing,
+	(running) => {
+		if (running && !fixing.value) fixing.value = { done: 0, total: summary.value.fixable };
+	},
+	{ immediate: true }
+);
+
+function confirmFixAll() {
+	const count = summary.value.fixable;
+	const spots = count === 1 ? "1 spot" : `${count} spots`;
+	dialog.confirm({
+		title: `Fix ${spots}?`,
+		message: `Wikify applies the suggested fix to ${spots}.`,
+		confirmLabel: "Fix all",
+		async onConfirm() {
+			await fixAllCall.submit({ import_name: props.importName });
+			if (fixAllCall.error)
+				throw new Error(fixAllCall.error.messages?.[0] || "Could not start Fix all");
+			fixing.value = { done: 0, total: fixAllCall.data.count };
+		},
+	});
+}
+
+function onFixProgress(payload) {
+	if (payload.import !== props.importName) return;
+	emit("changed");
+	if (payload.done < payload.total) {
+		fixing.value = { done: payload.done, total: payload.total };
+		return;
+	}
+	fixing.value = null;
+	toast.success(`Fixed ${payload.fixed} of ${payload.total} spots`);
+}
+
+const socket = useSocket();
+onMounted(() => socket?.on("wikify_review_fix_all", onFixProgress));
+onUnmounted(() => socket?.off("wikify_review_fix_all", onFixProgress));
+
 function decisionLabel(decision) {
 	if (decision.action === "accepted") return "Marked as fine";
 	return decision.outcome || "Fix applied";
@@ -99,9 +156,29 @@ function decisionLabel(decision) {
 			/>
 
 			<section class="space-y-4">
-				<div class="flex flex-wrap items-center justify-between gap-2">
-					<h2 class="text-lg font-semibold text-ink-gray-8">Review queue</h2>
+				<div class="flex flex-wrap items-center gap-2">
+					<h2 class="mr-auto text-lg font-semibold text-ink-gray-8">Review queue</h2>
+					<Button
+						v-if="!review.read_only && (summary.fixable || fixing)"
+						icon-left="lucide-wand-sparkles"
+						:label="fixing ? 'Fixing' : `Fix all (${summary.fixable})`"
+						:loading="Boolean(fixing)"
+						@click="confirmFixAll"
+					/>
 					<TabButtons v-model="tab" :options="tabOptions" />
+				</div>
+				<div
+					v-if="fixing"
+					class="space-y-2 rounded-md border border-outline-gray-1 px-4 py-3"
+					role="status"
+				>
+					<p class="text-sm text-ink-gray-7">
+						Fixing spots: {{ fixing.done }} of {{ fixing.total }} done
+					</p>
+					<Progress
+						:value="fixing.total ? (fixing.done / fixing.total) * 100 : 0"
+						size="sm"
+					/>
 				</div>
 
 				<template v-if="tab === 'open'">

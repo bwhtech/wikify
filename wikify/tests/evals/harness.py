@@ -63,14 +63,18 @@ def _sec(title, level, path, p_start, p_end, markdown):
 
 
 class Fixture:
-	def __init__(self, *, with_wiki: bool = False):
+	"""A four-page manual with a draft wiki in review, built the way the parse job builds it."""
+
+	def __init__(self):
+		from wikify.engine import generate_wiki
+		from wikify.tests.test_ask_history import make_project
+
 		tag = frappe.generate_hash(length=6)
 		self.sd = (
 			frappe.get_doc({"doctype": "Source Document", "title": f"EVAL Manual {tag}", "page_count": 4})
 			.insert(ignore_permissions=True)
 			.name
 		)
-		self.pages = {}
 		for n, md in _PAGES.items():
 			page = frappe.new_doc("Source Page")
 			page.source_document = self.sd
@@ -79,7 +83,6 @@ class Fixture:
 			page.baseline_markdown = md
 			page.insert(ignore_permissions=True)
 			store.set_canonical(page.name, md, 0.9, "cleanup")
-			self.pages[n] = page.name
 		store.replace_sections(
 			self.sd,
 			[
@@ -89,75 +92,51 @@ class Fixture:
 				_sec("2. PROCEDURES", 1, ["2. PROCEDURES"], 4, 4, PROCEDURES),
 			],
 		)
-		self.space = None
-		if with_wiki:
-			from wikify.engine import generate_wiki
-
-			res = generate_wiki(
-				self.sd,
-				new_space={"space_name": f"EVAL Wiki {tag}", "route": f"eval-{tag}"},
+		self.space = generate_wiki(
+			self.sd, new_space={"space_name": f"EVAL Wiki {tag}", "route": f"eval-{tag}"}
+		)["space"]
+		self.imp = (
+			frappe.get_doc(
+				{
+					"doctype": "Wikify Import",
+					"import_title": f"EVAL Manual {tag}",
+					"project": make_project("EVAL"),
+					"pdf": "/files/eval.pdf",
+					"status": "In Review",
+					"source_document": self.sd,
+					"wiki_space": self.space,
+				}
 			)
-			self.space = res["space"]
+			.insert(ignore_permissions=True)
+			.name
+		)
 		# nosemgrep
 		frappe.db.commit()
 
-	def sections(self) -> dict:
-		return {
-			r.title: r
-			for r in frappe.get_all(
-				"Source Section",
-				filters={"source_document": self.sd},
-				fields=["name", "title", "markdown", "lft", "rgt", "parent_source_section", "wiki_document"],
-			)
-		}
-
 	def wiki_pages(self) -> dict:
-		rows = frappe.get_all(
-			"Source Section",
-			filters={"source_document": self.sd, "wiki_document": ["is", "set"]},
-			fields=["title", "wiki_document"],
-		)
+		"""Title to content of every page in the draft wiki."""
+		from frappe.utils.nestedset import get_descendants_of
+
+		root = frappe.db.get_value("Wiki Space", self.space, "root_group")
+		names = get_descendants_of("Wiki Document", root, ignore_permissions=True)
 		return {
-			r.title: frappe.db.get_value(
-				"Wiki Document", r.wiki_document, ["content", "route", "title"], as_dict=True
+			row.title: row.content or ""
+			for row in frappe.get_all(
+				"Wiki Document", filters={"name": ["in", names or [""]]}, fields=["title", "content"]
 			)
-			for r in rows
 		}
 
 	def snapshot(self) -> dict:
-		return {
-			"sections": {t: r.markdown for t, r in self.sections().items()},
-			"pages": dict(store.get_canonical_pages(self.sd)),
-			"wiki": {t: w.content for t, w in self.wiki_pages().items()},
-		}
+		# Sections are left out: the RAG page pass rebuilds them from pages in the background.
+		return {"pages": dict(store.get_canonical_pages(self.sd)), "wiki": self.wiki_pages()}
 
 	def cleanup(self):
-		from frappe.utils.nestedset import get_descendants_of
+		from wikify.tests import _cleanup
 
-		if self.space:
-			root = frappe.db.get_value("Wiki Space", self.space, "root_group")
-			if root:
-				names = [root, *get_descendants_of("Wiki Document", root, ignore_permissions=True)]
-				frappe.db.delete("Wiki Document", {"name": ["in", names]})
-			frappe.db.delete("Wiki Space", {"name": self.space})
-		from wikify.wikify.doctype.wikify_import.wikify_import import update_import_count
-
-		rows = frappe.get_all(
-			"Wikify Import", filters={"source_document": self.sd}, fields=["name", "project"]
-		)
-		imports = [row.name for row in rows]
-		if imports:
-			frappe.db.delete(
-				"File", {"attached_to_doctype": "Wikify Import", "attached_to_name": ["in", imports]}
-			)
-			frappe.db.delete("Wikify Import", {"name": ["in", imports]})
-			for project in {row.project for row in rows}:
-				update_import_count(project)
-		frappe.db.delete("Source Section", {"source_document": self.sd})
-		frappe.db.delete("Source Page", {"source_document": self.sd})
-		frappe.db.delete("Source Document", {"name": self.sd})
-		# nosemgrep
-		frappe.db.commit()
+		project = frappe.db.get_value("Wikify Import", self.imp, "project")
+		_cleanup.delete_wiki_space(self.space)
+		_cleanup.delete_document(self.sd)
+		_cleanup.delete_project(project)
 
 
 def run_turn(fixture: Fixture, prompt: str, approved_tools: list | None = None) -> dict:

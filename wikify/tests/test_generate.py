@@ -9,8 +9,8 @@ from frappe.utils.nestedset import get_descendants_of
 from wiki.frappe_wiki.doctype.wiki_document.wiki_document import get_landing_page_for_route
 
 from wikify.api import imports as imports_api
-from wikify.engine import generate_wiki, preview_wiki, store
-from wikify.engine.generate import DATA_MAX_LENGTH, publish_wiki, sync_section
+from wikify.engine import generate_wiki, store
+from wikify.engine.generate import DATA_MAX_LENGTH, publish_wiki
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.loader.wiki import rewrite_page_refs, slugify
 from wikify.jobs import generate as generate_job
@@ -221,13 +221,6 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertLess(overview.sort_order, docs["1.1 Purpose"].sort_order)
 		self.assertEqual(get_landing_page_for_route(intro.route)["route"], overview.route)
 
-		intro_section = frappe.db.get_value(
-			"Source Section", {"title": "1. Intro", "source_document": self.sd.name}, "name"
-		)
-		frappe.db.set_value("Source Section", intro_section, "markdown", "edited overview")
-		self.assertTrue(sync_section(intro_section)["synced"])
-		self.assertEqual(frappe.db.get_value("Wiki Document", overview.name, "content"), "edited overview")
-
 	def test_regenerate_keeps_the_overview_and_drops_it_once_the_group_body_is_gone(self):
 		res = self._generate()
 		overview = self._by_title(res["root_group"])["Overview"].name
@@ -291,16 +284,6 @@ class TestWikiGenerate(FrappeTestCase):
 			child = by_title[child_title]
 			self.assertEqual(child.parent_wiki_document, by_title[parent_title].name)
 			self.assertEqual(child.route.rsplit("/", 1)[0], docs[res["root_group"]].route)
-
-	def test_preview_projects_included_tree(self):
-		pv = preview_wiki(self.sd.name)
-		self.assertEqual(pv["pages"], 3)
-		self.assertEqual(pv["groups"], 1)
-		self.assertEqual(pv["excluded"], 0)
-		titles = [n["title"] for n in pv["tree"]]
-		self.assertEqual(titles, ["1. Intro", "2. Appendix"])
-		intro = pv["tree"][0]
-		self.assertEqual(len(intro["children"]), 2)
 
 	def _import(self, status):
 		self.project = get_or_create_project("Test Project")

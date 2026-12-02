@@ -133,14 +133,6 @@ def overlapping_sections(section_name: str) -> list[dict]:
 	]
 
 
-def propagate_page(source_document: str, page_no: int) -> dict:
-	"""Carry a page's new canonical markdown into the one section that owns it. A boundary
-	page (several owners) is left alone: whole-page adoption would duplicate text."""
-	owners = sections_covering_page(source_document, page_no)
-	rebuilt = rebuild_section_markdown(owners[0].name) if len(owners) == 1 else None
-	return {"owners": owners, "rebuilt": rebuilt}
-
-
 def rebuild_section_markdown(
 	section_name: str, dry_run: bool = False, overrides: dict[int, str] | None = None
 ) -> dict:

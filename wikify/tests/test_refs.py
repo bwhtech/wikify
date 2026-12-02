@@ -15,7 +15,6 @@ Tree fixture (page_count 6):
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.api import sections as api
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.refs import extract_references, smallest_covering
@@ -103,22 +102,6 @@ class TestRefs(FrappeTestCase):
 		rows = {r.from_section: r for r in self._rows()}
 		self.assertEqual(rows[alpha].to_section, self.by_title["Beta"])
 		self.assertEqual(rows[alpha].target_page, 3)
-
-	def test_delete_retargets_incoming(self):
-		# Deleting the smallest cover re-resolves page 5 to the surviving Gamma (5-6).
-		api.delete_section(self.by_title["Gamma Detail"])
-		rows = self._rows()
-		self.assertEqual(len(rows), 2)
-		self.assertTrue(all(r.to_section == self.by_title["Gamma"] for r in rows))
-
-	def test_merge_sweeps_husk_rows(self):
-		# Merge Beta into Alpha: the husk's outgoing row dies with it, no dangling refs.
-		api.merge_sections([self.by_title["Alpha"], self.by_title["Beta"]])
-		rows = self._rows()
-		froms = {r.from_section for r in rows}
-		self.assertNotIn(self.by_title["Beta"], froms)
-		self.assertEqual(froms, {self.by_title["Alpha"]})
-		self.assertTrue(all(r.to_section == self.by_title["Gamma Detail"] for r in rows))
 
 	def test_document_graph_payload(self):
 		from wikify.api.graph import get_document_graph

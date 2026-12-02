@@ -175,29 +175,6 @@ def set_page_preview(
 	)
 
 
-def adopt_preview(page_name: str) -> None:
-	"""Publish the review preview. It becomes the page's vision remediation."""
-	page = frappe.db.get_value(
-		"Source Page", page_name, ["preview_markdown", "preview_composite", "preview_notes"], as_dict=True
-	)
-	frappe.db.set_value(
-		"Source Page",
-		page_name,
-		{
-			"remediation_method": "vlm",
-			"remediation_markdown": page.preview_markdown,
-			"remediation_composite": page.preview_composite,
-			"remediation_notes": page.preview_notes,
-			"remediation_adopted": 1,
-			"preview_markdown": None,
-			"preview_composite": 0,
-			"preview_notes": None,
-			"preview_instruction": None,
-		},
-	)
-	set_canonical(page_name, page.preview_markdown, page.preview_composite, "vlm")
-
-
 def set_canonical_mean(source_document: str, mean: float | None) -> None:
 	frappe.db.set_value("Source Document", source_document, "canonical_mean", mean)
 
@@ -352,7 +329,10 @@ def get_sections_to_classify(source_document: str) -> list[dict]:
 
 
 def set_section_type(name: str, section_type: str | None) -> None:
+	from wikify.rag import events
+
 	frappe.db.set_value("Source Section", name, "section_type", section_type, update_modified=False)
+	events.section_content_changed([name])
 
 
 def resolve_parent_indexes(sections) -> list[int | None]:
