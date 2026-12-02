@@ -14,6 +14,8 @@ const props = defineProps({
 	pdfOpen: { type: Boolean, default: true },
 	// Room to leave under the article for the floating tray, in pixels.
 	bottomSpace: { type: Number, default: 0 },
+	// A fix shown on its page before it is applied: { title, html } from preview_fix.
+	preview: { type: Object, default: null },
 });
 const emit = defineEmits(["show-pdf", "source-page"]);
 const route = useRoute();
@@ -100,12 +102,34 @@ watch(
 	}
 );
 
+const shown = computed(() => props.preview || page.data);
 const body = ref(null);
+const article = ref(null);
 watch(
-	() => page.data?.html,
+	() => shown.value?.html,
 	async () => {
 		await nextTick();
 		await renderMermaidIn(body.value);
+		if (props.preview) {
+			body.value
+				?.querySelector(".wikify-change")
+				?.scrollIntoView({ behavior: "smooth", block: "start" });
+		}
+	}
+);
+
+let scrollBeforePreview = null;
+watch(
+	() => Boolean(props.preview),
+	async (previewing) => {
+		if (previewing) {
+			scrollBeforePreview = article.value?.scrollTop ?? null;
+			return;
+		}
+		await nextTick();
+		if (article.value && scrollBeforePreview != null)
+			article.value.scrollTop = scrollBeforePreview;
+		scrollBeforePreview = null;
 	}
 );
 
@@ -219,17 +243,33 @@ function readTreeOpen() {
 				</button>
 			</nav>
 
-			<article v-if="selected" class="min-w-0 flex-1 overflow-y-auto">
+			<article
+				v-if="selected || preview"
+				ref="article"
+				class="min-w-0 flex-1 overflow-y-auto"
+			>
 				<div
 					class="mx-auto max-w-3xl space-y-5 px-4 pt-4 pb-16 sm:px-6 sm:pt-6"
 					:style="bottomSpace ? { paddingBottom: `${bottomSpace}px` } : undefined"
 				>
-					<div v-if="page.loading && !page.data" class="flex justify-center py-10">
+					<div v-if="!shown && page.loading" class="flex justify-center py-10">
 						<LoadingIndicator class="size-5 text-ink-gray-5" />
 					</div>
-					<template v-else-if="page.data">
+					<template v-else-if="shown">
 						<div class="space-y-2">
-							<div class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5">
+							<div
+								v-if="preview"
+								class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5"
+							>
+								<Badge label="Preview" theme="blue" variant="subtle" />
+								<span
+									>Not applied yet. Green is added, struck red is removed.</span
+								>
+							</div>
+							<div
+								v-else
+								class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5"
+							>
 								<span v-if="pageRange">{{ pageRange }}</span>
 								<Badge
 									v-if="page.data.section_type"
@@ -246,14 +286,14 @@ function readTreeOpen() {
 								/>
 							</div>
 							<h1 class="text-3xl font-semibold text-ink-gray-9">
-								{{ page.data.title }}
+								{{ shown.title }}
 							</h1>
 						</div>
 						<div
 							ref="body"
 							class="wiki-page-body prose prose-sm max-w-none dark:prose-invert"
 							@click="onBodyClick"
-							v-html="page.data.html"
+							v-html="shown.html"
 						/>
 					</template>
 				</div>
@@ -270,6 +310,15 @@ function readTreeOpen() {
 	max-width: 100%;
 	overflow-x: auto;
 	border-collapse: collapse;
+}
+.wiki-page-body .wikify-change {
+	@apply -ml-3 scroll-mt-6 rounded-r-sm border-l-2 pl-2.5;
+}
+.wiki-page-body .wikify-change[data-change="added"] {
+	@apply border-outline-green-3 bg-surface-green-2;
+}
+.wiki-page-body .wikify-change[data-change="removed"] {
+	@apply border-outline-red-3 bg-surface-red-1 text-ink-gray-5 line-through;
 }
 .wiki-page-body th,
 .wiki-page-body td {

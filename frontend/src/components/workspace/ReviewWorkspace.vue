@@ -7,6 +7,7 @@ import ReviewTray from "@/components/workspace/ReviewTray.vue";
 import WikiPane from "@/components/workspace/WikiPane.vue";
 import { flaggedPages, sortIssues } from "@/components/review/meta";
 import { useIsNarrow } from "@/composables/useMediaQuery";
+import { useFixPreview } from "@/composables/useFixPreview";
 import { usePaneSplit } from "@/composables/usePaneSplit";
 
 const props = defineProps({
@@ -32,8 +33,34 @@ const showTray = computed(() => status.value === "In Review" && props.review.dat
 const spotId = computed(() => route.query.spot || null);
 const pdfPage = ref(1);
 const regions = ref([]);
+const hoverId = ref(null);
+const chosenFix = ref("");
+let pageBeforeHover = null;
+
+const previewTarget = computed(() => {
+	if (hoverId.value && hoverId.value !== spotId.value)
+		return { issueId: hoverId.value, hover: true };
+	if (spotId.value) return { issueId: spotId.value, suggestion: chosenFix.value };
+	return null;
+});
+const { preview, refresh: refreshPreview } = useFixPreview(props.importName, previewTarget);
+watch(() => props.review.data, refreshPreview);
+
+function hoverSpot(id) {
+	const issue = id && issues.value.find((found) => found.id === id);
+	if (issue?.pages.length) {
+		pageBeforeHover ??= pdfPage.value;
+		pdfPage.value = issue.pages[0];
+	} else if (!id && pageBeforeHover != null) {
+		pdfPage.value = pageBeforeHover;
+		pageBeforeHover = null;
+	}
+	hoverId.value = id;
+}
 
 function selectSpot(id) {
+	pageBeforeHover = null;
+	chosenFix.value = "";
 	router.replace({ query: { ...route.query, spot: id } });
 }
 
@@ -42,6 +69,7 @@ function clearSpot() {
 	delete query.spot;
 	router.replace({ query });
 	regions.value = [];
+	chosenFix.value = "";
 }
 
 function onSpotLoaded(issue) {
@@ -98,6 +126,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:status="status"
 				:issues="issues"
 				:pdf-open="Boolean(showPdf)"
+				:preview="preview"
 				:bottom-space="trayHeight ? trayHeight + 48 : 0"
 				@show-pdf="split.setPdfOpen(true)"
 				@source-page="onSourcePage"
@@ -116,6 +145,8 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 						@clear="clearSpot"
 						@changed="emit('changed')"
 						@loaded="onSpotLoaded"
+						@hover="hoverSpot"
+						@choose="chosenFix = $event"
 					/>
 				</div>
 			</div>

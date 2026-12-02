@@ -12,7 +12,7 @@ slice cuts through every layer it touches and ends in something you can demo.
 |---|---|---|---|---|
 | 41 | Split workspace: the Wiki tab gets the PDF pane, continuous PDF scroll with lazy images, resizable and collapsible divider saved per browser, wiki page selection scrolls the PDF, flagged pages from open spots | HITL | none | ✅ |
 | 42 | Review tray: open and done lists, select a spot to open its wiki page and PDF page with regions, Apply fix, Mark as fine, Other fixes, Undo toast, Fix all, assistant input, Re-read page, keyboard. Processing and failed states in the workspace. Remove the Overview tab (`OverviewTab`, `ReviewDashboard`, `ReviewItem`) and redirect `overview` to `wiki` | HITL | 41 | ✅ |
-| 43 | Live preview: `preview_fix` with the block diff in `engine/review/preview.py`, hover and focus preview with the 120 ms delay, pin on click, preview cache, fingerprint on apply | HITL | 42 | |
+| 43 | Live preview: `preview_fix` with the block diff in `engine/review/preview.py`, hover and focus preview with the 120 ms delay, pin on click, preview cache, fingerprint on apply | HITL | 42 | ✅ |
 | 44 | Phones and polish: tree dropdown, PDF sheet, docked tray, Playwright suite, dark mode pass | HITL | 43 | |
 
 41 ships alone: the user can compare the wiki with the PDF at once. 42 moves every

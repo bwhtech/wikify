@@ -3,14 +3,11 @@ dashboard numbers. Built fresh on every read, so it never goes stale."""
 
 from __future__ import annotations
 
-import difflib
 from functools import cached_property
 
 from wikify.engine import settings, store
 from wikify.engine.review import assist, rules
 from wikify.engine.review.suggestions import ask_agent, suggestions_for
-
-DIFF_CONTEXT = 2
 
 
 class ReviewQueue:
@@ -45,10 +42,7 @@ class ReviewQueue:
 		return {
 			**found,
 			"status": "open" if found in self.open else "settled",
-			"suggestions": [
-				{**public(s), "diff": diff(current, s["make"]()) if s["make"] else None}
-				for s in self.suggestions(found)
-			],
+			"suggestions": [public(s) for s in self.suggestions(found)],
 			"history": [undoable(d, self.content) for d in self.decisions if d.issue_id == issue_id],
 			"content": current,
 		}
@@ -170,17 +164,3 @@ def undoable(decision: dict, content: dict[str, str]) -> dict:
 		and content.get(decision.wiki_document) == after
 	)
 	return row
-
-
-def diff(before: str | None, after: str) -> list[dict]:
-	"""Changed lines with a little context, as `{kind, text}` rows: `add`, `remove`,
-	`same`, or `gap` between hunks."""
-	rows = []
-	lines = difflib.unified_diff((before or "").splitlines(), after.splitlines(), lineterm="", n=DIFF_CONTEXT)
-	for line in list(lines)[2:]:
-		if line.startswith("@@"):
-			rows.append({"kind": "gap", "text": ""})
-		else:
-			kind = {"+": "add", "-": "remove"}.get(line[:1], "same")
-			rows.append({"kind": kind, "text": line[1:]})
-	return rows[1:] if rows and rows[0]["kind"] == "gap" else rows

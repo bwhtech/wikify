@@ -18,7 +18,7 @@ const props = defineProps({
 	importName: { type: String, required: true },
 	issueId: { type: String, required: true },
 });
-const emit = defineEmits(["close", "changed", "applied", "accepted", "loaded"]);
+const emit = defineEmits(["close", "changed", "applied", "accepted", "loaded", "choose"]);
 
 const detail = useCall({
 	url: "/api/v2/method/wikify.api.review.get_issue",
@@ -52,6 +52,7 @@ watch(issue, (found, before) => {
 });
 
 const chosen = computed(() => issue.value?.suggestions.find((s) => s.id === choice.value));
+watch(choice, (id) => emit("choose", id || ""));
 const otherFixes = computed(() =>
 	(issue.value?.suggestions || []).map((suggestion) => ({
 		label: suggestion.recommended ? `${suggestion.label} (suggested)` : suggestion.label,

@@ -8,7 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 from wikify.api import review as review_api
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
-from wikify.engine.review import assist, rules
+from wikify.engine.review import assist, preview, rules
 from wikify.engine.review.suggestions import alternative
 from wikify.jobs import review as review_job
 from wikify.tests import _cleanup
@@ -259,15 +259,40 @@ class TestReviewApi(ReviewFixture):
 		self.assertEqual(result["issues"][0]["target"]["wiki_document"], self.wiki)
 		self.assertEqual(result["issues"][0]["suggested"], "Use the vision model version")
 
-	def test_issue_detail_shows_the_wiki_change(self):
+	def test_issue_detail_lists_the_fixes(self):
 		detail = review_api.get_issue(self.imp.name, self.issue_id)
 		self.assertEqual(detail["content"], CLEAN_TABLE)
 		candidate = detail["suggestions"][0]
 		self.assertEqual(candidate["id"], "use_candidate")
 		self.assertTrue(candidate["recommended"])
-		self.assertIn({"kind": "add", "text": "A much better read of the second sheet."}, candidate["diff"])
-		self.assertIn({"kind": "remove", "text": "| 1 | 2 |"}, candidate["diff"])
 		self.assertNotIn("make", candidate)
+
+	def test_preview_shows_the_recommended_fix_and_writes_nothing(self):
+		decisions = frappe.db.count("Wikify Review Decision", {"source_document": self.sd.name})
+		result = review_api.preview_fix(self.imp.name, self.issue_id)
+
+		self.assertTrue(result["previewable"])
+		self.assertEqual((result["suggestion"], result["wiki_document"]), ("use_candidate", self.wiki))
+		self.assertIn('data-change="added"', result["html"])
+		self.assertIn("A much better read of the second sheet.", result["html"])
+		self.assertIn('data-change="removed"', result["html"])
+		self.assertEqual(self.wiki_content(), CLEAN_TABLE)
+		self.assertEqual(
+			frappe.db.count("Wikify Review Decision", {"source_document": self.sd.name}), decisions
+		)
+
+	def test_preview_matches_what_apply_writes(self):
+		spot = self.break_the_table()
+		result = review_api.preview_fix(self.imp.name, spot)
+		review_api.apply(self.imp.name, spot, result["suggestion"])
+		self.assertEqual(result["html"], preview.preview_html(BROKEN_TABLE, self.wiki_content()))
+
+	def test_preview_is_off_for_a_fix_that_needs_a_model_call(self):
+		with patch("wikify.engine.review.suggestions.llm.has_openrouter", return_value=True):
+			offered = [s["id"] for s in review_api.get_issue(self.imp.name, self.issue_id)["suggestions"]]
+			result = review_api.preview_fix(self.imp.name, self.issue_id, "reparse")
+		self.assertIn("reparse", offered)
+		self.assertEqual(result, {"previewable": False})
 
 	def test_apply_writes_the_wiki_and_leaves_the_source_alone(self):
 		result = review_api.apply(self.imp.name, self.issue_id, "use_candidate")
@@ -598,3 +623,36 @@ class TestRegions(FrappeTestCase):
 		from wikify.engine.review import regions
 
 		self.assertEqual(regions.for_issue(self.pdf_with_a_table(), self.spot("text")), [])
+
+
+class TestPreviewMarks(FrappeTestCase):
+	def test_a_fenced_block_with_blank_lines_stays_whole(self):
+		markdown = "Intro\n\n```\nline one\n\nline two\n```\n\nEnd"
+		self.assertEqual(preview.blocks(markdown), ["Intro", "```\nline one\n\nline two\n```", "End"])
+
+	def test_an_unclosed_fence_runs_to_the_end(self):
+		self.assertEqual(preview.blocks("Intro\n\n```\ncode\n\nmore"), ["Intro", "```\ncode\n\nmore"])
+
+	def test_a_removed_unclosed_fence_is_closed_inside_its_mark(self):
+		html = preview.preview_html("Intro\n\n```\ncode", "Intro\n\n```\ncode\n```")
+		self.assertEqual(html.count('class="wikify-change"'), 2)
+		self.assertNotIn("&lt;/div&gt;", html)
+
+	def test_a_spacing_only_change_is_not_marked(self):
+		self.assertEqual(preview.marked("Same text \n\nOld", "Same text\n\nOld"), "Same text\n\nOld")
+
+	def test_marks_added_changed_and_removed_blocks(self):
+		marked = preview.marked("Same\n\nOld text\n\nGone", "Same\n\nNew text\n\nExtra")
+		self.assertEqual(
+			marked,
+			"\n\n".join(
+				[
+					"Same",
+					preview.wrap("Old text", "removed"),
+					preview.wrap("Gone", "removed"),
+					preview.wrap("New text", "added"),
+					preview.wrap("Extra", "added"),
+				]
+			),
+		)
+		self.assertEqual(preview.marked("Keep\n\nGone", "Keep"), "Keep\n\n" + preview.wrap("Gone", "removed"))

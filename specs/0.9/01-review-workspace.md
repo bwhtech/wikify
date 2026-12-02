@@ -166,7 +166,7 @@ All actions call the 0.8 APIs in `wikify.api.review`. None of their behavior cha
 |---|---|---|
 | **Apply fix** | `apply` | Toast "Fixed on the wiki" with **Undo**. The next open spot is selected. |
 | **Mark as fine** | `accept` | The next open spot is selected. |
-| **Other fixes** | menu of `issue.suggestions` | Hovering an item previews it. Clicking it makes it the fix that **Apply fix** runs. Items with `options` show a select. |
+| **Other fixes** | menu of `issue.suggestions` | Clicking an item makes it the fix that **Apply fix** runs and previews it. Items with `options` show a select. |
 | Assistant input | `ask` | The row shows a spinner. When the proposal arrives over realtime, it becomes the recommended fix and the preview refreshes. |
 | **Re-read page** (spots with an `on_request` suggestion) | `preview_reparse` | Same as the assistant: spinner, then the new reading is the fix to preview. |
 | **Fix all (N)** | `fix_all` | The 0.8 confirm, then progress in the tray header. |
@@ -178,54 +178,66 @@ When the import is not `In Review`, the tray is hidden (D7).
 
 ### What the user sees
 
-1. The wiki pane opens the spot's `target.wiki_document` if another page is shown.
-2. The page renders with the fix applied. Changed blocks are highlighted:
+1. The wiki pane shows the spot's wiki page with the fix applied, under a blue
+   **Preview** badge: "Not applied yet. Green is added, struck red is removed." It does
+   not change the route, so leaving the preview returns to the page and scroll position
+   the user had.
+2. Changed blocks are marked:
 
    | Change | Style |
    |---|---|
-   | Added or changed block | `bg-surface-green-2`, a 2 px green left rule |
-   | Removed block | `bg-surface-red-1`, struck through, `text-ink-gray-5` |
+   | Added block | `bg-surface-green-2`, a 2 px green left rule |
+   | Removed block | `bg-surface-red-1`, struck through, `text-ink-gray-5`, a 2 px red left rule |
 
-3. The first changed block scrolls into view.
-4. The PDF pane scrolls to the spot's first page and outlines its regions.
+   A changed block shows as its old version, removed, above its new version, added, so
+   nothing the fix drops goes unseen. A block whose only change is spacing is not marked.
+3. The first marked block scrolls to the top of the pane, above the tray.
+4. The PDF pane scrolls to the spot's first page. Selecting the spot also outlines its
+   regions.
 
-A spot with no `wiki_document` (a document spot such as `doc_vision_failed`) does not
-change the wiki pane. The tray footer explains the fix in words instead.
-
-A suggestion that needs a model call (`on_request`) cannot preview on hover. Its row
-shows "Preview needs a re-read" and the **Re-read page** button.
+A spot with no `wiki_document` (a document spot such as `doc_vision_failed`), and a fix
+that needs a model call (`on_request`), cannot preview. The wiki pane stays on the page
+it shows. For a re-read, the footer offers **Re-read page**; once the new reading is in,
+"Use the new reading" previews like any other fix.
 
 ### API: `wikify.api.review.preview_fix`
 
 ```python
 @frappe.whitelist()
-def preview_fix(import_name: str, issue_id: str, suggestion: str, value: str = "") -> dict
+def preview_fix(import_name: str, issue_id: str, suggestion: str = "") -> dict
 ```
 
 - Read permission on the import. No write. No decision. No log line.
-- Finds the suggestion as `apply` does. If it has `make`, calls it to get the new
-  content. If it does not, or it is `on_request`, returns `{"previewable": False}`.
+- With no `suggestion`, previews the recommended fix. That is what a hover asks for.
+- Finds the suggestion as `apply` does. If it has no `make`, or the spot has no wiki
+  page, returns `{"previewable": False}`.
 - Returns:
 
   ```python
   {
       "previewable": True,
+      "suggestion": "...",    # the fix shown, so a hover and a selection share a cache entry
       "wiki_document": "...",
-      "fingerprint": "...",   # the issue's 0.8 fingerprint, a hash of the page content
+      "title": "...",
       "html": "...",          # the page rendered with the change blocks wrapped
   }
   ```
 
 - The diff is by block. `engine/review/preview.py` splits the before and after markdown
-  on blank lines, outside fenced code, and compares the blocks with
-  `difflib.SequenceMatcher`. Each block is rendered with `render_markdown`. Changed and
-  inserted blocks are wrapped in `<div class="wikify-change" data-change="added">`.
-  Deleted blocks are wrapped with `data-change="removed"`.
-- The frontend keeps the last 20 previews in memory, keyed by issue, suggestion and
-  fingerprint. A realtime change to the wiki page clears that page's entries.
+  on blank lines, keeping a fenced code block whole, and compares the blocks with
+  `difflib.SequenceMatcher`, ignoring spacing. Marked blocks are wrapped in
+  `<div class="wikify-change" data-change="added|removed">` with blank lines inside, so
+  markdown-it still parses them as markdown. A wrapped block with an unclosed fence gets
+  the fence closed, so it cannot swallow the closing `</div>`. The whole page is then
+  rendered once with the Wiki app's `render_markdown`, so tables, callouts and mermaid
+  render as they do on the real page.
+- The frontend (`composables/useFixPreview.js`) keeps the last 20 previews in memory,
+  keyed by issue and suggestion. Any reload of the review data, which follows every
+  apply, undo, Fix all step and assistant edit, empties the cache and refetches the
+  preview on screen.
 
-**Apply fix** sends the preview's `fingerprint`, so `apply` refuses if the page changed
-between the preview and the click. 0.8 already supports this argument.
+**Apply fix** sends the issue's 0.8 `fingerprint`, so `apply` refuses if the page changed
+after the spot was opened.
 
 ## 6. Other states
 

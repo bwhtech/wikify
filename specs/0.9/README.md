@@ -53,7 +53,7 @@ order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 |---|---|---|
 | D1 | Tabs | **Wiki** and **Logs**. Wiki is the default. `overview` redirects to `wiki`. |
 | D2 | Where the tray floats | Bottom center of the wiki pane, so it never covers the PDF highlight. With the PDF collapsed, the wiki pane is full width and the tray is centered on the screen. |
-| D3 | What a hover previews | The spot's recommended fix. Other fixes preview when the user hovers them in the fix menu. |
+| D3 | What a hover previews | The spot's recommended fix. Another fix previews once the user picks it in the fix menu. |
 | D4 | Hover versus click | Hover previews and lets go when the pointer leaves the tray. Click pins the spot: the preview stays until the user applies, skips or presses Escape. |
 | D5 | PDF pane default | Open at 44% of the workspace on desktop. Collapsed on phones. Width and open state are saved per browser. |
 | D6 | Prototype variant | **Quiet**. Atlas and Focus are not built. |

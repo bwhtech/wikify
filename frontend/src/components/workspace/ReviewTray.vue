@@ -14,7 +14,7 @@ const props = defineProps({
 	issues: { type: Array, required: true },
 	selectedId: { type: String, default: null },
 });
-const emit = defineEmits(["select", "clear", "changed", "loaded"]);
+const emit = defineEmits(["select", "clear", "changed", "loaded", "hover", "choose"]);
 
 const expanded = ref(true);
 const filter = ref("open");
@@ -123,6 +123,10 @@ function onFixProgress(payload) {
 	toast.success(`Fixed ${payload.fixed} of ${payload.total} spots`);
 }
 
+function onFocusOut(event) {
+	if (!event.currentTarget.contains(event.relatedTarget)) emit("hover", null);
+}
+
 function onListKeydown(event) {
 	const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
 	if (!step) return;
@@ -162,6 +166,8 @@ function decisionLabel(decision) {
 		class="w-[min(40rem,calc(100%-1rem))] overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl"
 		aria-label="Review spots"
 		@keydown.esc="emit('clear')"
+		@mouseleave="emit('hover', null)"
+		@focusout="onFocusOut"
 	>
 		<div class="flex h-11 items-center gap-2 pr-1.5 pl-3">
 			<span class="size-2 shrink-0 rounded-full" :class="headlineDot" aria-hidden="true" />
@@ -213,6 +219,8 @@ function decisionLabel(decision) {
 						"
 						:aria-current="issue.id === selectedId ? 'true' : undefined"
 						@click="select(issue.id)"
+						@mouseenter="emit('hover', issue.id)"
+						@focus="emit('hover', issue.id)"
 					>
 						<span
 							class="size-2 shrink-0 rounded-full"
@@ -294,6 +302,7 @@ function decisionLabel(decision) {
 				@applied="onApplied"
 				@accepted="onAccepted"
 				@loaded="emit('loaded', $event)"
+				@choose="emit('choose', $event)"
 			/>
 		</template>
 	</section>

@@ -51,17 +51,29 @@ test.describe("review", () => {
 	});
 
 	test(
-		"R-01 apply a blocking fix from the tray: the wiki page changes, Logs has the line, Undo restores",
+		"R-01 hover previews a blocking fix on the wiki, apply writes it, Logs has the line, Undo restores",
 		{ tag: ["@functional", "@review", "@sanity"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
 			const spot = await breakTable(api, target);
 			const broken = await api.getValue("Wiki Document", target.name, "content");
 
-			await page.goto(`/wikify/import/${run.import}/wiki?spot=${spot}`);
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tray = page.getByRole("region", { name: "Review spots" });
+			const row = tray.getByRole("button", { name: /A table lost its header line/ }).first();
+			const added = page.locator('.wikify-change[data-change="added"]');
+			await row.hover();
+			await expect(added.first()).toBeVisible();
+			await expect(page.getByText("Preview", { exact: true })).toBeVisible();
+			expect(await api.getValue("Wiki Document", target.name, "content")).toBe(broken);
+			await page.getByRole("separator", { name: "Resize wiki and PDF" }).hover();
+			await expect(added).toHaveCount(0);
+
+			await row.click();
 			const selected = page.getByRole("group", { name: "Selected spot" });
 			await expect(selected.getByText("A table lost its header line")).toBeVisible();
-			await expect(page).toHaveURL(new RegExp(`page=${target.name}`));
+			await expect(page).toHaveURL(new RegExp(`spot=${spot.replace(":", "(:|%3A)")}`));
+			await expect(added.first()).toBeVisible();
 			await expect(page.getByText("Blocks publish").first()).toBeVisible();
 
 			await selected.getByRole("button", { name: "Apply fix" }).click();

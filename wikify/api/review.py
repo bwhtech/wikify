@@ -6,7 +6,7 @@ from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import assert_readable
 from wikify.engine import llm, store
-from wikify.engine.review import ReviewQueue, actions, regions
+from wikify.engine.review import ReviewQueue, actions, preview, regions
 from wikify.jobs._util import import_job_id, log
 from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, ask_job_id, fix_all_job_id, preview_job_id
 
@@ -48,6 +48,29 @@ def _regions(source_document: str, issue: dict) -> list[dict]:
 	except Exception:
 		frappe.log_error(f"Could not find regions for {issue['id']}")
 		return []
+
+
+@frappe.whitelist()
+def preview_fix(import_name: str, issue_id: str, suggestion: str = "") -> dict:
+	"""The wiki page as it would read with the fix, changed blocks marked. Writes nothing.
+	With no `suggestion`, previews the recommended fix."""
+	imp = _get_import(import_name, "read")
+	queue = ReviewQueue(imp.source_document, import_name)
+	found = _find(queue, issue_id)
+	if suggestion:
+		option = next((s for s in queue.suggestions(found) if s["id"] == suggestion), None)
+	else:
+		option = queue.recommended(found)
+	section = queue.section_of(found)
+	if not option or not option["make"] or not section:
+		return {"previewable": False}
+	return {
+		"previewable": True,
+		"suggestion": option["id"],
+		"wiki_document": section.wiki_document,
+		"title": frappe.db.get_value("Wiki Document", section.wiki_document, "title"),
+		"html": preview.preview_html(section.content, option["make"]()),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
