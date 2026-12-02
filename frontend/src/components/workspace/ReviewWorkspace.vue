@@ -48,11 +48,11 @@ watch(() => props.review.data, refreshPreview);
 
 function hoverSpot(id) {
 	const issue = id && issues.value.find((found) => found.id === id);
-	if (issue?.pages.length) {
+	if (issue?.first_page) {
 		pageBeforeHover ??= pdfPage.value;
-		pdfPage.value = issue.pages[0];
+		showPdfPage(issue.first_page);
 	} else if (!id && pageBeforeHover != null) {
-		pdfPage.value = pageBeforeHover;
+		showPdfPage(pageBeforeHover);
 		pageBeforeHover = null;
 	}
 	hoverId.value = id;
@@ -61,6 +61,8 @@ function hoverSpot(id) {
 function selectSpot(id) {
 	pageBeforeHover = null;
 	chosenFix.value = "";
+	const issue = issues.value.find((found) => found.id === id);
+	if (issue?.first_page) showPdfPage(issue.first_page);
 	router.replace({ query: { ...route.query, spot: id } });
 }
 
@@ -75,7 +77,7 @@ function clearSpot() {
 function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
 	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
-	if (issue.pages.length) pdfPage.value = issue.pages[0];
+	if (issue.first_page) showPdfPage(issue.first_page);
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
 }
 
@@ -87,7 +89,13 @@ function selectPageSpot(pageNo) {
 }
 
 function onSourcePage(start) {
-	if (!spotId.value) pdfPage.value = start;
+	if (!spotId.value) showPdfPage(start);
+}
+
+const pdfPane = ref(null);
+function showPdfPage(pageNo) {
+	pdfPage.value = pageNo;
+	pdfPane.value?.show(pageNo);
 }
 
 const workspace = ref(null);
@@ -166,6 +174,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				@dblclick="split.reset"
 			/>
 			<PdfPane
+				ref="pdfPane"
 				v-model:page="pdfPage"
 				class="flex-1"
 				collapsible

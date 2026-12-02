@@ -147,6 +147,7 @@ class Detector:
 			],
 			# The pages still render their first parse, so they stay off the page map.
 			pages=[],
+			first_page=min(p.page_no for p in self.vision_failed),
 			fingerprint=fingerprint(*(p.name for p in self.vision_failed)),
 		)
 
@@ -165,6 +166,9 @@ class Detector:
 			],
 			signals=[{"label": "Untyped sections", "value": f"{untyped} of {total}"}],
 			pages=[],
+			first_page=min(
+				(s.page_start for s in self.sections if self._needs_type(s) and s.page_start), default=None
+			),
 			fingerprint=fingerprint(str(untyped), str(total)),
 		)
 
@@ -201,7 +205,8 @@ class Detector:
 		return min(reversed(covering), key=lambda s: s.page_end - s.page_start, default=None)
 
 
-def issue(*, code, severity, category, target, reasons, signals, pages, fingerprint) -> dict:
+def issue(*, code, severity, category, target, reasons, signals, pages, fingerprint, first_page=None) -> dict:
+	"""`first_page` is the PDF page to show for the spot. It defaults to the first of `pages`."""
 	title, reason = DEFAULT_TITLES.get(code, ("", ""))
 	if reasons:
 		title = reasons[0][0]
@@ -217,6 +222,7 @@ def issue(*, code, severity, category, target, reasons, signals, pages, fingerpr
 		"question": QUESTIONS[code],
 		"signals": signals,
 		"pages": pages,
+		"first_page": first_page or (pages[0] if pages else None),
 		"fingerprint": fingerprint,
 	}
 

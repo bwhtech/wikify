@@ -192,8 +192,11 @@ When the import is not `In Review`, the tray is hidden (D7).
    A changed block shows as its old version, removed, above its new version, added, so
    nothing the fix drops goes unseen. A block whose only change is spacing is not marked.
 3. The first marked block scrolls to the top of the pane, above the tray.
-4. The PDF pane scrolls to the spot's first page. Selecting the spot also outlines its
-   regions.
+4. The PDF pane scrolls to the top of the spot's `first_page`, even when that page is
+   already the current one. Selecting the spot also outlines its regions. `first_page`
+   is the first of the spot's `pages`; a document spot sets it itself: the first failed
+   page for `doc_vision_failed`, the first untyped section's page for
+   `doc_unclassified`. Document spots still flag no pages.
 
 A spot with no `wiki_document` (a document spot such as `doc_vision_failed`), and a fix
 that needs a model call (`on_request`), cannot preview. The wiki pane stays on the page

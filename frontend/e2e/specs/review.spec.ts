@@ -70,6 +70,8 @@ test.describe("review", () => {
 			await expect(added).toHaveCount(0);
 
 			await row.click();
+			const listed = (await review(api)).issues.find((issue: { id: string }) => issue.id === spot);
+			await expect(page.getByRole("button", { name: new RegExp(`^${listed.first_page} of \\d+$`) })).toBeVisible();
 			const selected = page.getByRole("group", { name: "Selected spot" });
 			await expect(selected.getByText("A table lost its header line")).toBeVisible();
 			await expect(page).toHaveURL(new RegExp(`spot=${spot.replace(":", "(:|%3A)")}`));

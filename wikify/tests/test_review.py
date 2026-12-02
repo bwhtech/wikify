@@ -89,6 +89,7 @@ class TestReviewRules(FrappeTestCase):
 		issues = detect(failed)
 		self.assertEqual(codes(issues), ["doc_vision_failed"])
 		self.assertIn("400 Bad Request", issues[0]["reason"])
+		self.assertEqual((issues[0]["pages"], issues[0]["first_page"]), ([], 1))
 
 	def test_few_vision_failures_stay_per_page(self):
 		pages = [page(n) for n in range(1, 21)]
@@ -119,8 +120,9 @@ class TestReviewRules(FrappeTestCase):
 		self.assertEqual(detect([page(1)], [section("intro", content=BROKEN_TABLE, wiki_document=None)]), [])
 
 	def test_mostly_untyped_sections_group_into_one_document_item(self):
-		sections = [section(f"s{n}", section_type="other") for n in range(4)]
-		self.assertEqual(codes(detect([page(1)], sections)), ["doc_unclassified"])
+		sections = [section(f"s{n}", section_type="other", page_start=n + 3) for n in range(4)]
+		(found,) = detect([page(1)], sections)
+		self.assertEqual((found["code"], found["first_page"]), ("doc_unclassified", 3))
 
 	def test_a_single_untyped_section_is_its_own_item(self):
 		sections = [section(f"s{n}") for n in range(6)] + [section("odd", section_type="other")]

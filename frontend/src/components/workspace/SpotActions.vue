@@ -181,7 +181,7 @@ function attachAgentContext(found) {
 			</div>
 
 			<template v-if="editable">
-				<div class="flex flex-wrap items-center gap-2">
+				<div v-if="issue.suggestions.length" class="flex flex-wrap items-center gap-2">
 					<span class="text-sm text-ink-gray-5">Fix</span>
 					<Dropdown v-if="otherFixes.length > 1" :options="otherFixes">
 						<Button

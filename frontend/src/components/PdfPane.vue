@@ -56,6 +56,14 @@ watch(current, (pageNo) => {
 
 onBeforeUnmount(() => observer?.disconnect());
 
+defineExpose({ show });
+
+// Scrolls to the page top even when it is already the current page.
+function show(pageNo) {
+	current.value = pageNo;
+	scrollTo(pageNo);
+}
+
 function observePages() {
 	observer?.disconnect();
 	visible.clear();
