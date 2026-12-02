@@ -45,9 +45,10 @@ const routes = [
 		props: true,
 	},
 	...Object.entries({
-		review: "overview",
-		pdf: "overview",
-		pages: "overview",
+		overview: "wiki",
+		review: "wiki",
+		pdf: "wiki",
+		pages: "wiki",
 		tree: "wiki",
 	}).map(([old, tab]) => ({
 		path: `/import/:name/${old}`,

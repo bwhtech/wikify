@@ -280,6 +280,7 @@ class TestReviewApi(ReviewFixture):
 		)
 		self.assertEqual(frappe.db.get_value("Source Section", self.section.name, "markdown"), CLEAN_TABLE)
 		decision = frappe.get_last_doc("Wikify Review Decision", {"source_document": self.sd.name})
+		self.assertEqual(result["decision"], decision.name)
 		self.assertEqual(
 			(decision.wiki_document, decision.content_before, decision.content_after),
 			(self.wiki, CLEAN_TABLE, self.wiki_content()),

@@ -20,13 +20,12 @@ import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { plural } from "@/utils/format";
 import LogsTab from "@/components/LogsTab.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
-import OverviewTab from "@/components/review/OverviewTab.vue";
 import { setDocument, setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
 
 const props = defineProps({
 	name: { type: String, required: true },
-	tab: { type: String, default: "overview" },
+	tab: { type: String, default: "wiki" },
 });
 
 const route = useRoute();
@@ -35,17 +34,16 @@ const router = useRouter();
 const imp = useDoc({ doctype: "Wikify Import", name: props.name });
 
 const tabs = [
-	{ label: "Overview", key: "overview" },
 	{ label: "Wiki", key: "wiki" },
 	{ label: "Logs", key: "logs" },
 ];
 const tabKeys = tabs.map((t) => t.key);
 // A link without a tab passes "" rather than undefined, so the prop default never applies.
-const activeTab = ref(Math.max(0, tabKeys.indexOf(props.tab || "overview")));
+const activeTab = ref(Math.max(0, tabKeys.indexOf(props.tab || "wiki")));
 
 // Replace keeps tab switches out of history. Each tab's query (spot, page) is its own.
 watch(activeTab, (i) => {
-	const key = tabKeys[i] ?? "overview";
+	const key = tabKeys[i] ?? "wiki";
 	if (route.params.tab !== key) {
 		router.replace({ name: "ImportDetail", params: { name: props.name, tab: key } });
 	}
@@ -163,6 +161,11 @@ async function retry() {
 		return;
 	}
 	imp.reload();
+}
+
+function onReviewChanged() {
+	review.reload();
+	wikiTab.value?.reload();
 }
 
 // Realtime
@@ -303,17 +306,13 @@ onUnmounted(() => {
 
 		<Tabs v-model="activeTab" :tabs="tabs">
 			<template #tab-panel="{ tab }">
-				<OverviewTab
-					v-if="tab.key === 'overview'"
+				<ReviewWorkspace
+					v-if="tab.key === 'wiki'"
+					ref="wikiTab"
 					:import-name="name"
 					:imp="imp.doc"
 					:review="review"
-				/>
-				<ReviewWorkspace
-					v-else-if="tab.key === 'wiki'"
-					ref="wikiTab"
-					:imp="imp.doc"
-					:issues="review.data?.issues || []"
+					@changed="onReviewChanged"
 				/>
 				<LogsTab v-else :import-name="name" :imp="imp.doc" />
 			</template>

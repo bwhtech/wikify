@@ -1,18 +1,3 @@
-export const CATEGORIES = {
-	document: { label: "Whole document", icon: "lucide-file-text" },
-	tables: { label: "Tables", icon: "lucide-table-2" },
-	text: { label: "Missing or extra text", icon: "lucide-text-search" },
-	visuals: { label: "Images and diagrams", icon: "lucide-image" },
-	structure: { label: "Structure", icon: "lucide-list-tree" },
-	formatting: { label: "Formatting", icon: "lucide-code" },
-};
-
-export function severityBadge(issue) {
-	return issue.severity === "blocks"
-		? { label: "Blocks publish", theme: "red" }
-		: { label: "Review", theme: "amber" };
-}
-
 export function issueLocation(issue) {
 	const { page_no: start, page_end: end } = issue.target;
 	if (!start) return "Document";

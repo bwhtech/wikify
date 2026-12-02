@@ -32,8 +32,8 @@ Three parts:
 
 The review tray floats over the wiki pane (section 4).
 
-The tab bar shows a short count on the right: "N spots · M blocks", or "All reviewed"
-when nothing is open. It is hidden on phones.
+The tray header carries the counts ("N spots to review", or "All reviewed"), so the
+tab bar stays plain.
 
 ## 2. Wiki pane
 
@@ -93,7 +93,8 @@ A page is flagged when an open spot lists it in `issue.pages`.
 | `blocks` | 2 px red | "Blocks publish" |
 | `review` | 2 px amber | "Needs review" |
 
-Clicking the badge selects that spot in the tray (section 4).
+Clicking the badge selects a spot in the tray (section 4): the spot about that exact
+page if there is one, else the first open spot that covers the page.
 
 When a spot is previewed or selected, the PDF scrolls to its first page and draws its
 `regions` as outlined boxes, as the 0.8 PDF pane does.
@@ -264,12 +265,9 @@ sidebar leaves no room for a split.
 ## 9. Removed
 
 - `components/review/OverviewTab.vue`, `ReviewDashboard.vue`, `ReviewItem.vue`,
-  `DiffView.vue`, and `WikiTab.vue` once the workspace replaces it.
+  `SuggestionCard.vue`, `RereadPanel.vue`, `DiffView.vue`, and `WikiTab.vue`.
 - The page-number strip and the single-page view in `PdfPane.vue`.
 - The Overview tab.
-
-`SuggestionCard.vue`, `RereadPanel.vue` and `meta.js` stay if the tray reuses them.
-Delete any that end up unused.
 
 ## 10. Tests
 

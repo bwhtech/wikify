@@ -585,8 +585,8 @@ def get_review_decisions(source_document: str) -> list[dict]:
 	)
 
 
-def add_review_decision(source_document: str, issue: dict, action: str, **values) -> None:
-	frappe.get_doc(
+def add_review_decision(source_document: str, issue: dict, action: str, **values) -> str:
+	decision = frappe.get_doc(
 		{
 			"doctype": "Wikify Review Decision",
 			"source_document": source_document,
@@ -600,6 +600,7 @@ def add_review_decision(source_document: str, issue: dict, action: str, **values
 			**values,
 		}
 	).insert(ignore_permissions=True)
+	return decision.name
 
 
 def reopen_decisions(source_document: str, issue_id: str) -> None:

@@ -11,7 +11,7 @@ const props = defineProps({
 	regions: { type: Array, default: () => [] },
 	collapsible: { type: Boolean, default: false },
 });
-const emit = defineEmits(["collapse"]);
+const emit = defineEmits(["collapse", "flag"]);
 const current = defineModel("page", { type: Number, default: 1 });
 
 const A4_RATIO = "210 / 297";
@@ -149,43 +149,45 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 			>
 			<span v-else class="text-sm text-ink-gray-6">Source PDF</span>
 			<div class="flex shrink-0 items-center gap-1">
-				<Button
-					variant="ghost"
-					size="sm"
-					icon="lucide-chevron-up"
-					label="Previous page"
-					:disabled="current <= 1"
-					@click="step(-1)"
-				/>
-				<div v-if="jumping" ref="jumpBox" class="w-16">
-					<TextInput
-						v-model="jumpTo"
-						type="number"
+				<template v-if="count">
+					<Button
+						variant="ghost"
 						size="sm"
-						:min="1"
-						:max="count"
-						aria-label="Go to page"
-						@keydown.enter="jump"
-						@keydown.esc="jumping = false"
-						@blur="jumping = false"
+						icon="lucide-chevron-up"
+						label="Previous page"
+						:disabled="current <= 1"
+						@click="step(-1)"
 					/>
-				</div>
-				<Button
-					v-else
-					variant="ghost"
-					size="sm"
-					class="min-w-16 tabular-nums"
-					:label="`${current} of ${count}`"
-					@click="startJump"
-				/>
-				<Button
-					variant="ghost"
-					size="sm"
-					icon="lucide-chevron-down"
-					label="Next page"
-					:disabled="current >= count"
-					@click="step(1)"
-				/>
+					<div v-if="jumping" ref="jumpBox" class="w-16">
+						<TextInput
+							v-model="jumpTo"
+							type="number"
+							size="sm"
+							:min="1"
+							:max="count"
+							aria-label="Go to page"
+							@keydown.enter="jump"
+							@keydown.esc="jumping = false"
+							@blur="jumping = false"
+						/>
+					</div>
+					<Button
+						v-else
+						variant="ghost"
+						size="sm"
+						class="min-w-16 tabular-nums"
+						:label="`${current} of ${count}`"
+						@click="startJump"
+					/>
+					<Button
+						variant="ghost"
+						size="sm"
+						icon="lucide-chevron-down"
+						label="Next page"
+						:disabled="current >= count"
+						@click="step(1)"
+					/>
+				</template>
 				<Button
 					v-if="collapsible"
 					variant="ghost"
@@ -226,13 +228,18 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				>
 					No image for page {{ page.page_no }}
 				</div>
-				<Badge
+				<button
 					v-if="flagged.has(page.page_no)"
-					class="absolute -top-2.5 right-3"
-					variant="subtle"
-					:label="FLAG[flagged.get(page.page_no)].label"
-					:theme="FLAG[flagged.get(page.page_no)].theme"
-				/>
+					class="absolute -top-2.5 right-3 rounded"
+					:aria-label="`Review page ${page.page_no}`"
+					@click="emit('flag', page.page_no)"
+				>
+					<Badge
+						variant="subtle"
+						:label="FLAG[flagged.get(page.page_no)].label"
+						:theme="FLAG[flagged.get(page.page_no)].theme"
+					/>
+				</button>
 				<div
 					v-for="(region, index) in regionsOn(page.page_no)"
 					:key="index"

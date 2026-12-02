@@ -67,7 +67,11 @@ def apply(import_name: str, issue_id: str, suggestion: str, value: str = "", fin
 	if fingerprint and fingerprint != found["fingerprint"]:
 		frappe.throw(_("This page changed since you opened it. Reload to see the latest."))
 	result = actions.apply_and_record(queue, found, suggestion, value)
-	return {"outcome": result["outcome"], "wiki": bool(result.get("wiki_document"))}
+	return {
+		"outcome": result["outcome"],
+		"wiki": bool(result.get("wiki_document")),
+		"decision": result["decision"],
+	}
 
 
 @frappe.whitelist(methods=["POST"])

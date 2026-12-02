@@ -190,7 +190,7 @@ test.describe("parse", () => {
 
 				const done = await waitForImport(api, importName, "In Review", QUEUE_WAIT + PARSE_TIMEOUT);
 				expect(done.wiki_space).toBeTruthy();
-				await expect(page.getByRole("heading", { name: "Review queue" })).toBeVisible({
+				await expect(page.getByRole("region", { name: "Review spots" })).toBeVisible({
 					timeout: 30_000,
 				});
 			},

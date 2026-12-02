@@ -95,7 +95,7 @@ test.describe("smoke", () => {
 	);
 
 	test(
-		"S-03 Overview shows the review queue beside the PDF",
+		"S-03 Wiki tab shows the review tray beside the PDF",
 		{ tag: ["@smoke", "@review"] },
 		async ({ page, api, fixture }) => {
 			run.project = await createProject(api, NAME);
@@ -107,9 +107,9 @@ test.describe("smoke", () => {
 			const pageCount = await api.getValue("Wikify Import", run.import, "page_count");
 
 			await page.goto(`/wikify/import/${run.import}`);
-			await expect(page).toHaveURL(new RegExp(`/wikify/import/${run.import}(/overview)?$`));
+			await expect(page).toHaveURL(new RegExp(`/wikify/import/${run.import}(/wiki)?$`));
 			await expect(page.getByText("In Review", { exact: true }).first()).toBeVisible();
-			await expect(page.getByRole("heading", { name: "Review queue" })).toBeVisible();
+			await expect(page.getByRole("region", { name: "Review spots" })).toBeVisible();
 			await expect(page.getByText(`1 of ${pageCount}`, { exact: true })).toBeVisible();
 			await page.getByRole("button", { name: "Next page" }).click();
 			await expect(page.getByText(`2 of ${pageCount}`, { exact: true })).toBeVisible();
@@ -189,7 +189,7 @@ test.describe("smoke", () => {
 		test.setTimeout(QUEUE_TIMEOUT);
 		const blocking = (await api.call("wikify.api.review.get_review", { import_name: run.import }))
 			.summary.blocks;
-		await page.goto(`/wikify/import/${run.import}/overview`);
+		await page.goto(`/wikify/import/${run.import}/wiki`);
 		await page.getByRole("button", { name: "Publish", exact: true }).click();
 		const dialog = page.getByRole("dialog");
 		await dialog

@@ -15,7 +15,7 @@ def apply_and_record(queue, issue: dict, suggestion_id: str, value: str = "") ->
 	from wikify.jobs._util import log
 
 	result = apply(queue, issue, suggestion_id, value)
-	record(queue.source_document, issue, suggestion_id, result)
+	result["decision"] = record(queue.source_document, issue, suggestion_id, result)
 	log(queue.import_name, "info", "review", f"Fixed: {describe(issue)}. {result['outcome']}")
 	return result
 
@@ -48,7 +48,7 @@ def write(queue, issue: dict, option: dict) -> dict:
 	}
 
 
-def record(source_document: str, issue: dict, suggestion: str, result: dict) -> None:
+def record(source_document: str, issue: dict, suggestion: str, result: dict) -> str:
 	"""Keep the fingerprint of the content after the fix, so a fix that leaves the signal in
 	place still closes the item. Background jobs have not run yet, so their items stay
 	open until the signal itself goes."""
@@ -56,7 +56,7 @@ def record(source_document: str, issue: dict, suggestion: str, result: dict) -> 
 
 	after = ReviewQueue(source_document).find(issue["id"])
 	fingerprint = after["fingerprint"] if after and suggestion not in BACKGROUND else ""
-	store.add_review_decision(
+	return store.add_review_decision(
 		source_document,
 		{**issue, "fingerprint": fingerprint},
 		"applied",

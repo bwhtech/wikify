@@ -145,7 +145,7 @@ test.describe("assistant", () => {
 					page.getByRole("navigation", { name: "Wiki pages" }).getByText(newTitle, { exact: true }),
 				).toBeVisible();
 
-				await page.goto(`/wikify/import/${fixture.agent.import}/overview`);
+				await page.goto(`/wikify/import/${fixture.agent.import}/wiki`);
 				await page.getByRole("radio", { name: /^Done \d+/ }).click();
 				await expect(page.getByText(`Renamed '${target.title}' to '${newTitle}'`).first()).toBeVisible();
 			} finally {
@@ -211,7 +211,7 @@ test.describe("assistant", () => {
 				expect(await pageValue(api, target.name, "content")).toContain(marker);
 				await expect(page.locator(".wiki-page-body").getByText(marker)).toBeVisible();
 
-				await page.goto(`/wikify/import/${fixture.agent.import}/overview`);
+				await page.goto(`/wikify/import/${fixture.agent.import}/wiki`);
 				await page.getByRole("radio", { name: /^Done \d+/ }).click();
 				await expect(page.getByText(/^Edited the page on/).first()).toBeVisible();
 				await page.getByRole("button", { name: "Undo" }).first().click();

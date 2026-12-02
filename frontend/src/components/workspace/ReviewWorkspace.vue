@@ -1,26 +1,80 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import PdfPane from "@/components/PdfPane.vue";
+import ProcessingState from "@/components/workspace/ProcessingState.vue";
+import ReviewTray from "@/components/workspace/ReviewTray.vue";
 import WikiPane from "@/components/workspace/WikiPane.vue";
-import { flaggedPages } from "@/components/review/meta";
+import { flaggedPages, sortIssues } from "@/components/review/meta";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { usePaneSplit } from "@/composables/usePaneSplit";
 
 const props = defineProps({
+	importName: { type: String, required: true },
 	imp: { type: Object, default: null },
-	// Open review spots.
-	issues: { type: Array, default: () => [] },
+	// The get_review call.
+	review: { type: Object, required: true },
 });
+const emit = defineEmits(["changed"]);
+const route = useRoute();
+const router = useRouter();
 
 const isNarrow = useIsNarrow();
 const split = usePaneSplit();
 const { wikiWidth, pdfOpen } = split;
 const showPdf = computed(() => pdfOpen.value && !isNarrow.value && props.imp?.source_document);
-const flagged = computed(() => flaggedPages(props.issues));
+
+const status = computed(() => props.imp?.status);
+const issues = computed(() => sortIssues(props.review.data?.issues || []));
+const flagged = computed(() => flaggedPages(issues.value));
+const showTray = computed(() => status.value === "In Review" && props.review.data);
+
+const spotId = computed(() => route.query.spot || null);
 const pdfPage = ref(1);
+const regions = ref([]);
+
+function selectSpot(id) {
+	router.replace({ query: { ...route.query, spot: id } });
+}
+
+function clearSpot() {
+	const query = { ...route.query };
+	delete query.spot;
+	router.replace({ query });
+	regions.value = [];
+}
+
+function onSpotLoaded(issue) {
+	const page = issue.target.wiki_document;
+	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
+	if (issue.pages.length) pdfPage.value = issue.pages[0];
+	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
+}
+
+function selectPageSpot(pageNo) {
+	const issue =
+		issues.value.find((found) => found.target.page_no === pageNo && !found.target.page_end) ||
+		issues.value.find((found) => found.pages.includes(pageNo));
+	if (issue) selectSpot(issue.id);
+}
+
+function onSourcePage(start) {
+	if (!spotId.value) pdfPage.value = start;
+}
 
 const workspace = ref(null);
 const wikiPane = ref(null);
+const trayBox = ref(null);
+const trayHeight = ref(0);
+const trayObserver = new ResizeObserver(([entry]) => {
+	trayHeight.value = entry.contentRect.height;
+});
+watch(trayBox, (box, before) => {
+	if (before) trayObserver.unobserve(before);
+	if (box) trayObserver.observe(box);
+	else trayHeight.value = 0;
+});
+onBeforeUnmount(() => trayObserver.disconnect());
 
 defineExpose({ reload: () => wikiPane.value?.reload() });
 </script>
@@ -28,19 +82,43 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 <template>
 	<div ref="workspace" class="flex h-[calc(100dvh-9.5rem)] min-h-0 sm:h-[calc(100vh-7rem)]">
 		<div
-			class="min-h-0 min-w-0"
+			class="relative min-h-0 min-w-0"
 			:class="showPdf ? 'shrink-0' : 'flex-1'"
 			:style="showPdf ? { width: `${wikiWidth}%` } : undefined"
 		>
+			<ProcessingState
+				v-if="status === 'Processing' || status === 'Failed'"
+				class="h-full overflow-y-auto"
+				:imp="imp"
+			/>
 			<WikiPane
+				v-else
 				ref="wikiPane"
 				:wiki-space="imp?.wiki_space"
-				:status="imp?.status"
+				:status="status"
 				:issues="issues"
 				:pdf-open="Boolean(showPdf)"
+				:bottom-space="trayHeight ? trayHeight + 48 : 0"
 				@show-pdf="split.setPdfOpen(true)"
-				@source-page="pdfPage = $event"
+				@source-page="onSourcePage"
 			/>
+			<div
+				v-if="showTray"
+				class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center"
+			>
+				<div ref="trayBox" class="pointer-events-auto flex w-full justify-center">
+					<ReviewTray
+						:import-name="importName"
+						:review="review.data"
+						:issues="issues"
+						:selected-id="spotId"
+						@select="selectSpot"
+						@clear="clearSpot"
+						@changed="emit('changed')"
+						@loaded="onSpotLoaded"
+					/>
+				</div>
+			</div>
 		</div>
 		<template v-if="showPdf">
 			<div
@@ -63,7 +141,9 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:source-document="imp.source_document"
 				:pdf="imp.pdf"
 				:flagged="flagged"
+				:regions="regions"
 				@collapse="split.setPdfOpen(false)"
+				@flag="selectPageSpot"
 			/>
 		</template>
 	</div>

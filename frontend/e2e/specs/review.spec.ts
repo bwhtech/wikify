@@ -51,20 +51,20 @@ test.describe("review", () => {
 	});
 
 	test(
-		"R-01 apply a blocking fix: the diff shows, the wiki page changes, Logs has the line, Undo restores",
+		"R-01 apply a blocking fix from the tray: the wiki page changes, Logs has the line, Undo restores",
 		{ tag: ["@functional", "@review", "@sanity"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
 			const spot = await breakTable(api, target);
 			const broken = await api.getValue("Wiki Document", target.name, "content");
 
-			await page.goto(`/wikify/import/${run.import}/overview?spot=${spot}`);
-			await expect(page.getByRole("heading", { name: "A table lost its header line" })).toBeVisible();
+			await page.goto(`/wikify/import/${run.import}/wiki?spot=${spot}`);
+			const selected = page.getByRole("group", { name: "Selected spot" });
+			await expect(selected.getByText("A table lost its header line")).toBeVisible();
+			await expect(page).toHaveURL(new RegExp(`page=${target.name}`));
 			await expect(page.getByText("Blocks publish").first()).toBeVisible();
-			await expect(page.getByText("Change to the wiki page")).toBeVisible();
-			await expect(page.getByText("|---|---|", { exact: true })).toBeVisible();
 
-			await page.getByRole("button", { name: "Apply and next" }).click();
+			await selected.getByRole("button", { name: "Apply fix" }).click();
 			await expect(page.getByText("Fixed on the wiki")).toBeVisible();
 			await expect
 				.poll(() => api.getValue("Wiki Document", target.name, "content"))
@@ -73,7 +73,7 @@ test.describe("review", () => {
 			await page.goto(`/wikify/import/${run.import}/logs`);
 			await expect(page.getByText(/Fixed: A table lost its header line/)).toBeVisible();
 
-			await page.goto(`/wikify/import/${run.import}/overview`);
+			await page.goto(`/wikify/import/${run.import}/wiki`);
 			await page.getByRole("radio", { name: /^Done \d+/ }).click();
 			await expect(page.getByText("A table lost its header line", { exact: true })).toBeVisible();
 			await page.getByRole("button", { name: "Undo" }).first().click();
@@ -93,12 +93,12 @@ test.describe("review", () => {
 			const fixable = (await review(api)).summary.fixable;
 			expect(fixable).toBeGreaterThanOrEqual(spots.length + 1);
 
-			await page.goto(`/wikify/import/${run.import}/overview`);
+			await page.goto(`/wikify/import/${run.import}/wiki`);
 			await page.getByRole("button", { name: `Fix all (${fixable})` }).click();
 			const dialog = page.getByRole("dialog");
 			await expect(dialog.getByText(`Fix ${fixable} spots?`)).toBeVisible();
 			await dialog.getByRole("button", { name: "Fix all", exact: true }).click();
-			await expect(page.getByText(/Fixing spots: \d+ of \d+ done/)).toBeVisible();
+			await expect(page.getByText(/Fixing \d+ of \d+/)).toBeVisible();
 
 			await waitFor(
 				() => review(api),
@@ -113,7 +113,25 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-03 publish with a blocking spot open asks to publish anyway, then the queue is read-only",
+		"R-03 clicking a flagged PDF page selects its spot and opens its wiki page",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const issue = (await review(api)).issues.find(
+				(found: { pages: number[]; target: { wiki_document?: string } }) =>
+					found.pages.length && found.target.wiki_document,
+			);
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			await page.getByRole("button", { name: `Review page ${issue.pages[0]}` }).click();
+			await expect(page).toHaveURL(new RegExp(`page=${issue.target.wiki_document}`));
+			const spot = new URL(page.url()).searchParams.get("spot");
+			const chosen = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
+			expect(chosen.pages).toContain(issue.pages[0]);
+			await expect(page.getByRole("group", { name: "Selected spot" })).toBeVisible();
+		},
+	);
+
+	test(
+		"R-04 publish with a blocking spot open asks to publish anyway, then the queue is read-only",
 		{ tag: ["@functional", "@review", "@publish"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
@@ -121,7 +139,7 @@ test.describe("review", () => {
 			const blocks = (await review(api)).summary.blocks;
 			expect(blocks).toBeGreaterThan(0);
 
-			await page.goto(`/wikify/import/${run.import}/overview`);
+			await page.goto(`/wikify/import/${run.import}/wiki`);
 			await page.getByRole("button", { name: "Publish", exact: true }).click();
 			const dialog = page.getByRole("dialog");
 			await expect(dialog.getByText(/^Publish with \d+ spots? still blocking\?$/)).toBeVisible();
@@ -130,23 +148,24 @@ test.describe("review", () => {
 			await waitForImport(api, run.import, "Published", 60_000);
 			expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);
 			await expect(page.getByText("Edit pages in the Wiki app.")).toBeVisible();
-			await expect(page.getByRole("button", { name: /^Fix all/ })).toHaveCount(0);
+			await expect(page.getByRole("region", { name: "Review spots" })).toHaveCount(0);
 			await expect(page.getByRole("link", { name: "Open wiki" })).toBeVisible();
 		},
 	);
 
 	test(
-		"R-04 old review, pdf and tree links land on the new tabs",
+		"R-05 old overview, review, pdf and tree links land on the Wiki tab",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const [issue] = (await review(api)).issues;
 			await page.goto(`/wikify/import/${run.import}/review?item=${issue.id}`);
-			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/overview\\?spot=`));
+			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki\\?spot=`));
 			expect(new URL(page.url()).searchParams.get("spot")).toBe(issue.id);
-			await expect(page.getByRole("heading", { name: issue.title })).toBeVisible();
 
+			await page.goto(`/wikify/import/${run.import}/overview`);
+			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
 			await page.goto(`/wikify/import/${run.import}/pdf`);
-			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/overview$`));
+			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
 			await page.goto(`/wikify/import/${run.import}/tree`);
 			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
 		},
@@ -156,17 +175,12 @@ test.describe("review", () => {
 		test.use({ viewport: { width: 390, height: 844 } });
 
 		test(
-			"R-05 at phone width the PDF folds under the spot and nothing scrolls sideways",
+			"R-06 at phone width the wiki fills the screen and nothing scrolls sideways",
 			{ tag: ["@functional", "@review", "@mobile"] },
-			async ({ page, api }) => {
-				const [issue] = (await review(api)).issues;
-				await page.goto(`/wikify/import/${run.import}/overview?spot=${issue.id}`);
-				await expect(page.getByRole("heading", { name: issue.title })).toBeVisible();
-				const show = page.getByRole("button", { name: /^Show PDF page \d+$/ });
-				await expect(show).toBeVisible();
+			async ({ page }) => {
+				await page.goto(`/wikify/import/${run.import}/wiki`);
+				await expect(page.getByRole("navigation", { name: "Wiki pages" })).toBeVisible();
 				await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
-				await show.click();
-				await expect(page.getByRole("button", { name: "Next page" })).toBeVisible();
 				expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 			},
 		);

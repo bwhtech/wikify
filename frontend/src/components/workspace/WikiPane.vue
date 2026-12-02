@@ -12,6 +12,8 @@ const props = defineProps({
 	// Open review spots; a page holding one gets a dot in the tree.
 	issues: { type: Array, default: () => [] },
 	pdfOpen: { type: Boolean, default: true },
+	// Room to leave under the article for the floating tray, in pixels.
+	bottomSpace: { type: Number, default: 0 },
 });
 const emit = defineEmits(["show-pdf", "source-page"]);
 const route = useRoute();
@@ -155,6 +157,9 @@ function readTreeOpen() {
 					>Readers cannot see this wiki yet.</span
 				>
 			</template>
+			<span v-else-if="status === 'Published'" class="truncate px-1 text-sm text-ink-gray-7"
+				>Published. Edit pages in the Wiki app.</span
+			>
 			<span v-else class="px-1 text-sm text-ink-gray-7">Wiki</span>
 			<Button
 				v-if="!pdfOpen && !isNarrow"
@@ -215,7 +220,10 @@ function readTreeOpen() {
 			</nav>
 
 			<article v-if="selected" class="min-w-0 flex-1 overflow-y-auto">
-				<div class="mx-auto max-w-3xl space-y-5 px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
+				<div
+					class="mx-auto max-w-3xl space-y-5 px-4 pt-4 pb-16 sm:px-6 sm:pt-6"
+					:style="bottomSpace ? { paddingBottom: `${bottomSpace}px` } : undefined"
+				>
 					<div v-if="page.loading && !page.data" class="flex justify-center py-10">
 						<LoadingIndicator class="size-5 text-ink-gray-5" />
 					</div>
