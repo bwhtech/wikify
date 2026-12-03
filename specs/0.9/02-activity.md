@@ -81,7 +81,7 @@ and its project, then folds the entries on the server.
   assistant edits make one "Assistant edit" run, and each publish is a run.
   `import.error` without a run (the stalled-job check) joins the latest import run.
 - **Run titles:** "Imported the PDF" ("Imported the PDF again" after the first),
-  "Sorted sections again", "Built the wiki again", "Ran Fix all", "Reviewed spots",
+  "Sorted sections again", "Built the wiki again", "Ran Auto-fix", "Reviewed spots",
   "Assistant edit", "Published the wiki". `by` is "You" for the session user, otherwise
   the full name.
 - **Step status:** `done`, `warn`, `error`, `running`, `pending`. In a running import,

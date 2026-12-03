@@ -192,7 +192,7 @@ class TestOtherRuns(unittest.TestCase):
 		runs = fold(log.rows, context())
 		self.assertEqual(
 			[run["title"] for run in runs],
-			["Imported the PDF", "Reviewed spots", "Ran Fix all", "Reviewed spots", "Published the wiki"],
+			["Imported the PDF", "Reviewed spots", "Ran Auto-fix", "Reviewed spots", "Published the wiki"],
 		)
 		review = runs[1]
 		self.assertEqual(titles(review), [("done", "Table lost its header"), ("done", "No type")])

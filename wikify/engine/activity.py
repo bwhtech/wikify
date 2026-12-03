@@ -152,7 +152,7 @@ def run_title(run: Run, imports: int) -> str:
 	return {
 		"classify": "Sorted sections again",
 		"build": "Built the wiki again",
-		"fix_all": "Ran Fix all",
+		"fix_all": "Ran Auto-fix",
 		"review": "Reviewed spots",
 		"publish": "Published the wiki",
 		"legacy": "Earlier activity",

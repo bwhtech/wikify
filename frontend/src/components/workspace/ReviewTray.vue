@@ -98,13 +98,13 @@ watch(
 function confirmFixAll() {
 	const spots = plural(summary.value.fixable, "spot");
 	dialog.confirm({
-		title: `Fix ${spots}?`,
+		title: `Auto-fix ${spots}?`,
 		message: `Wikify applies the suggested fix to ${spots}. You can undo any of them from Done.`,
-		confirmLabel: "Fix all",
+		confirmLabel: "Auto-fix",
 		async onConfirm() {
 			await fixAllCall.submit({ import_name: props.importName });
 			if (fixAllCall.error)
-				throw new Error(fixAllCall.error.messages?.[0] || "Could not start Fix all");
+				throw new Error(fixAllCall.error.messages?.[0] || "Could not start Auto-fix");
 			fixing.value = { done: 0, total: fixAllCall.data.count };
 		},
 	});
@@ -401,10 +401,11 @@ const rowFocus =
 					</div>
 					<Button
 						v-else-if="summary.fixable"
+						variant="ghost"
 						size="sm"
-						variant="subtle"
-						icon-left="lucide-wand-sparkles"
-						:label="`Fix all ${summary.fixable}`"
+						icon="lucide-wand-sparkles"
+						:label="`Auto-fix ${plural(summary.fixable, 'spot')}`"
+						tooltip="Auto-fix"
 						:loading="fixAllCall.loading"
 						@click="confirmFixAll"
 					/>
@@ -459,7 +460,7 @@ const rowFocus =
 							class="lucide-wand-sparkles size-3.5 shrink-0 text-ink-gray-5"
 							aria-hidden="true"
 						/>
-						<span class="sr-only">Fix all fixes this.</span>
+						<span class="sr-only">Auto-fix fixes this.</span>
 					</template>
 					<span class="w-16 shrink-0 text-right text-sm tabular-nums text-ink-gray-5">
 						{{ issueLocation(issue) }}

@@ -118,7 +118,7 @@ shows one view at a time: the list, a spot, or Done.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ ⠿ 3 to review  1 blocker               [Fix all 2]  ⟲  ⌄ │
+│ ⠿ 3 to review  1 blocker                     ✦  ⟲  ⌄ │
 ├━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────┤
 │ ● Table lost its separator row                ✦   p. 12  │
 │ ● Page could not be read                      ✦   p. 19  │
@@ -127,12 +127,13 @@ shows one view at a time: the list, a spot, or Done.
 ```
 
 - **Header:** a grip, "N to review" and, when there are any, the blocker count in red.
-  On the right: **Fix all N** (or "Fixing X of Y" with a spinner), a history icon that
-  opens Done (tooltip "Done"), and collapse.
+  On the right: a wand icon for Auto-fix (tooltip "Auto-fix", or "Fixing X of Y" with a
+  spinner while it runs), a history icon that opens Done (tooltip "Done"), and
+  collapse.
 - **Progress:** a 2 px green bar on the header's bottom edge fills with done spots out
   of all spots. It is a `progressbar` labelled "X of Y done", which is also its tooltip.
 - **List:** one 36 px row per spot, in the 0.8 sort order: the severity dot, the title,
-  a wand when Fix all fixes the spot (from the listed spot's `fixable` flag), and the
+  a wand when Auto-fix fixes the spot (from the listed spot's `fixable` flag), and the
   page. The list scrolls past about 6 rows.
 - **All reviewed:** with no open spot, the tray shrinks to a one-line pill: a grip, a
   green check, "All reviewed", "Publish when ready" (hidden below `sm`) and the history
@@ -212,7 +213,7 @@ All actions call the 0.8 APIs in `wikify.api.review`. None of their behavior cha
 | Fix radio rows | `issue.suggestions` | Picking a row makes it the fix that **Apply fix** runs and previews it. |
 | **Ask assistant** | `askAgent` | Opens the assistant panel. The assistant edits the page itself, and its edit shows in Done with **Undo**. |
 | **Re-read page** (spots with an `on_request` suggestion) | `preview_reparse` | Same as the assistant: spinner, then the new reading is the fix to preview. |
-| **Fix all N** | `fix_all` | The 0.8 confirm, then progress in the tray header. |
+| **Auto-fix** | `fix_all` | A wand icon, shown when any spot is fixable. No count on screen: the row wands show which spots it fixes. Its accessible name ("Auto-fix 2 spots") and the confirm ("Auto-fix 2 spots?") carry the count. Then progress in the tray header. |
 | **Undo** | `undo` | In the toast and in the Done view. |
 
 When the import is not `In Review`, the tray is hidden (D7).

@@ -99,7 +99,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-02 Fix all runs the suggested fix of every open spot",
+		"R-02 Auto-fix runs the suggested fix of every fixable spot",
 		{ tag: ["@functional", "@review", "@llm"] },
 		async ({ page, api }) => {
 			test.setTimeout(FIX_ALL_TIMEOUT + 120_000);
@@ -109,10 +109,10 @@ test.describe("review", () => {
 			expect(fixable).toBeGreaterThanOrEqual(spots.length + 1);
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
-			await page.getByRole("button", { name: `Fix all ${fixable}`, exact: true }).click();
+			await page.getByRole("button", { name: `Auto-fix ${fixable} spots`, exact: true }).click();
 			const dialog = page.getByRole("dialog");
-			await expect(dialog.getByText(`Fix ${fixable} spots?`)).toBeVisible();
-			await dialog.getByRole("button", { name: "Fix all", exact: true }).click();
+			await expect(dialog.getByText(`Auto-fix ${fixable} spots?`)).toBeVisible();
+			await dialog.getByRole("button", { name: "Auto-fix", exact: true }).click();
 			await expect(page.getByText(/Fixing \d+ of \d+/)).toBeVisible();
 
 			await waitFor(
