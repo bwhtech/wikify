@@ -118,7 +118,7 @@ shows one view at a time: the list, a spot, or Done.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ 3 to review  1 blocker · 2 of 5 done  [Fix all 2] [Done 2] ⌄│
+│ 3 to review  1 blocker · 2 of 5 done        [Fix all 2]  ⟲  ⌄│
 ├──────────────────────────────────────────────────────────┤
 │ ● Table lost its separator row                    p. 12  │
 │ ● Page could not be read                          p. 19  │
@@ -128,7 +128,8 @@ shows one view at a time: the list, a spot, or Done.
 
 - **Header:** "N to review" (or a green check and "All reviewed"), then the blocker
   count in red and "X of Y done". The meta text is hidden below `sm`. On the right:
-  **Fix all N** (or "Fixing X of Y" with a spinner), **Done N**, and collapse.
+  **Fix all N** (or "Fixing X of Y" with a spinner), a history icon that opens Done
+  (tooltip "Done"), and collapse.
 - **List:** one 36 px row per spot, in the 0.8 sort order: the severity dot, the title
   and the page. The list scrolls past about 6 rows.
 
@@ -163,9 +164,10 @@ Selecting a spot replaces the list.
 
 ### Done view
 
-**Done N** opens the settled spots, newest first, one row each: a muted check, the
-title (a button when the spot still exists), the outcome (hidden below `sm`), a short
-age ("2h", "1d") and **Undo** where 0.8 allows it. **Undo** shows on row hover or
+The history icon opens the settled spots, newest first, under a back arrow (tooltip
+"Back"), "Done" and the count. One row each: a muted check, the title (a button when
+the spot still exists), the outcome (hidden below `sm`), a short age ("2h", "1d") and
+**Undo** where 0.8 allows it. **Undo** shows on row hover or
 focus, and always on touch screens. A spot that changed after the review shows an
 amber warning icon with the tooltip "Changed since you reviewed it".
 

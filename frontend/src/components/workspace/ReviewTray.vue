@@ -238,8 +238,9 @@ const rowFocus =
 				<Button
 					variant="ghost"
 					size="sm"
-					icon-left="lucide-arrow-left"
+					icon="lucide-arrow-left"
 					label="Back"
+					tooltip="Back"
 					@click="showDone = false"
 				/>
 				<h2 class="text-base-semibold text-ink-gray-9">Done</h2>
@@ -352,8 +353,9 @@ const rowFocus =
 					<Button
 						variant="ghost"
 						size="sm"
-						icon-left="lucide-history"
+						icon="lucide-history"
 						:label="`Done ${done.length}`"
+						tooltip="Done"
 						@click="showDone = true"
 					/>
 					<Button
