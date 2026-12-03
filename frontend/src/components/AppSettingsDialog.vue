@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import {
+	Badge,
 	Button,
 	ErrorMessage,
 	FormControl,
@@ -11,13 +12,13 @@ import {
 	SettingsNavGroup,
 	SettingsNavItem,
 	SettingsPanel,
-	SettingsRow,
 	SettingsSidebar,
 	Switch,
 	toast,
 	useCall,
 	useDoc,
 } from "frappe-ui";
+import SettingRow from "@/components/settings/SettingRow.vue";
 import { settings as settingsDialog } from "@/data/settingsRoute";
 import { SETTINGS_TABS } from "@/data/settingsTabs";
 
@@ -36,69 +37,131 @@ const save = useCall({
 });
 
 // The OpenRouter key is a Password field: the standard API returns it masked ("*****"),
-// never the real secret. So we keep the input blank, show a "saved" hint when a value
-// exists, and only write the key when the user actually types a new one.
+// never the real secret. So the input stays blank and only a typed key is written.
 const keyIsSet = computed(() => !!settings.doc?.openrouter_api_key);
 const newKey = ref("");
+const replacingKey = ref(false);
+const showKeyInput = computed(() => !keyIsSet.value || replacingKey.value);
 
 const isDeveloperMode = !!window.developer_mode;
 
 const MODEL_FIELDS = [
-	{ key: "agent_model", label: "Agent model", hint: "Assistant model (projects can override)." },
+	{
+		key: "agent_model",
+		label: "Assistant",
+		info: "Model for the assistant chat. A project can pick its own. Blank uses the built-in default.",
+		placeholder: "Built-in default",
+	},
 	{
 		key: "vlm_model",
-		label: "VLM model",
-		hint: "Vision model for re-parsing flagged / visual pages.",
+		label: "Vision",
+		info: "Reads a page again from its image when the first reading is weak.",
 	},
 	{
 		key: "cleanup_model",
-		label: "Cleanup model",
-		hint: "Cheap text model for the markdown cleanup pass.",
+		label: "Cleanup",
+		info: "Tidies each page's markdown. A cheap text model is enough.",
 	},
 	{
 		key: "judge_model",
-		label: "Judge model",
-		hint: "Independent grader — keep distinct from the parser.",
+		label: "Judge",
+		info: "Grades each reading. Use a different model from Vision, so it does not grade its own work.",
 	},
-	{ key: "classifier_model", label: "Classifier model", hint: "" },
+	{ key: "classifier_model", label: "Classifier", info: "Sorts sections into types." },
 ];
 
-const FLOAT_FIELDS = [
-	{ key: "pass_threshold", label: "Pass threshold" },
-	{ key: "escalate_threshold", label: "Escalate threshold" },
-	{ key: "cleanup_recall_tolerance", label: "Cleanup recall tolerance" },
+const SCORING_SECTIONS = [
+	{
+		label: "Judging",
+		fields: [
+			{
+				key: "pass_threshold",
+				label: "Pass score",
+				info: "A page that scores this or more counts as a good read.",
+				step: "0.01",
+			},
+			{
+				key: "escalate_threshold",
+				label: "Re-read score",
+				info: "A page between this and the pass score is read again. Below it, a person should review the page.",
+				step: "0.01",
+			},
+		],
+	},
+	{
+		label: "Reading pages",
+		fields: [
+			{
+				key: "cleanup_recall_tolerance",
+				label: "Cleanup tolerance",
+				info: "How much text the cleanup may drop before Wikify keeps the first reading.",
+				step: "0.01",
+			},
+			{
+				key: "render_dpi",
+				label: "Image DPI",
+				info: "Resolution of the page images sent to the vision model.",
+			},
+			{
+				key: "visual_min_chars",
+				label: "Visual page text limit",
+				info: "A page with fewer characters than this, plus a figure or table, counts as a visual page.",
+			},
+			{
+				key: "visual_min_drawings",
+				label: "Mixed page drawing limit",
+				info: "A page with at least this many drawn shapes counts as text with figures.",
+			},
+		],
+	},
+	{
+		label: "Workers",
+		fields: [
+			{ key: "remediation_workers", label: "Remediation workers" },
+			{ key: "classify_workers", label: "Classify workers" },
+		],
+	},
 ];
-
-const INT_FIELDS = [
-	{ key: "render_dpi", label: "Render DPI" },
-	{ key: "visual_min_chars", label: "Visual min chars" },
-	{ key: "visual_min_drawings", label: "Visual min drawings" },
-	{ key: "remediation_workers", label: "Remediation workers" },
-	{ key: "classify_workers", label: "Classify workers" },
-];
+const NUMBER_FIELDS = SCORING_SECTIONS.flatMap((section) => section.fields);
 
 // Local editable copy, seeded once the doc arrives (and re-seeded after a save reload).
 const form = ref({});
+const saved = ref("");
 
 watch(
 	() => settings.doc,
 	(doc) => {
 		if (!doc) return;
 		const next = {};
-		for (const f of MODEL_FIELDS) next[f.key] = doc[f.key] ?? "";
-		for (const f of FLOAT_FIELDS) next[f.key] = doc[f.key] ?? "";
-		for (const f of INT_FIELDS) next[f.key] = doc[f.key] ?? "";
+		for (const f of [...MODEL_FIELDS, ...NUMBER_FIELDS]) next[f.key] = doc[f.key] ?? "";
 		next.judge_all_pages = !!doc.judge_all_pages;
 		next.use_local_models = !!doc.use_local_models;
 		form.value = next;
+		saved.value = snapshot(next);
 		newKey.value = "";
+		replacingKey.value = false;
 	},
 	{ immediate: true }
 );
 
+// Inputs hand back strings, so compare values as text: 0.9 and "0.9" are the same.
+function snapshot(values) {
+	return JSON.stringify(
+		Object.entries(values).map(([key, value]) => [
+			key,
+			typeof value === "boolean" ? value : String(value ?? ""),
+		])
+	);
+}
+const dirty = computed(() => snapshot(form.value) !== saved.value || !!newKey.value.trim());
+
+function cancelReplace() {
+	newKey.value = "";
+	replacingKey.value = false;
+}
+
 async function submit() {
-	// Build the field map for the standard document-update API. The key is omitted unless
-	// the user typed one, so an empty save never clobbers the stored secret.
+	// The key is omitted unless the user typed one, so a save never clobbers the secret.
 	const fields = {
 		...form.value,
 		judge_all_pages: form.value.judge_all_pages ? 1 : 0,
@@ -111,6 +174,12 @@ async function submit() {
 	await settings.reload();
 	toast.success("Settings saved");
 }
+
+const PANELS = [
+	{ value: "openrouter", title: "OpenRouter" },
+	{ value: "models", title: "Models" },
+	{ value: "scoring", title: "Scoring" },
+];
 </script>
 
 <template>
@@ -135,112 +204,115 @@ async function submit() {
 		</SettingsSidebar>
 
 		<SettingsContent>
-			<SettingsPanel value="openrouter">
-				<SettingsHeader title="OpenRouter" description="API access for all AI steps.">
+			<SettingsPanel v-for="panel in PANELS" :key="panel.value" :value="panel.value">
+				<SettingsHeader :title="panel.title">
 					<template #actions>
-						<Button
-							variant="solid"
-							theme="gray"
-							label="Save"
-							:loading="save.loading"
-							:disabled="!settings.doc"
-							@click="submit"
-						/>
+						<!-- Fixed height, so the rows do not move when Save appears. -->
+						<div class="flex h-8 items-center gap-2">
+							<template v-if="dirty">
+								<Badge label="Unsaved" theme="orange" variant="subtle" />
+								<Button
+									variant="solid"
+									label="Save"
+									:loading="save.loading"
+									@click="submit"
+								/>
+							</template>
+						</div>
 					</template>
 				</SettingsHeader>
 				<SettingsBody>
 					<ErrorMessage class="mb-4" :message="save.error?.message" />
-					<FormControl
-						v-model="newKey"
-						label="OpenRouter API key"
-						type="password"
-						:placeholder="keyIsSet ? '•••• key saved — type to replace' : 'sk-or-v1-…'"
-					/>
-					<p class="mt-1.5 text-p-sm text-ink-gray-5">
-						Used for all AI steps. Stored encrypted. Leave blank to keep the current
-						key; falls back to site config / the app .env when never set.
-					</p>
-				</SettingsBody>
-			</SettingsPanel>
 
-			<SettingsPanel value="models">
-				<SettingsHeader
-					title="Models"
-					description="OpenRouter model ids per pipeline step."
-				>
-					<template #actions>
-						<Button
-							variant="solid"
-							theme="gray"
-							label="Save"
-							:loading="save.loading"
-							:disabled="!settings.doc"
-							@click="submit"
-						/>
-					</template>
-				</SettingsHeader>
-				<SettingsBody>
-					<ErrorMessage class="mb-4" :message="save.error?.message" />
-					<SettingsRow
-						v-if="isDeveloperMode"
-						class="mb-4"
-						title="Local models"
-						description="Run every AI step on Sonnet through this machine's Claude Code login instead of OpenRouter. The model ids below are ignored while this is on."
+					<div
+						v-if="panel.value === 'openrouter'"
+						class="divide-y divide-outline-gray-1"
 					>
-						<Switch v-model="form.use_local_models" />
-					</SettingsRow>
-					<div class="flex flex-col gap-4">
-						<div v-for="f in MODEL_FIELDS" :key="f.key">
-							<FormControl
-								v-model="form[f.key]"
-								:label="f.label"
-								type="text"
-								placeholder="e.g. anthropic/claude-sonnet-4.6"
-							/>
-							<p v-if="f.hint" class="mt-1.5 text-p-sm text-ink-gray-5">
-								{{ f.hint }}
-							</p>
+						<SettingRow
+							title="API key"
+							label-for="settings-openrouter-key"
+							info="Your OpenRouter key for all AI steps. Stored encrypted."
+						>
+							<template v-if="!showKeyInput">
+								<Badge label="Saved" theme="green" variant="subtle" />
+								<Button label="Replace" @click="replacingKey = true" />
+							</template>
+							<template v-else>
+								<FormControl
+									id="settings-openrouter-key"
+									v-model="newKey"
+									class="w-64"
+									type="password"
+									placeholder="sk-or-v1-…"
+									autocomplete="off"
+								/>
+								<Button v-if="keyIsSet" label="Cancel" @click="cancelReplace" />
+							</template>
+						</SettingRow>
+					</div>
+
+					<div v-else-if="panel.value === 'models'">
+						<div v-if="isDeveloperMode" class="mb-6 divide-y divide-outline-gray-1">
+							<SettingRow
+								title="Local models"
+								info="Runs every AI step on Sonnet through this machine's Claude Code login. The models below are ignored while this is on. Developer mode only."
+							>
+								<Switch v-model="form.use_local_models" />
+							</SettingRow>
+						</div>
+						<h3 class="text-base-semibold text-ink-gray-8">OpenRouter models</h3>
+						<div
+							class="mt-1 divide-y divide-outline-gray-1"
+							:class="form.use_local_models && 'opacity-50'"
+						>
+							<SettingRow
+								v-for="f in MODEL_FIELDS"
+								:key="f.key"
+								:title="f.label"
+								:info="f.info"
+								:label-for="`settings-${f.key}`"
+							>
+								<FormControl
+									:id="`settings-${f.key}`"
+									v-model="form[f.key]"
+									class="w-72"
+									type="text"
+									:placeholder="f.placeholder || 'provider/model'"
+									:disabled="form.use_local_models"
+								/>
+							</SettingRow>
 						</div>
 					</div>
-				</SettingsBody>
-			</SettingsPanel>
 
-			<SettingsPanel value="scoring">
-				<SettingsHeader
-					title="Scoring & thresholds"
-					description="Judge gates and parse tuning."
-				>
-					<template #actions>
-						<Button
-							variant="solid"
-							theme="gray"
-							label="Save"
-							:loading="save.loading"
-							:disabled="!settings.doc"
-							@click="submit"
-						/>
-					</template>
-				</SettingsHeader>
-				<SettingsBody>
-					<ErrorMessage class="mb-4" :message="save.error?.message" />
-					<div class="divide-y divide-outline-gray-1">
-						<SettingsRow
-							title="Judge all pages"
-							description="Visual pages are always judged; costs more."
-						>
-							<Switch v-model="form.judge_all_pages" />
-						</SettingsRow>
-						<SettingsRow v-for="f in FLOAT_FIELDS" :key="f.key" :title="f.label">
-							<FormControl
-								v-model="form[f.key]"
-								type="number"
-								step="0.001"
-								class="w-28"
-							/>
-						</SettingsRow>
-						<SettingsRow v-for="f in INT_FIELDS" :key="f.key" :title="f.label">
-							<FormControl v-model="form[f.key]" type="number" class="w-28" />
-						</SettingsRow>
+					<div v-else class="space-y-8">
+						<div class="divide-y divide-outline-gray-1">
+							<SettingRow
+								title="Judge all pages"
+								info="Also grades text pages. Visual pages are always graded. Costs more."
+							>
+								<Switch v-model="form.judge_all_pages" />
+							</SettingRow>
+						</div>
+						<section v-for="section in SCORING_SECTIONS" :key="section.label">
+							<h3 class="text-base-semibold text-ink-gray-8">{{ section.label }}</h3>
+							<div class="mt-1 divide-y divide-outline-gray-1">
+								<SettingRow
+									v-for="f in section.fields"
+									:key="f.key"
+									:title="f.label"
+									:info="f.info"
+									:label-for="`settings-${f.key}`"
+								>
+									<FormControl
+										:id="`settings-${f.key}`"
+										v-model="form[f.key]"
+										class="w-24"
+										type="number"
+										:step="f.step || '1'"
+									/>
+								</SettingRow>
+							</div>
+						</section>
 					</div>
 				</SettingsBody>
 			</SettingsPanel>
