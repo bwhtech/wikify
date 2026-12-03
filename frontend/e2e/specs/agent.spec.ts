@@ -146,7 +146,7 @@ test.describe("assistant", () => {
 				).toBeVisible();
 
 				await page.goto(`/wikify/import/${fixture.agent.import}/wiki`);
-				await page.getByRole("radio", { name: /^Done \d+/ }).click();
+				await page.getByRole("button", { name: /^Done \d+/ }).click();
 				await expect(page.getByText(`Renamed '${target.title}' to '${newTitle}'`).first()).toBeVisible();
 			} finally {
 				await restorePage(api, target.name, { title: target.title });
@@ -212,7 +212,7 @@ test.describe("assistant", () => {
 				await expect(page.locator(".wiki-page-body").getByText(marker)).toBeVisible();
 
 				await page.goto(`/wikify/import/${fixture.agent.import}/wiki`);
-				await page.getByRole("radio", { name: /^Done \d+/ }).click();
+				await page.getByRole("button", { name: /^Done \d+/ }).click();
 				await expect(page.getByText(/^Edited the page on/).first()).toBeVisible();
 				await page.getByRole("button", { name: "Undo" }).first().click();
 				await expect.poll(() => pageValue(api, target.name, "content")).toBe(target.content);

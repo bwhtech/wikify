@@ -32,8 +32,8 @@ Three parts:
 
 The review tray floats over the wiki pane (section 4).
 
-The tray header carries the counts ("N spots to review", or "All reviewed"), so the
-tab bar stays plain.
+The tray header carries the counts ("N to review", or "All reviewed"), so the tab bar
+stays plain.
 
 ## 2. Wiki pane
 
@@ -110,39 +110,73 @@ When a spot is previewed or selected, the PDF scrolls to its first page and draw
 
 ## 4. Review tray
 
-The tray floats 24 px above the bottom of the wiki pane, centered, up to 640 px wide.
-It has a border, `shadow-xl` and `rounded-xl`, on `bg-surface-base`.
+The tray docks 24 px above the bottom of the wiki pane, centered, up to 576 px wide
+(`w-[36rem]`). It has a border, `shadow-xl` and `rounded-6`, on `bg-surface-base`. It
+shows one view at a time: the list, a spot, or Done.
 
-### Collapsed
-
-A single row: a severity dot, "3 spots to review", **Fix all (N)** and an expand
-button. With nothing open it reads "All reviewed" and **Fix all** is hidden.
-
-### Expanded
+### List view
 
 ```
-┌────────────────────────────────────────────────────────────┐
-│ Review   3 open · 2 done          [Fix all (2)]  [Open ▾]  [⌄]│
-├────────────────────────────────────────────────────────────┤
-│ ● Table lost its separator row     Fluid balance · p. 12   │
-│ ● Page could not be read           Glucogenesis · p. 19    │
-│ ● Heading looks wrong              Overview · p. 7         │
-├────────────────────────────────────────────────────────────┤
-│ Previewing: Repair the table      [Other fixes ▾]          │
-│ [ Tell the assistant what to change…               ]       │
-│                         [Mark as fine]  [Apply fix]        │
-└────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────┐
+│ 3 to review  1 blocker · 2 of 5 done  [Fix all 2] [Done 2] ⌄│
+├──────────────────────────────────────────────────────────┤
+│ ● Table lost its separator row                    p. 12  │
+│ ● Page could not be read                          p. 19  │
+│ ● Sections have no type yet                    Document  │
+└──────────────────────────────────────────────────────────┘
 ```
 
-- **Header:** the open and done counts, **Fix all (N)**, an Open and Done filter, and
-  collapse.
-- **List:** one row per spot, in the 0.8 sort order. Each row shows the severity dot,
-  the plain title and the location ("wiki page · p. N"). The list scrolls after 4 rows.
-- **Footer:** shown when a spot is previewed or selected. It names the fix, offers
-  **Other fixes**, the assistant input, **Mark as fine** and **Apply fix**. **Apply fix**
-  is the only solid button in the tray.
-- The Done filter lists settled spots with their outcome and **Undo** where 0.8 allows
-  it.
+- **Header:** "N to review" (or a green check and "All reviewed"), then the blocker
+  count in red and "X of Y done". The meta text is hidden below `sm`. On the right:
+  **Fix all N** (or "Fixing X of Y" with a spinner), **Done N**, and collapse.
+- **List:** one 36 px row per spot, in the 0.8 sort order: the severity dot, the title
+  and the page. The list scrolls past about 6 rows.
+
+### Spot view
+
+Selecting a spot replaces the list.
+
+```
+┌──────────────────────────────────────────────────────────┐
+│ ← All spots                                  2 of 3  ‹ › │
+├──────────────────────────────────────────────────────────┤
+│ [Worth a look]  Gluconeogenesis · p. 19                  │
+│ We could not get a good read of this page                │
+│ The call to the vision model failed, so ...              │
+│ ◉ Re-read the page with the vision model      Suggested │
+│ ○ Add the page as an image                               │
+│ ✦ Ask assistant            [Mark as fine] [Apply fix ⌘↵] │
+└──────────────────────────────────────────────────────────┘
+```
+
+- **Header:** **All spots** goes back to the list. "N of M" with previous and next
+  buttons steps through the open spots.
+- **Body:** a severity badge ("Blocks publishing" or "Worth a look"), the section and
+  page, the title and the reason.
+- **Fixes:** one radio row per suggestion. With a single fix, the row shows a wand
+  instead of a radio and no **Suggested** badge. A fix with `options` shows a "Page
+  type" select under it. An `on_request` fix shows the re-read instruction and
+  **Re-read page** under it.
+- **Footer:** **Ask assistant** reveals the assistant input. **Mark as fine** and
+  **Apply fix**, which is the only solid button in the tray. A settled spot shows its
+  outcome and **Reopen** instead.
+
+### Done view
+
+**Done N** opens the settled spots, newest first, one row each: a muted check, the
+title (a button when the spot still exists), the outcome (hidden below `sm`), a short
+age ("2h", "1d") and **Undo** where 0.8 allows it. **Undo** shows on row hover or
+focus, and always on touch screens. A spot that changed after the review shows an
+amber warning icon with the tooltip "Changed since you reviewed it".
+
+### Moving the tray
+
+- The header rows are the drag handle. Buttons in them still click. A grabber pill
+  shows at the top center on hover.
+- The tray stays 8 px inside the wiki pane, also when it changes height or the window
+  resizes.
+- Double-click a header to dock the tray again.
+- The offset from the dock is saved per browser in `wikify.workspace.tray`.
 
 ### Preview and select
 
@@ -151,7 +185,7 @@ button. With nothing open it reads "All reviewed" and **Fix all** is hidden.
 | Pointer enters a row, or the row gets focus | Preview the spot (section 5). |
 | Pointer leaves the tray, nothing selected | The wiki page and PDF return to where they were. |
 | Click a row, or Enter on a focused row | Select the spot. The preview stays. The route gets `?spot=<issue id>`. |
-| Escape | Clear the selection and the preview. |
+| Escape | Clear the selection and the preview. In Done, go back to the list. |
 | Arrow Up and Arrow Down | Move focus between rows, which previews them. |
 | Cmd or Ctrl + Enter | Apply the selected fix. |
 
@@ -166,11 +200,11 @@ All actions call the 0.8 APIs in `wikify.api.review`. None of their behavior cha
 |---|---|---|
 | **Apply fix** | `apply` | Toast "Fixed on the wiki" with **Undo**. The next open spot is selected. |
 | **Mark as fine** | `accept` | The next open spot is selected. |
-| **Other fixes** | menu of `issue.suggestions` | Clicking an item makes it the fix that **Apply fix** runs and previews it. Items with `options` show a select. |
+| Fix radio rows | `issue.suggestions` | Picking a row makes it the fix that **Apply fix** runs and previews it. |
 | Assistant input | `ask` | The row shows a spinner. When the proposal arrives over realtime, it becomes the recommended fix and the preview refreshes. |
 | **Re-read page** (spots with an `on_request` suggestion) | `preview_reparse` | Same as the assistant: spinner, then the new reading is the fix to preview. |
-| **Fix all (N)** | `fix_all` | The 0.8 confirm, then progress in the tray header. |
-| **Undo** | `undo` | In the toast and in the Done filter. |
+| **Fix all N** | `fix_all` | The 0.8 confirm, then progress in the tray header. |
+| **Undo** | `undo` | In the toast and in the Done view. |
 
 When the import is not `In Review`, the tray is hidden (D7).
 
@@ -307,5 +341,8 @@ sidebar leaves no room for a split.
 - Clicking a spot, then **Apply fix**, writes the wiki, shows the Undo toast and
   selects the next spot. Undo restores the page.
 - `/import/<name>/overview?spot=<id>` lands on the workspace with the spot selected.
+- A selected spot replaces the list, and previous and next step through the queue.
+- The tray drags by its header, stays inside the wiki pane, keeps its place after a
+  reload and docks again on double-click.
 - At 390 px: no horizontal scroll, the tray docks to the bottom, the PDF opens as a
   sheet.

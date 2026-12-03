@@ -7,6 +7,7 @@ import ReviewTray from "@/components/workspace/ReviewTray.vue";
 import WikiPane from "@/components/workspace/WikiPane.vue";
 import { flaggedPages, sortIssues } from "@/components/review/meta";
 import { useIsNarrow } from "@/composables/useMediaQuery";
+import { useDragOffset } from "@/composables/useDragOffset";
 import { useFixPreview } from "@/composables/useFixPreview";
 import { usePaneSplit } from "@/composables/usePaneSplit";
 
@@ -100,7 +101,10 @@ function showPdfPage(pageNo) {
 
 const workspace = ref(null);
 const wikiPane = ref(null);
+const stage = ref(null);
 const trayBox = ref(null);
+const trayDrag = useDragOffset(trayBox, stage, "wikify.workspace.tray");
+const { offset: trayOffset, dragging: trayDragging } = trayDrag;
 const trayHeight = ref(0);
 const trayObserver = new ResizeObserver(([entry]) => {
 	trayHeight.value = entry.contentRect.height;
@@ -118,6 +122,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 <template>
 	<div ref="workspace" class="flex h-[calc(100dvh-9.5rem)] min-h-0 sm:h-[calc(100vh-7rem)]">
 		<div
+			ref="stage"
 			class="relative min-h-0 min-w-0"
 			:class="showPdf ? 'shrink-0' : 'flex-1'"
 			:style="showPdf ? { width: `${wikiWidth}%` } : undefined"
@@ -141,9 +146,19 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 			/>
 			<div
 				v-if="showTray"
-				class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center"
+				class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4"
 			>
-				<div ref="trayBox" class="pointer-events-auto flex w-full justify-center">
+				<div
+					ref="trayBox"
+					class="pointer-events-auto max-w-full"
+					:class="trayDragging && 'select-none [&_*]:!cursor-grabbing'"
+					:style="{ transform: `translate(${trayOffset.x}px, ${trayOffset.y}px)` }"
+					@pointerdown="trayDrag.onPointerDown"
+					@pointermove="trayDrag.onPointerMove"
+					@pointerup="trayDrag.onPointerUp"
+					@pointercancel="trayDrag.onPointerUp"
+					@dblclick="trayDrag.onDoubleClick"
+				>
 					<ReviewTray
 						:import-name="importName"
 						:review="review.data"

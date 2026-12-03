@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Button, TabButtons, dayjs, dialog, toast } from "frappe-ui";
+import { Button, LoadingIndicator, Tooltip, dayjs, dialog, toast } from "frappe-ui";
 import SpotActions from "@/components/workspace/SpotActions.vue";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
@@ -17,19 +17,11 @@ const props = defineProps({
 const emit = defineEmits(["select", "clear", "changed", "loaded", "hover", "choose"]);
 
 const expanded = ref(true);
-const filter = ref("open");
-const filterOptions = computed(() => [
-	{ label: `Open ${props.issues.length}`, value: "open" },
-	{ label: `Done ${props.review.reviewed.length}`, value: "done" },
-]);
+const showDone = ref(false);
 const summary = computed(() => props.review.summary);
-const headline = computed(() =>
-	props.issues.length ? `${plural(props.issues.length, "spot")} to review` : "All reviewed"
-);
-const headlineDot = computed(() => {
-	if (summary.value.blocks) return "bg-surface-red-6";
-	return props.issues.length ? "bg-surface-amber-7" : "bg-surface-green-6";
-});
+const done = computed(() => props.review.reviewed);
+const total = computed(() => props.issues.length + done.value.length);
+const position = computed(() => props.issues.findIndex((issue) => issue.id === props.selectedId));
 
 const spotActions = ref(null);
 const list = ref(null);
@@ -37,6 +29,11 @@ const list = ref(null);
 function select(id) {
 	expanded.value = true;
 	emit("select", id);
+}
+
+function step(by) {
+	const next = props.issues[position.value + by];
+	if (next) select(next.id);
 }
 
 function onApplied(result) {
@@ -80,9 +77,9 @@ const undoing = ref(null);
 
 async function undo(decision) {
 	undoing.value = decision;
-	const done = await submitCall(undoCall, { import_name: props.importName, decision });
+	const undone = await submitCall(undoCall, { import_name: props.importName, decision });
 	undoing.value = null;
-	if (!done) return;
+	if (!undone) return;
 	toast.success("Fix undone");
 	emit("changed");
 }
@@ -101,7 +98,7 @@ function confirmFixAll() {
 	const spots = plural(summary.value.fixable, "spot");
 	dialog.confirm({
 		title: `Fix ${spots}?`,
-		message: `Wikify applies the suggested fix to ${spots}.`,
+		message: `Wikify applies the suggested fix to ${spots}. You can undo any of them from Done.`,
 		confirmLabel: "Fix all",
 		async onConfirm() {
 			await fixAllCall.submit({ import_name: props.importName });
@@ -123,16 +120,21 @@ function onFixProgress(payload) {
 	toast.success(`Fixed ${payload.fixed} of ${payload.total} spots`);
 }
 
+function onEscape() {
+	if (props.selectedId) emit("clear");
+	else showDone.value = false;
+}
+
 function onFocusOut(event) {
 	if (!event.currentTarget.contains(event.relatedTarget)) emit("hover", null);
 }
 
 function onListKeydown(event) {
-	const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-	if (!step) return;
+	const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+	if (!by) return;
 	const rows = [...list.value.querySelectorAll("[data-spot]")];
 	const at = rows.indexOf(document.activeElement);
-	const target = rows[Math.min(Math.max(at + step, 0), rows.length - 1)];
+	const target = rows[Math.min(Math.max(at + by, 0), rows.length - 1)];
 	if (!target) return;
 	event.preventDefault();
 	target.focus();
@@ -159,151 +161,247 @@ function decisionLabel(decision) {
 	if (decision.action === "accepted") return "Marked as fine";
 	return decision.outcome || "Fix applied";
 }
+
+function ago(when) {
+	const minutes = dayjs().diff(dayjs(when), "minute");
+	if (minutes < 1) return "now";
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.floor(minutes / 60);
+	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
+const handle = "flex h-12 cursor-grab touch-none select-none items-center";
+const rowFocus =
+	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3";
 </script>
 
 <template>
 	<section
-		class="w-[min(40rem,calc(100%-1rem))] overflow-hidden rounded-xl border border-outline-gray-2 bg-surface-base shadow-xl"
+		class="group/tray relative w-[36rem] max-w-full overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-base shadow-xl"
 		aria-label="Review spots"
-		@keydown.esc="emit('clear')"
+		@keydown.esc="onEscape"
 		@mouseleave="emit('hover', null)"
 		@focusout="onFocusOut"
 	>
-		<div class="flex h-11 items-center gap-2 pr-1.5 pl-3">
-			<span class="size-2 shrink-0 rounded-full" :class="headlineDot" aria-hidden="true" />
-			<span class="truncate text-base font-medium text-ink-gray-8">{{ headline }}</span>
-			<span v-if="fixing" class="truncate text-sm tabular-nums text-ink-gray-5">
-				Fixing {{ fixing.done }} of {{ fixing.total }}
-			</span>
-			<div class="ml-auto flex shrink-0 items-center gap-1.5">
-				<Button
-					v-if="summary.fixable && !fixing"
-					size="sm"
-					icon-left="lucide-wand-sparkles"
-					:label="`Fix all (${summary.fixable})`"
-					:loading="fixAllCall.loading"
-					@click="confirmFixAll"
-				/>
-				<TabButtons
-					v-if="expanded"
-					v-model="filter"
-					class="hidden sm:flex"
-					:buttons="filterOptions"
-				/>
+		<span
+			class="pointer-events-none absolute top-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-surface-gray-4 opacity-0 transition-opacity group-hover/tray:opacity-100"
+			aria-hidden="true"
+		/>
+
+		<template v-if="selectedId">
+			<div data-drag-handle :class="[handle, 'gap-1 px-2']">
 				<Button
 					variant="ghost"
 					size="sm"
-					:icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'"
-					:label="expanded ? 'Collapse spots' : 'Expand spots'"
-					@click="expanded = !expanded"
+					icon-left="lucide-arrow-left"
+					label="All spots"
+					@click="emit('clear')"
 				/>
-			</div>
-		</div>
-
-		<template v-if="expanded">
-			<div
-				ref="list"
-				class="max-h-44 overflow-y-auto border-t border-outline-gray-1 py-1"
-				@keydown="onListKeydown"
-			>
-				<template v-if="filter === 'open'">
-					<button
-						v-for="issue in issues"
-						:key="issue.id"
-						data-spot
-						class="flex w-full items-center gap-2.5 px-3 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3"
-						:class="
-							issue.id === selectedId
-								? 'bg-surface-gray-3'
-								: 'hover:bg-surface-gray-2'
-						"
-						:aria-current="issue.id === selectedId ? 'true' : undefined"
-						@click="select(issue.id)"
-						@mouseenter="emit('hover', issue.id)"
-						@focus="emit('hover', issue.id)"
-					>
-						<span
-							class="size-2 shrink-0 rounded-full"
-							:class="
-								issue.severity === 'blocks'
-									? 'bg-surface-red-6'
-									: 'bg-surface-amber-7'
-							"
-							aria-hidden="true"
-						/>
-						<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">{{
-							issue.title
-						}}</span>
-						<span class="max-w-[45%] shrink-0 truncate text-sm text-ink-gray-5">
-							<template v-if="issue.target.section">
-								{{ issue.target.section }} ·
-							</template>
-							{{ issueLocation(issue) }}
-						</span>
-					</button>
-					<p v-if="!issues.length" class="px-3 py-2 text-sm text-ink-gray-5">
-						Nothing left to review. Publish when you are ready.
-					</p>
-				</template>
-				<template v-else>
-					<div
-						v-for="decision in review.reviewed"
-						:key="decision.name"
-						class="flex items-center gap-2.5 px-3 py-1.5"
-						:class="decision.issue_id === selectedId && 'bg-surface-gray-3'"
-					>
-						<span
-							class="lucide-circle-check size-4 shrink-0 text-ink-green-5"
-							aria-hidden="true"
-						/>
-						<div class="min-w-0 flex-1">
-							<button
-								v-if="decision.exists"
-								data-spot
-								class="block max-w-full truncate text-left text-base text-ink-gray-8 hover:underline"
-								@click="select(decision.issue_id)"
-							>
-								{{ decision.issue_title }}
-							</button>
-							<p v-else class="truncate text-base text-ink-gray-8">
-								{{ decision.issue_title }}
-							</p>
-							<p class="truncate text-sm text-ink-gray-5">
-								{{ decisionLabel(decision) }} ·
-								{{ dayjs(decision.creation).fromNow() }}
-								<span v-if="decision.changed" class="text-ink-amber-6">
-									· Changed since you reviewed it</span
-								>
-							</p>
-						</div>
-						<Button
-							v-if="decision.can_undo"
-							size="sm"
-							icon-left="lucide-undo-2"
-							label="Undo"
-							:loading="undoing === decision.name"
-							@click="undo(decision.name)"
-						/>
-					</div>
-					<p v-if="!review.reviewed.length" class="px-3 py-2 text-sm text-ink-gray-5">
-						Spots you fix or mark as fine show up here.
-					</p>
-				</template>
+				<div v-if="position !== -1" class="ml-auto flex items-center gap-1">
+					<span class="mr-1 text-sm tabular-nums text-ink-gray-5">
+						{{ position + 1 }} of {{ issues.length }}
+					</span>
+					<Button
+						variant="ghost"
+						size="sm"
+						icon="lucide-chevron-left"
+						label="Previous spot"
+						:disabled="position === 0"
+						@click="step(-1)"
+					/>
+					<Button
+						variant="ghost"
+						size="sm"
+						icon="lucide-chevron-right"
+						label="Next spot"
+						:disabled="position === issues.length - 1"
+						@click="step(1)"
+					/>
+				</div>
 			</div>
 			<SpotActions
-				v-if="selectedId"
 				ref="spotActions"
 				:key="selectedId"
-				class="border-t border-outline-gray-1"
+				class="max-h-[min(28rem,60vh)] overflow-y-auto border-t border-outline-gray-1"
 				:import-name="importName"
 				:issue-id="selectedId"
-				@close="emit('clear')"
 				@changed="emit('changed')"
 				@applied="onApplied"
 				@accepted="onAccepted"
 				@loaded="emit('loaded', $event)"
 				@choose="emit('choose', $event)"
 			/>
+		</template>
+
+		<template v-else-if="showDone">
+			<div data-drag-handle :class="[handle, 'gap-2 px-2']">
+				<Button
+					variant="ghost"
+					size="sm"
+					icon-left="lucide-arrow-left"
+					label="Back"
+					@click="showDone = false"
+				/>
+				<h2 class="text-base-semibold text-ink-gray-9">Done</h2>
+				<span class="text-sm tabular-nums text-ink-gray-5">{{ done.length }}</span>
+			</div>
+			<div
+				ref="list"
+				class="max-h-[min(20rem,50vh)] overflow-y-auto border-t border-outline-gray-1 p-1.5"
+				@keydown="onListKeydown"
+			>
+				<div
+					v-for="decision in done"
+					:key="decision.name"
+					class="group flex h-9 items-center gap-2.5 rounded-4 px-2.5 hover:bg-surface-gray-1"
+				>
+					<span
+						class="lucide-check size-3.5 shrink-0 text-ink-gray-4"
+						aria-hidden="true"
+					/>
+					<button
+						v-if="decision.exists"
+						data-spot
+						class="min-w-0 flex-1 truncate rounded-sm text-left text-base text-ink-gray-6 hover:text-ink-gray-8"
+						:class="rowFocus"
+						:title="decision.issue_title"
+						@click="select(decision.issue_id)"
+					>
+						{{ decision.issue_title }}
+					</button>
+					<span
+						v-else
+						class="min-w-0 flex-1 truncate text-base text-ink-gray-6"
+						:title="decision.issue_title"
+					>
+						{{ decision.issue_title }}
+					</span>
+					<Tooltip v-if="decision.changed" text="Changed since you reviewed it">
+						<span
+							class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-5"
+							role="img"
+							aria-label="Changed since you reviewed it"
+						/>
+					</Tooltip>
+					<span
+						class="hidden w-[38%] shrink-0 truncate text-sm text-ink-gray-5 sm:block"
+						:title="decisionLabel(decision)"
+					>
+						{{ decisionLabel(decision) }}
+					</span>
+					<span
+						class="w-8 shrink-0 text-right text-sm tabular-nums text-ink-gray-4"
+						:title="dayjs(decision.creation).fromNow()"
+					>
+						{{ ago(decision.creation) }}
+					</span>
+					<div class="w-7 shrink-0">
+						<Button
+							v-if="decision.can_undo"
+							variant="ghost"
+							size="sm"
+							icon="lucide-undo-2"
+							label="Undo"
+							class="sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100"
+							:class="undoing === decision.name && 'sm:opacity-100'"
+							:loading="undoing === decision.name"
+							@click="undo(decision.name)"
+						/>
+					</div>
+				</div>
+				<p v-if="!done.length" class="px-2.5 py-2 text-p-sm text-ink-gray-6">
+					Spots you fix or mark as fine show up here.
+				</p>
+			</div>
+		</template>
+
+		<template v-else>
+			<div data-drag-handle :class="[handle, 'gap-2 pr-2 pl-4']">
+				<span
+					v-if="!issues.length"
+					class="lucide-circle-check size-4 shrink-0 text-ink-green-5"
+					aria-hidden="true"
+				/>
+				<h2 class="shrink-0 text-base-semibold text-ink-gray-9">
+					{{ issues.length ? `${issues.length} to review` : "All reviewed" }}
+				</h2>
+				<p class="hidden min-w-0 truncate text-sm text-ink-gray-5 sm:block">
+					<template v-if="summary.blocks">
+						<span class="text-ink-red-5">{{ plural(summary.blocks, "blocker") }}</span>
+						·
+					</template>
+					{{ done.length }} of {{ total }} done
+				</p>
+				<div class="ml-auto flex shrink-0 items-center gap-1">
+					<div
+						v-if="fixing"
+						class="flex items-center gap-1.5 px-2 text-sm tabular-nums text-ink-gray-6"
+					>
+						<LoadingIndicator class="size-3.5" />
+						Fixing {{ fixing.done }} of {{ fixing.total }}
+					</div>
+					<Button
+						v-else-if="summary.fixable"
+						size="sm"
+						variant="subtle"
+						icon-left="lucide-wand-sparkles"
+						:label="`Fix all ${summary.fixable}`"
+						:loading="fixAllCall.loading"
+						@click="confirmFixAll"
+					/>
+					<Button
+						variant="ghost"
+						size="sm"
+						icon-left="lucide-history"
+						:label="`Done ${done.length}`"
+						@click="showDone = true"
+					/>
+					<Button
+						variant="ghost"
+						size="sm"
+						:icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'"
+						:label="expanded ? 'Collapse spots' : 'Expand spots'"
+						@click="expanded = !expanded"
+					/>
+				</div>
+			</div>
+			<div
+				v-if="expanded"
+				ref="list"
+				class="max-h-[min(16rem,45vh)] overflow-y-auto border-t border-outline-gray-1 p-1.5"
+				@keydown="onListKeydown"
+			>
+				<button
+					v-for="issue in issues"
+					:key="issue.id"
+					data-spot
+					class="flex h-9 w-full items-center gap-2.5 rounded-4 px-2.5 text-left hover:bg-surface-gray-2"
+					:class="rowFocus"
+					@click="select(issue.id)"
+					@mouseenter="emit('hover', issue.id)"
+					@focus="emit('hover', issue.id)"
+				>
+					<span
+						class="size-2 shrink-0 rounded-full"
+						:class="
+							issue.severity === 'blocks' ? 'bg-surface-red-6' : 'bg-surface-amber-7'
+						"
+						aria-hidden="true"
+					/>
+					<span v-if="issue.severity === 'blocks'" class="sr-only"
+						>Blocks publishing:</span
+					>
+					<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
+						{{ issue.title }}
+					</span>
+					<span class="w-16 shrink-0 text-right text-sm tabular-nums text-ink-gray-5">
+						{{ issueLocation(issue) }}
+					</span>
+				</button>
+				<p v-if="!issues.length" class="px-2.5 py-2 text-p-sm text-ink-gray-6">
+					Nothing left to review. Publish when you are ready.
+				</p>
+			</div>
 		</template>
 	</section>
 </template>

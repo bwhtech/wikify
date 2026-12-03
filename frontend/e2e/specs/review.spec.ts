@@ -88,7 +88,7 @@ test.describe("review", () => {
 			await expect(page.getByText(/Fixed: A table lost its header line/)).toBeVisible();
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
-			await page.getByRole("radio", { name: /^Done \d+/ }).click();
+			await page.getByRole("button", { name: /^Done \d+/ }).click();
 			await expect(page.getByText("A table lost its header line", { exact: true })).toBeVisible();
 			await page.getByRole("button", { name: "Undo" }).first().click();
 			await expect(page.getByText("Fix undone")).toBeVisible();
@@ -108,7 +108,7 @@ test.describe("review", () => {
 			expect(fixable).toBeGreaterThanOrEqual(spots.length + 1);
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
-			await page.getByRole("button", { name: `Fix all (${fixable})` }).click();
+			await page.getByRole("button", { name: `Fix all ${fixable}`, exact: true }).click();
 			const dialog = page.getByRole("dialog");
 			await expect(dialog.getByText(`Fix ${fixable} spots?`)).toBeVisible();
 			await dialog.getByRole("button", { name: "Fix all", exact: true }).click();
@@ -141,6 +141,75 @@ test.describe("review", () => {
 			const chosen = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
 			expect(chosen.pages).toContain(issue.pages[0]);
 			await expect(page.getByRole("group", { name: "Selected spot" })).toBeVisible();
+		},
+	);
+
+	test(
+		"R-07 a spot opens in place of the list and steps through the queue",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const { issues } = await review(api);
+			expect(issues.length).toBeGreaterThan(1);
+
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tray = page.getByRole("region", { name: "Review spots" });
+			await tray.locator("[data-spot]").first().click();
+			await expect(tray.getByText(`1 of ${issues.length}`)).toBeVisible();
+			await expect(tray.locator("[data-spot]")).toHaveCount(0);
+			await expect(tray.getByRole("button", { name: "Previous spot" })).toBeDisabled();
+
+			await tray.getByRole("button", { name: "Next spot" }).click();
+			await expect(tray.getByText(`2 of ${issues.length}`)).toBeVisible();
+			const spot = new URL(page.url()).searchParams.get("spot");
+			await expect(tray.getByRole("heading", { level: 3 })).toHaveText(
+				issues.find((issue: { id: string }) => issue.id === spot).title,
+			);
+
+			await tray.getByRole("button", { name: "All spots" }).click();
+			await expect(page).not.toHaveURL(/spot=/);
+			await expect(tray.locator("[data-spot]")).toHaveCount(issues.length);
+		},
+	);
+
+	test(
+		"R-08 the tray drags by its header, stays inside the wiki pane, remembers its place and docks on double-click",
+		{ tag: ["@functional", "@review"] },
+		async ({ page }) => {
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tray = page.getByRole("region", { name: "Review spots" });
+			const heading = tray.getByRole("heading", { level: 2 });
+			const pane = tray.locator("xpath=ancestor::div[contains(@class, 'relative')][1]");
+			const docked = await tray.boundingBox();
+
+			async function dragBy(dx: number, dy: number) {
+				const grip = await heading.boundingBox();
+				const x = grip.x + grip.width / 2;
+				const y = grip.y + grip.height / 2;
+				await page.mouse.move(x, y);
+				await page.mouse.down();
+				await page.mouse.move(x + dx, y + dy, { steps: 5 });
+				await page.mouse.up();
+			}
+
+			await dragBy(-40, -200);
+			const moved = await tray.boundingBox();
+			expect(moved.x).toBeCloseTo(docked.x - 40, 0);
+			expect(moved.y).toBeCloseTo(docked.y - 200, 0);
+
+			await dragBy(-3000, -3000);
+			const bounds = await pane.boundingBox();
+			const clamped = await tray.boundingBox();
+			expect(clamped.x).toBeCloseTo(bounds.x + 8, 0);
+			expect(clamped.y).toBeCloseTo(bounds.y + 8, 0);
+
+			await page.reload();
+			await expect(heading).toBeVisible();
+			expect((await tray.boundingBox()).y).toBeCloseTo(clamped.y, 0);
+
+			await heading.dblclick();
+			const back = await tray.boundingBox();
+			expect(back.x).toBeCloseTo(docked.x, 0);
+			expect(back.y).toBeCloseTo(docked.y, 0);
 		},
 	);
 
