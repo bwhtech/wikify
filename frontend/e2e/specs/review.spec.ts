@@ -219,6 +219,34 @@ test.describe("review", () => {
 	);
 
 	test(
+		"R-09 the contents tree hides into a rail by button or Ctrl+\\, stays hidden after a reload, and Show PDF sits in the article",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const leaves = await leafPages(api);
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tree = page.getByRole("navigation", { name: "Wiki pages" });
+			await expect(tree.getByText(NAME, { exact: true })).toBeVisible();
+			await expect(tree.getByRole("button", { name: NAME, exact: true })).toHaveCount(0);
+			await expect(tree.getByText(leaves[0].title, { exact: true })).toBeVisible();
+			await expect(page.locator(".wiki-page-body h1, .wiki-page-body h2").filter({ hasText: /^Contents$/ })).toHaveCount(0);
+
+			await tree.getByRole("button", { name: "Hide tree" }).click();
+			await expect(tree).toHaveCount(0);
+			await page.reload();
+			await expect(page.getByRole("button", { name: "Show tree" })).toBeVisible();
+			await expect(tree).toHaveCount(0);
+
+			await page.keyboard.press("Control+Backslash");
+			await expect(tree).toBeVisible();
+
+			await page.getByRole("button", { name: "Hide PDF" }).click();
+			await page.getByRole("button", { name: "Show PDF" }).click();
+			await expect(page.getByRole("separator", { name: "Resize wiki and PDF" })).toBeVisible();
+			await expect(page.getByRole("button", { name: "Show PDF" })).toHaveCount(0);
+		},
+	);
+
+	test(
 		"R-04 publish with a blocking spot open asks to publish anyway, then the queue is read-only",
 		{ tag: ["@functional", "@review", "@publish"] },
 		async ({ page, api }) => {

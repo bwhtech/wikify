@@ -324,7 +324,8 @@ class _WikiGenerator:
 		doc = _upsert_wiki_document(
 			frappe.db.get_value("Wiki Document", {"route": route, "is_group": 0}, "name"),
 			title=CONTENTS_TITLE,
-			content=f"# {CONTENTS_TITLE}\n\n" + "".join(lines),
+			# The page title already says Contents, so the body is only the list.
+			content="".join(lines),
 			is_group=False,
 			parent=self.root_group.name,
 			route=route,

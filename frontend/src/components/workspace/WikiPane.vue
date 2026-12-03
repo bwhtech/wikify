@@ -1,7 +1,15 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, LoadingIndicator, useCall } from "frappe-ui";
+import {
+	Badge,
+	Button,
+	LoadingIndicator,
+	Tooltip,
+	formatShortcutLabel,
+	useCall,
+	useShortcut,
+} from "frappe-ui";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { setWikiPage } from "@/data/agentContext";
 import { renderMermaidIn } from "@/utils/mermaid";
@@ -32,6 +40,13 @@ watch(
 	{ immediate: true }
 );
 
+// A wiki built by Wikify has one top group named after the space. The tree header
+// shows that name, so the group is not listed again above its pages.
+const spaceRoot = computed(() => {
+	const top = tree.data?.children || [];
+	return top.length === 1 && top[0].is_group ? top[0] : null;
+});
+const treeTitle = computed(() => spaceRoot.value?.title || "Pages");
 const nodes = computed(() => {
 	const flat = [];
 	const walk = (children, depth) => {
@@ -40,7 +55,7 @@ const nodes = computed(() => {
 			walk(node.children || [], depth + 1);
 		}
 	};
-	walk(tree.data?.children || [], 0);
+	walk(spaceRoot.value?.children || tree.data?.children || [], 0);
 	return flat;
 });
 const spotSeverity = computed(() => {
@@ -62,6 +77,16 @@ watch(treeOpen, (open) => {
 	}
 });
 const showTree = computed(() => (isNarrow.value ? !selected.value : treeOpen.value));
+
+const TREE_SHORTCUT = { key: "\\", ctrl: true };
+const treeShortcut = formatShortcutLabel(TREE_SHORTCUT);
+useShortcut({
+	...TREE_SHORTCUT,
+	description: "Show or hide the wiki contents",
+	handler: () => {
+		if (!isNarrow.value && props.wikiSpace) treeOpen.value = !treeOpen.value;
+	},
+});
 
 const selected = computed(
 	() =>
@@ -132,6 +157,10 @@ watch(
 	}
 );
 
+// The top row of the article holds Show PDF while the PDF is closed, and the way back to
+// the page list on a narrow screen.
+const articleBar = computed(() => (isNarrow.value ? Boolean(selected.value) : !props.pdfOpen));
+
 const pageRange = computed(() => {
 	const { page_start: start, page_end: end } = page.data || {};
 	if (!start) return null;
@@ -157,34 +186,6 @@ function readTreeOpen() {
 
 <template>
 	<div class="flex h-full min-h-0 min-w-0 flex-col">
-		<div class="flex h-10 shrink-0 items-center gap-1 border-b border-outline-gray-1 px-2">
-			<Button
-				v-if="wikiSpace && !isNarrow"
-				variant="ghost"
-				size="sm"
-				:icon="treeOpen ? 'lucide-panel-left-close' : 'lucide-panel-left-open'"
-				:label="treeOpen ? 'Hide contents' : 'Show contents'"
-				@click="treeOpen = !treeOpen"
-			/>
-			<Button
-				v-if="isNarrow && selected"
-				variant="ghost"
-				size="sm"
-				icon-left="lucide-arrow-left"
-				label="All pages"
-				@click="back"
-			/>
-			<Button
-				v-if="!pdfOpen && !isNarrow"
-				class="ml-auto"
-				variant="outline"
-				size="sm"
-				icon-left="lucide-panel-right-open"
-				label="Show PDF"
-				@click="emit('show-pdf')"
-			/>
-		</div>
-
 		<div
 			v-if="!wikiSpace"
 			class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
@@ -195,42 +196,74 @@ function readTreeOpen() {
 		<div v-else class="flex min-h-0 flex-1">
 			<nav
 				v-if="showTree"
-				class="w-full shrink-0 space-y-0.5 overflow-y-auto p-2 lg:w-[200px] lg:border-r lg:border-outline-gray-1"
+				class="flex w-full shrink-0 flex-col lg:w-[220px] lg:border-r lg:border-outline-gray-1"
 				aria-label="Wiki pages"
 			>
-				<div v-if="tree.loading && !tree.data" class="flex justify-center py-10">
-					<LoadingIndicator class="size-4 text-ink-gray-5" />
-				</div>
-				<button
-					v-for="node in nodes"
-					:key="node.name"
-					class="flex w-full items-center gap-2 rounded py-1.5 pr-2 text-left text-sm"
-					:class="
-						node.name === selected
-							? 'bg-surface-gray-3 text-ink-gray-9'
-							: 'text-ink-gray-7 hover:bg-surface-gray-2'
-					"
-					:style="{ paddingLeft: `${0.5 + node.depth * 0.75}rem` }"
-					:aria-current="node.name === selected ? 'page' : undefined"
-					@click="select(node.name)"
-				>
-					<span class="min-w-0 flex-1 truncate">{{ node.title }}</span>
+				<div class="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-4">
 					<span
-						v-if="spotSeverity[node.name]"
-						class="size-2 shrink-0 rounded-full"
-						:class="
-							spotSeverity[node.name] === 'blocks'
-								? 'bg-surface-red-6'
-								: 'bg-surface-amber-7'
-						"
-						:title="
-							spotSeverity[node.name] === 'blocks'
-								? 'Has spots that block publishing'
-								: 'Has spots to review'
-						"
+						class="min-w-0 flex-1 truncate text-sm-medium text-ink-gray-6"
+						:title="treeTitle"
+						>{{ treeTitle }}</span
+					>
+					<Button
+						v-if="!isNarrow"
+						variant="ghost"
+						size="sm"
+						icon="lucide-panel-left-close"
+						label="Hide tree"
+						:tooltip="`Hide tree (${treeShortcut})`"
+						@click="treeOpen = false"
 					/>
-				</button>
+				</div>
+				<div class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-10">
+					<div v-if="tree.loading && !tree.data" class="flex justify-center py-10">
+						<LoadingIndicator class="size-4 text-ink-gray-5" />
+					</div>
+					<button
+						v-for="node in nodes"
+						:key="node.name"
+						class="flex w-full items-center gap-2 rounded py-1.5 pr-2 text-left text-sm"
+						:class="
+							node.name === selected
+								? 'bg-surface-gray-3 text-ink-gray-9'
+								: 'text-ink-gray-7 hover:bg-surface-gray-2'
+						"
+						:style="{ paddingLeft: `${0.5 + node.depth * 0.75}rem` }"
+						:aria-current="node.name === selected ? 'page' : undefined"
+						@click="select(node.name)"
+					>
+						<span class="min-w-0 flex-1 truncate">{{ node.title }}</span>
+						<span
+							v-if="spotSeverity[node.name]"
+							class="size-2 shrink-0 rounded-full"
+							:class="
+								spotSeverity[node.name] === 'blocks'
+									? 'bg-surface-red-6'
+									: 'bg-surface-amber-7'
+							"
+							:title="
+								spotSeverity[node.name] === 'blocks'
+									? 'Has spots that block publishing'
+									: 'Has spots to review'
+							"
+						/>
+					</button>
+				</div>
 			</nav>
+			<div
+				v-else-if="!isNarrow"
+				class="flex w-11 shrink-0 flex-col items-center border-r border-outline-gray-1 pt-1.5"
+			>
+				<Tooltip :text="`Show tree (${treeShortcut})`" placement="right">
+					<Button
+						variant="ghost"
+						size="sm"
+						icon="lucide-panel-left-open"
+						label="Show tree"
+						@click="treeOpen = true"
+					/>
+				</Tooltip>
+			</div>
 
 			<article
 				v-if="selected || preview"
@@ -238,7 +271,30 @@ function readTreeOpen() {
 				class="min-w-0 flex-1 overflow-y-auto"
 			>
 				<div
-					class="mx-auto max-w-3xl space-y-5 px-4 pt-4 pb-16 sm:px-6 sm:pt-6"
+					v-if="articleBar"
+					class="sticky top-0 z-10 flex h-10 items-center bg-surface-base px-3"
+				>
+					<Button
+						v-if="isNarrow"
+						variant="ghost"
+						size="sm"
+						icon-left="lucide-arrow-left"
+						label="All pages"
+						@click="back"
+					/>
+					<Button
+						v-else
+						class="ml-auto"
+						variant="ghost"
+						size="sm"
+						icon-left="lucide-panel-right-open"
+						label="Show PDF"
+						@click="emit('show-pdf')"
+					/>
+				</div>
+				<div
+					class="mx-auto max-w-3xl space-y-5 px-4 pb-16 sm:px-6"
+					:class="articleBar ? 'pt-2' : 'pt-4 sm:pt-6'"
 					:style="bottomSpace ? { paddingBottom: `${bottomSpace}px` } : undefined"
 				>
 					<div v-if="!shown && page.loading" class="flex justify-center py-10">

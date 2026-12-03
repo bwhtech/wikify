@@ -244,6 +244,7 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertEqual(contents.parent_wiki_document, res["root_group"])
 		self.assertLess(contents.sort_order, docs["1. Intro"].sort_order)
 		self.assertIn(f"- [1. Intro](/{docs['1. Intro'].route}) — pp. 1-3", contents.content)
+		self.assertNotIn("# Contents", contents.content)
 		self.assertIn(f"  - [1.2 Scope](/{docs['1.2 Scope'].route}) — p. 2", contents.content)
 		self.assertEqual(get_landing_page_for_route(docs["Gen Test"].route)["route"], contents.route)
 

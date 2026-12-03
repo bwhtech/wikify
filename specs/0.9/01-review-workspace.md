@@ -42,8 +42,13 @@ stays plain.
 - The `Wiki Document` tree from `wiki.api.wiki_space.get_wiki_tree`, as the 0.8 Wiki
   tab shows it.
 - A dot marks a page with open spots. Amber for `review`, red for `blocks`.
-- The tree is 200 px wide. A button in the pane header hides and shows it. The state is
-  saved per browser.
+- The tree is 220 px wide, under its own 40 px header: the space title, then a
+  **Hide tree** icon (tooltip "Hide tree (Ctrl \\)"). When the wiki has one top
+  group named after the space, the header stands for it and the group is not listed.
+- Hidden, the tree leaves a 44 px rail with a **Show tree** icon, level with the hide
+  icon. Ctrl+\\ (Cmd+\\ on a Mac) toggles it, but not while typing in a field. The
+  state is saved per browser in `wikify.workspace.tree`.
+- There is no full-width toolbar over the tree and the page.
 - The selected page is in the route as `?page=<wiki document>`.
 
 ### Page
@@ -51,8 +56,10 @@ stays plain.
 - Rendered by `wikify.api.wiki.render_wiki_page`, as today.
 - The header shows the page title, the section type badge and a link that opens the
   page in the Wiki app.
-- The wiki toolbar has no status note. The header badge shows `In Review` or
-  `Published`.
+- The page shows no status note. The header badge shows `In Review` or `Published`.
+- A sticky 40 px row at the top of the article holds **Show PDF** while the PDF is
+  closed, and **All pages** on a narrow screen. Without it the article starts with its
+  usual top padding.
 - The article has bottom padding equal to the tray height plus 24 px, so the last line
   can scroll above the tray.
 
@@ -69,7 +76,7 @@ not drive the wiki: scrolling the PDF never changes the wiki page.
 - The current page as "12 of 180". Clicking the number turns it into an input. Enter
   jumps to the page.
 - Previous and next page buttons.
-- A collapse button. When the pane is collapsed, the wiki pane header shows
+- A collapse button. When the pane is collapsed, the top of the article shows
   **Show PDF**.
 
 ### Pages
