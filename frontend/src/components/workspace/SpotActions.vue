@@ -6,13 +6,13 @@ import {
 	FormControl,
 	LoadingIndicator,
 	TextInput,
-	focusDirective as vFocus,
 	toast,
 	useCall,
 } from "frappe-ui";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
 import { setPage, setWikiPage } from "@/data/agentContext";
+import { askAgent } from "@/data/agentPanel";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -37,16 +37,10 @@ const location = computed(() =>
 const choice = ref(null);
 const value = ref("");
 const reread = reactive({ instruction: "", running: false, error: "" });
-const assistant = reactive({ open: false, instruction: "", running: false, error: "" });
 
 watch(issue, (found, before) => {
 	reread.running = Boolean(found?.reading);
-	assistant.running = Boolean(found?.asking);
-	if (found?.id !== before?.id) {
-		Object.assign(assistant, { open: false, instruction: "", error: "" });
-		reread.instruction = "";
-	}
-	if (assistant.running) assistant.open = true;
+	if (found?.id !== before?.id) reread.instruction = "";
 	choice.value = reread.running
 		? "reparse"
 		: found?.suggestions.find((s) => s.recommended)?.id ?? null;
@@ -62,7 +56,6 @@ watch(choice, (id) => emit("choose", id || ""));
 const canApply = computed(
 	() => chosen.value && !chosen.value.on_request && (!chosen.value.options || value.value)
 );
-const canAsk = computed(() => editable.value && issue.value.target.wiki_document);
 const latest = computed(() => issue.value?.history[0]);
 const settledText = computed(() => {
 	if (!latest.value || latest.value.action === "accepted") return "Marked as fine";
@@ -81,7 +74,6 @@ const applyCall = reviewCall("apply");
 const acceptCall = reviewCall("accept");
 const reopenCall = reviewCall("reopen");
 const previewCall = reviewCall("preview_reparse");
-const askCall = reviewCall("ask");
 
 async function apply() {
 	if (!canApply.value) return;
@@ -114,20 +106,13 @@ async function startReread() {
 	if (!started) reread.running = false;
 }
 
-async function ask() {
-	if (!assistant.instruction.trim()) return;
-	assistant.error = "";
-	assistant.running = true;
-	if (!(await run(askCall, { instruction: assistant.instruction }))) assistant.running = false;
-}
-
-function closeAssistant() {
-	if (!assistant.running) assistant.open = false;
+// The chat picks up this spot's page from the context chips set in attachAgentContext.
+function askAssistant() {
+	askAgent(`Fix this spot: ${issue.value.title}. ${issue.value.reason}`);
 }
 
 function onPreview(payload) {
-	if (payload.import !== props.importName) return;
-	if (payload.issue_id) return onAnswer(payload);
+	if (payload.import !== props.importName || payload.issue_id) return;
 	const target = issue.value?.target;
 	if (target?.doctype !== "Source Page" || payload.page_no !== target.page_no) return;
 	reread.running = false;
@@ -136,18 +121,6 @@ function onPreview(payload) {
 		return;
 	}
 	toast.success(`Page re-read. The new version scores ${payload.composite.toFixed(2)}.`);
-	detail.reload();
-}
-
-function onAnswer(payload) {
-	if (payload.issue_id !== props.issueId) return;
-	assistant.running = false;
-	if (!payload.ok) {
-		assistant.error = payload.error;
-		return;
-	}
-	Object.assign(assistant, { open: false, instruction: "" });
-	toast.success("The assistant's edit is ready. Check it, then apply it.");
 	detail.reload();
 }
 
@@ -245,7 +218,7 @@ function attachAgentContext(found) {
 									v-model="reread.instruction"
 									class="min-w-48 flex-1"
 									size="sm"
-									placeholder="Anything the model should do differently? (optional)"
+									placeholder="What should change? (optional)"
 									aria-label="Re-read instruction"
 									:disabled="reread.running"
 									@keydown.enter="startReread"
@@ -274,45 +247,13 @@ function attachAgentContext(found) {
 					No automatic fix for this one. Mark it as fine, or ask the assistant.
 				</p>
 
-				<div v-if="assistant.open" class="space-y-1.5">
-					<div v-focus class="flex items-center gap-2">
-						<TextInput
-							v-model="assistant.instruction"
-							class="flex-1"
-							size="sm"
-							placeholder="Tell the assistant what to change"
-							aria-label="Tell the assistant what to change"
-							:disabled="assistant.running"
-							@keydown.enter.exact="ask"
-							@keydown.esc.stop="closeAssistant"
-						/>
-						<Button
-							size="sm"
-							label="Send"
-							:loading="assistant.running"
-							:disabled="!assistant.instruction.trim()"
-							@click="ask"
-						/>
-					</div>
-					<p v-if="assistant.running" class="text-sm text-ink-gray-5">
-						The assistant is editing the page. This takes up to a minute.
-					</p>
-					<p
-						v-if="assistant.error"
-						class="text-sm text-ink-red-6 [overflow-wrap:anywhere]"
-					>
-						{{ assistant.error }}
-					</p>
-				</div>
-
 				<div class="flex flex-wrap items-center gap-2">
 					<Button
-						v-if="canAsk && !assistant.open"
 						variant="ghost"
 						size="sm"
 						icon-left="lucide-sparkles"
 						label="Ask assistant"
-						@click="assistant.open = true"
+						@click="askAssistant"
 					/>
 					<div class="ml-auto flex items-center gap-2">
 						<Button

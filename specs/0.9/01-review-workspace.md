@@ -158,9 +158,10 @@ Selecting a spot replaces the list.
   instead of a radio and no **Suggested** badge. A fix with `options` shows a "Page
   type" select under it. An `on_request` fix shows the re-read instruction and
   **Re-read page** under it.
-- **Footer:** **Ask assistant** reveals the assistant input. **Mark as fine** and
-  **Apply fix**, which is the only solid button in the tray. A settled spot shows its
-  outcome and **Reopen** instead.
+- **Footer:** **Ask assistant** opens the assistant panel with a new chat. The context
+  chips hold the spot's page, and the prompt starts with the spot's title and reason.
+  **Mark as fine** and **Apply fix**, which is the only solid button in the tray. A
+  settled spot shows its outcome and **Reopen** instead.
 
 ### Done view
 
@@ -203,7 +204,7 @@ All actions call the 0.8 APIs in `wikify.api.review`. None of their behavior cha
 | **Apply fix** | `apply` | Toast "Fixed on the wiki" with **Undo**. The next open spot is selected. |
 | **Mark as fine** | `accept` | The next open spot is selected. |
 | Fix radio rows | `issue.suggestions` | Picking a row makes it the fix that **Apply fix** runs and previews it. |
-| Assistant input | `ask` | The row shows a spinner. When the proposal arrives over realtime, it becomes the recommended fix and the preview refreshes. |
+| **Ask assistant** | `askAgent` | Opens the assistant panel. The assistant edits the page itself, and its edit shows in Done with **Undo**. |
 | **Re-read page** (spots with an `on_request` suggestion) | `preview_reparse` | Same as the assistant: spinner, then the new reading is the fix to preview. |
 | **Fix all N** | `fix_all` | The 0.8 confirm, then progress in the tray header. |
 | **Undo** | `undo` | In the toast and in the Done view. |
