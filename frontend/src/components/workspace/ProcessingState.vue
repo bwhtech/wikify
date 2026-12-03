@@ -27,7 +27,7 @@ const currentStep = computed(() =>
 			theme="red"
 			:dismissible="false"
 			title="This document could not be processed"
-			description="No wiki was built. The error is on the Logs tab. Retry parses the PDF again."
+			description="No wiki was built. The error is on the Activity tab. Retry parses the PDF again."
 		/>
 		<template v-else>
 			<div class="space-y-4 rounded-md border border-outline-gray-1 p-5">

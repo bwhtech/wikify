@@ -6,7 +6,7 @@ import frappe
 
 from wikify.engine import generate_wiki
 from wikify.engine.loader.wiki import slugify
-from wikify.jobs._util import log, publish_progress
+from wikify.jobs._util import log, publish_progress, start_run
 
 
 def free_space_route(title: str) -> str:
@@ -31,22 +31,36 @@ def build_draft(imp, stage_cb: Callable[[str], None] | None = None) -> dict:
 		"generate",
 		f"Draft wiki built: {result['pages']} pages, {result['groups']} groups, "
 		f"{result['links']} page refs linked",
-		meta={"space": result["space"], "space_route": result["space_route"]},
+		meta={
+			"space": result["space"],
+			"space_route": result["space_route"],
+			"pages": result["pages"],
+			"groups": result["groups"],
+		},
+		event="build.done",
 	)
 	return result
 
 
 def run(import_name: str) -> None:
 	imp = frappe.get_doc("Wikify Import", import_name)
+	start_run()
 	try:
 		publish_progress(import_name, 100, "Building wiki", status="Processing")
 		build_draft(imp, stage_cb=lambda label: publish_progress(import_name, 100, label))
 		imp.db_set("error", None)
 		publish_progress(import_name, 100, "Ready for review", status="In Review")
-	except Exception:
+	except Exception as error:
 		imp.db_set("error", frappe.get_traceback())
 		frappe.db.commit()
-		log(import_name, "error", "generate", "Building the wiki failed. See the error on the import.")
+		log(
+			import_name,
+			"error",
+			"generate",
+			"Building the wiki failed. See the error on the import.",
+			meta={"error": str(error) or type(error).__name__},
+			event="build.error",
+		)
 		status = "In Review" if imp.wiki_space else "Failed"
 		publish_progress(import_name, 100, "Building the wiki failed", status=status)
 		raise

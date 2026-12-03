@@ -82,7 +82,7 @@ def retry(import_name: str) -> str:
 			"source_document": None,
 		}
 	)
-	log(import_name, "info", "parse", "Retrying the import")
+	log(import_name, "info", "parse", "Retrying the import", event="import.retry")
 	_enqueue_parse(import_name)
 	return import_name
 
@@ -95,6 +95,13 @@ def publish(import_name: str) -> str:
 		frappe.throw(_("Only a document in review with a draft wiki can be published."))
 
 	pages = publish_wiki(imp.wiki_space)
-	log(import_name, "info", "generate", f"Published the wiki ({pages} pages)")
+	log(
+		import_name,
+		"info",
+		"generate",
+		f"Published the wiki ({pages} pages)",
+		meta={"pages": pages},
+		event="publish",
+	)
 	publish_progress(import_name, 100, "Published", status="Published")
 	return import_name

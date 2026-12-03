@@ -10,7 +10,7 @@
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │ Import title   [In Review]                     [Publish]   [⋯]       │
-│ Wiki  Logs                                 3 spots · 1 blocks        │
+│ Wiki  Activity                             3 spots · 1 blocks        │
 ├──────────┬──────────────────────────────┬─┬──────────────────────────┤
 │ Contents │  Rendered wiki page          │┃│ Source PDF      12 of 180│
 │ tree     │                              │┃│ ┌──────────────────────┐ │

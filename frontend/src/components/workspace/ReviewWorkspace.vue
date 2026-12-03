@@ -93,6 +93,16 @@ function onSourcePage(start) {
 	if (!spotId.value) showPdfPage(start);
 }
 
+watch(
+	() => route.query.pdf,
+	(pageNo) => {
+		if (!pageNo) return;
+		split.setPdfOpen(true);
+		showPdfPage(Number(pageNo));
+	},
+	{ immediate: true }
+);
+
 const pdfPane = ref(null);
 function showPdfPage(pageNo) {
 	pdfPage.value = pageNo;

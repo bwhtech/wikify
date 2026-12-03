@@ -37,7 +37,7 @@ them with the prototype (variant Quiet).
 | Drag the divider, collapse the PDF, reload | The width and the collapsed state survive the reload. |
 | Fresh import of the Obstetrics PDF, In Review | Flagged pages have outlines and badges. The tab bar count matches `get_review.summary`. |
 | Hover a lint spot | The table renders fixed with a green highlight. Nothing is written: the page's `modified` is unchanged. |
-| Click the spot, then Apply fix | The wiki page changes, the toast offers Undo, the next spot is selected, Logs has the line. |
+| Click the spot, then Apply fix | The wiki page changes, the toast offers Undo, the next spot is selected, Activity has the step. |
 | Edit the page in another tab between preview and apply | Apply refuses with the "changed" message. |
 | Hover a low-score page spot | "Preview needs a re-read". Re-read page runs the job, then the new reading previews. |
 | Old link `/import/<name>/overview?spot=<id>` | Lands on the workspace with the spot selected. |

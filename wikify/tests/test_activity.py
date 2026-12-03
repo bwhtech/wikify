@@ -1,0 +1,296 @@
+import json
+import unittest
+from datetime import datetime, timedelta
+
+import frappe
+from frappe.tests.utils import FrappeTestCase
+
+from wikify.api import activity as activity_api
+from wikify.engine.activity import Context, fold
+from wikify.jobs._util import log, start_run
+from wikify.tests import _cleanup
+from wikify.tests.test_ask_history import make_project, make_user
+from wikify.tests.test_palette import make_import
+
+START = datetime(2026, 12, 2, 11, 30)
+
+
+class Log:
+	"""Builds Import Log Entry rows the way `get_activity` reads them."""
+
+	def __init__(self):
+		self.rows = []
+
+	def add(
+		self, event, meta=None, run="r1", stage="parse", level="info", message="", owner="me", minutes=None
+	):
+		meta = {**(meta or {}), "event": event}
+		if run:
+			meta["run"] = run
+		seq = len(self.rows)
+		self.rows.append(
+			{
+				"idx_seq": seq,
+				"level": level,
+				"stage": stage,
+				"message": message or event,
+				"details": json.dumps(meta),
+				"creation": START + timedelta(minutes=seq if minutes is None else minutes),
+				"owner": owner,
+			}
+		)
+		return self
+
+	def import_run(self, run="r1", until=None):
+		self.add("parse.start", run=run)
+		for page_no, score in enumerate([0.97, 0.6, 0.85], start=1):
+			self.add(
+				"parse.page",
+				{"page_no": page_no, "total": 3, "kind": "text", "composite": score},
+				run=run,
+			)
+		if until == "read":
+			return self
+		self.add("remediate.start", {"pages": 3}, run=run)
+		pages_meta = [
+			{"adopted": False, "before": 0.97, "after": 0.95, "vision_failed": True},
+			{"adopted": True, "before": 0.6, "after": 0.91, "vision_failed": False},
+			{"adopted": True, "before": 0.85, "after": 0.9, "vision_failed": False},
+		]
+		for page_no, meta in enumerate(pages_meta, start=1):
+			self.add("remediate.page", {"page_no": page_no, "total": 3, **meta}, run=run)
+		self.add("sections.done", {"sections": 2, "top_level": 1}, run=run)
+		self.add(
+			"classify.section",
+			{"title": "Intro", "section_type": "clinical_protocols", "done": 1, "total": 2},
+			run=run,
+		)
+		if until == "sort":
+			return self
+		self.add(
+			"classify.section", {"title": "Drugs", "section_type": "other", "done": 2, "total": 2}, run=run
+		)
+		self.add("classify.done", {"sections": 2, "by_type": {"clinical_protocols": 1, "other": 1}}, run=run)
+		self.add("remediate.done", {"adopted": 2, "targets": 3}, run=run)
+		self.add("parse.done", {"pages": 3, "sections": 2}, run=run)
+		if until == "build":
+			return self
+		self.add("build.done", {"pages": 2, "groups": 1}, run=run)
+		return self
+
+
+def context(status="In Review", minutes=30, **kwargs):
+	return Context(
+		user="me", now=START + timedelta(minutes=minutes), status=status, full_name=str.upper, **kwargs
+	)
+
+
+def titles(run):
+	return [(step["status"], step["title"]) for step in run["steps"]]
+
+
+class TestImportRun(unittest.TestCase):
+	def test_a_finished_import_reads_as_five_plain_steps(self):
+		[run] = fold(Log().import_run().rows, context())
+		self.assertEqual(run["title"], "Imported the PDF")
+		self.assertEqual(run["by"], "You")
+		self.assertEqual(
+			titles(run),
+			[
+				("done", "Read 3 pages"),
+				("warn", "Improved 2 pages"),
+				("done", "Split into 2 sections"),
+				("done", "Sorted sections into 2 types"),
+				("done", "Built the wiki"),
+			],
+		)
+		read, improve, sections, sort, build = run["steps"]
+		self.assertEqual(read["detail"]["good"], 1)
+		self.assertEqual([(p["page_no"], p["quality"]) for p in read["detail"]["pages"]], [(2, 60), (3, 85)])
+		self.assertEqual(improve["note"], "The vision pass failed on 1 page. It keeps its first reading.")
+		self.assertEqual([p["page_no"] for p in improve["detail"]["pages"]], [2, 3])
+		self.assertEqual(sections["summary"], "Under 1 top-level heading")
+		self.assertEqual(
+			sort["detail"]["types"],
+			[{"label": "Clinical protocols", "count": 1}, {"label": "Other", "count": 1}],
+		)
+		self.assertEqual(sort["detail"]["sections"][0], {"title": "Intro", "type": "Clinical protocols"})
+		self.assertEqual(build["summary"], "2 pages in 1 group")
+		self.assertEqual(read["start"], START)
+		self.assertEqual(improve["start"], read["end"])
+
+	def test_no_engine_words_or_raw_scores_reach_the_reader(self):
+		text = json.dumps(fold(Log().import_run().rows, context()), default=str)
+		for word in ("vlm", "baseline", "dual-pass", "0.6", "clinical_protocols", "Δ"):
+			self.assertNotIn(word, text)
+
+	def test_a_running_import_shows_progress_and_pending_steps(self):
+		[run] = fold(Log().import_run(until="sort").rows, context("Processing"))
+		self.assertEqual(
+			titles(run),
+			[
+				("done", "Read 3 pages"),
+				("warn", "Improved 2 pages"),
+				("done", "Split into 2 sections"),
+				("running", "Sorting sections"),
+				("pending", "Build the wiki"),
+			],
+		)
+		self.assertEqual(run["steps"][3]["progress"], {"done": 1, "total": 2})
+
+	def test_reading_pages_counts_up(self):
+		log = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 180, "composite": 0.9})
+		[run] = fold(log.rows, context("Processing"))
+		self.assertEqual(run["steps"][0]["progress"], {"done": 1, "total": 180})
+		self.assertEqual([step["status"] for step in run["steps"]], ["running"] + ["pending"] * 4)
+
+	def test_a_failed_import_puts_the_error_on_the_step_that_stopped(self):
+		log = (
+			Log()
+			.import_run(until="build")
+			.add("import.error", {"error": "The wiki space exists."}, level="error")
+		)
+		[run] = fold(log.rows, context("Failed"))
+		build = run["steps"][-1]
+		self.assertEqual((build["status"], build["title"]), ("error", "Could not build the wiki"))
+		self.assertEqual(build["error"], "The wiki space exists.")
+		self.assertTrue(build["retry"])
+
+	def test_a_stalled_job_error_joins_the_import_run(self):
+		log = Log().import_run(until="read").add("import.error", {"error": "The job stopped."}, run=None)
+		[run] = fold(log.rows, context("Failed"))
+		self.assertEqual(titles(run)[1], ("error", "Could not improve the pages"))
+
+	def test_no_model_key_is_a_warning_not_an_error(self):
+		log = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 1, "composite": 0.95})
+		log.add("remediate.skipped", level="warn").add("sections.done", {"sections": 1})
+		log.add("classify.done", {"sections": 1, "by_type": {"other": 1}}).add("build.done", {})
+		[run] = fold(log.rows, context())
+		self.assertEqual(titles(run)[1], ("warn", "Did not improve the pages"))
+
+	def test_a_second_import_run_says_again(self):
+		log = Log().import_run(run="r1").add("import.retry", run=None).import_run(run="r2")
+		runs = fold(log.rows, context())
+		self.assertEqual([run["title"] for run in runs], ["Imported the PDF", "Imported the PDF again"])
+
+
+class TestOtherRuns(unittest.TestCase):
+	def test_review_actions_group_until_another_run_starts(self):
+		log = Log().import_run()
+		log.add(
+			"review.fixed",
+			{"title": "Table lost its header", "outcome": "Repaired", "where": "Intro"},
+			run=None,
+		)
+		log.add("review.fine", {"title": "No type", "where": "Contents"}, run=None, owner="ana")
+		log.add("review.fix_all", {"spots": 2}, run="f1")
+		log.add("review.fixed", {"title": "Heading", "outcome": "Fixed"}, run="f1")
+		log.add("review.error", {"issue_id": "x", "error": "Model timed out"}, run="f1", level="error")
+		log.add("review.fix_all_done", {"fixed": 1, "spots": 2}, run="f1")
+		log.add("review.undo", {"title": "Heading"}, run=None)
+		log.add("publish", {"pages": 2}, run=None)
+		runs = fold(log.rows, context())
+		self.assertEqual(
+			[run["title"] for run in runs],
+			["Imported the PDF", "Reviewed spots", "Ran Fix all", "Reviewed spots", "Published the wiki"],
+		)
+		review = runs[1]
+		self.assertEqual(titles(review), [("done", "Table lost its header"), ("done", "No type")])
+		self.assertEqual(review["steps"][0]["summary"], "Repaired · Intro")
+		self.assertEqual(review["steps"][1]["summary"], "Marked as fine · Contents")
+		self.assertEqual(titles(runs[2]), [("done", "Heading"), ("error", "Could not fix a spot")])
+		self.assertEqual(runs[3]["steps"][0]["summary"], "Undid the fix")
+		self.assertEqual(runs[4]["steps"][0]["summary"], "Readers can see 2 pages")
+
+	def test_the_owner_is_named_when_it_is_someone_else(self):
+		log = Log().add("assistant", {"wiki_document": "w1"}, run=None, owner="ana", message="Renamed a page")
+		[run] = fold(log.rows, context())
+		self.assertEqual((run["title"], run["by"]), ("Assistant edit", "ANA"))
+		self.assertEqual(run["steps"][0]["title"], "Renamed a page")
+
+	def test_fix_all_shows_progress_while_it_runs(self):
+		log = Log().add("review.fix_all", {"spots": 3}, run="f1", stage="review")
+		log.add("review.fixed", {"title": "Heading", "outcome": "Fixed"}, run="f1")
+		[run] = fold(log.rows, context(fixing=True))
+		self.assertEqual(run["steps"][-1]["progress"], {"done": 1, "total": 3})
+
+	def test_sorting_again_uses_type_labels(self):
+		log = Log().add("classify.start", run="c1", stage="classify")
+		log.add(
+			"classify.section", {"title": "Intro", "section_type": "other", "done": 1, "total": 1}, run="c1"
+		)
+		labels = {"other": "Other things"}.get
+		[run] = fold(log.rows, context(minutes=2, type_label=labels))
+		self.assertEqual(
+			(run["title"], titles(run)), ("Sorted sections again", [("running", "Sorting sections")])
+		)
+		log.add("classify.done", {"sections": 1, "by_type": {"other": 1}}, run="c1")
+		[run] = fold(log.rows, context(type_label=labels))
+		self.assertEqual(titles(run), [("done", "Sorted 1 section into 1 type")])
+		self.assertEqual(run["steps"][0]["detail"]["types"], [{"label": "Other things", "count": 1}])
+
+	def test_a_stale_sort_without_an_end_reads_as_stopped(self):
+		log = Log().add("classify.start", run="c1", stage="classify", minutes=0)
+		[run] = fold(log.rows, context())
+		self.assertEqual(titles(run), [("warn", "Sorting sections")])
+		self.assertEqual(run["steps"][0]["note"], "This step stopped before it finished.")
+
+	def test_entries_before_events_fold_into_earlier_activity(self):
+		log = Log()
+		for stage, level, message in [
+			("parse", "info", "Starting parse"),
+			("parse", "info", "Page 1/1 (text)"),
+			("classify", "info", "Intro → other"),
+			("generate", "error", "Building the wiki failed."),
+		]:
+			log.rows.append(
+				{
+					"idx_seq": len(log.rows),
+					"level": level,
+					"stage": stage,
+					"message": message,
+					"details": None,
+					"creation": START,
+					"owner": "me",
+				}
+			)
+		[run] = fold(log.rows, context())
+		self.assertEqual(run["title"], "Earlier activity")
+		self.assertEqual(
+			titles(run),
+			[("done", "Reading pages"), ("done", "Sorting sections"), ("error", "Building the wiki")],
+		)
+		self.assertEqual(run["steps"][0]["summary"], "Page 1/1 (text)")
+		self.assertEqual(run["steps"][2]["error"], "Building the wiki failed.")
+
+
+class TestActivityApi(FrappeTestCase):
+	def setUp(self):
+		self.project = make_project("Activity")
+		self.addCleanup(_cleanup.delete_project, self.project)
+		self.imp = make_import("Activity doc", self.project)
+		self.addCleanup(frappe.flags.pop, "wikify_run", None)
+		self.addCleanup(frappe.db.delete, "Wikify Import", {"name": self.imp})
+		self.addCleanup(frappe.db.delete, "Import Log Entry", {"import": self.imp})
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def test_log_lines_carry_their_event_and_run(self):
+		run = start_run()
+		log(self.imp, "info", "parse", "Starting parse", event="parse.start")
+		frappe.flags.wikify_run = None
+		log(self.imp, "info", "generate", "Published", meta={"pages": 2}, event="publish")
+		metas = frappe.get_all("Import Log Entry", {"import": self.imp}, pluck="details", order_by="idx_seq")
+		self.assertEqual(
+			[json.loads(meta) for meta in metas],
+			[
+				{"event": "parse.start", "run": run},
+				{"pages": 2, "event": "publish"},
+			],
+		)
+		runs = activity_api.get_activity(self.imp)["runs"]
+		self.assertEqual([found["title"] for found in runs], ["Imported the PDF", "Published the wiki"])
+
+	def test_a_user_without_access_cannot_read_the_activity(self):
+		frappe.set_user(make_user("activity-other@example.com"))
+		with self.assertRaises(frappe.PermissionError):
+			activity_api.get_activity(self.imp)

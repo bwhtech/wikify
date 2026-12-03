@@ -9,7 +9,7 @@ import frappe
 
 from wikify.engine import store
 from wikify.engine.reparse import reparse_page
-from wikify.jobs._util import log, project_context
+from wikify.jobs._util import log, project_context, start_run
 
 PREVIEW_TIMEOUT = 10 * 60
 
@@ -90,21 +90,43 @@ def fix_all(import_name: str) -> None:
 	imp = frappe.get_doc("Wikify Import", import_name)
 	spots = [found["id"] for found in ReviewQueue(imp.source_document, import_name).fixable()]
 	fixed = 0
-	log(import_name, "info", "review", f"Fix all: {len(spots)} spots")
+	start_run()
+	log(
+		import_name,
+		"info",
+		"review",
+		f"Fix all: {len(spots)} spots",
+		meta={"spots": len(spots)},
+		event="review.fix_all",
+	)
 	for done, issue_id in enumerate(spots, start=1):
 		try:
 			fixed += fix_one(imp, issue_id)
 		except Exception as error:
 			frappe.db.rollback()
 			frappe.log_error(f"Fix all failed on {issue_id} of {import_name}")
-			log(import_name, "error", "review", f"Could not fix {issue_id}: {error}")
+			log(
+				import_name,
+				"error",
+				"review",
+				f"Could not fix {issue_id}: {error}",
+				meta={"issue_id": issue_id, "error": str(error) or type(error).__name__},
+				event="review.error",
+			)
 		frappe.db.commit()
 		frappe.publish_realtime(
 			"wikify_review_fix_all",
 			{"import": import_name, "done": done, "total": len(spots), "fixed": fixed},
 			user=frappe.session.user,
 		)
-	log(import_name, "info", "review", f"Fix all finished: {fixed} of {len(spots)} spots fixed")
+	log(
+		import_name,
+		"info",
+		"review",
+		f"Fix all finished: {fixed} of {len(spots)} spots fixed",
+		meta={"fixed": fixed, "spots": len(spots)},
+		event="review.fix_all_done",
+	)
 
 
 def fix_one(imp, issue_id: str) -> bool:

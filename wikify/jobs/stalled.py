@@ -28,4 +28,4 @@ def fail_stalled_imports() -> None:
 		frappe.db.set_value("Wikify Import", row.name, "error", error)
 		status = "In Review" if row.wiki_space else "Failed"
 		publish_progress(row.name, row.stage_progress, "Background job stopped", status=status)
-		log(row.name, "error", "parse", error)
+		log(row.name, "error", "parse", error, meta={"error": error}, event="import.error")

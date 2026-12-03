@@ -142,9 +142,15 @@ test.describe("smoke", () => {
 		},
 	);
 
-	test("S-05 Logs tab lists the import's log", { tag: ["@smoke"] }, async ({ page }) => {
+	test("S-05 the old Logs link opens Activity, which tells the import in plain words", { tag: ["@smoke"] }, async ({ page }) => {
 		await page.goto(`/wikify/import/${run.import}/logs`);
-		await expect(page.getByText(/Draft wiki built: \d+ pages/)).toBeVisible();
+		await expect(page).toHaveURL(new RegExp(`/import/${run.import}/activity$`));
+		await expect(page.getByText(/^Built the wiki( again)?$/).first()).toBeVisible();
+		await expect(page.getByText("Reading quality", { exact: true })).toBeVisible();
+
+		await page.getByRole("button", { name: "More actions" }).click();
+		await page.getByRole("menuitem", { name: "Raw log" }).click();
+		await expect(page.getByRole("dialog", { name: "Raw log" }).getByText(/Draft wiki built: \d+ pages/)).toBeVisible();
 	});
 
 	// Kept in the serial chain: S-07 needs this import unpublished, and a retry of a serial group would

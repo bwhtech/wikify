@@ -85,6 +85,7 @@ def remediate_pdf(  # noqa: C901
 	progress_cb: Callable[[int, int], None] | None = None,
 	page_cb: Callable[..., None] | None = None,
 	stage_cb: Callable[[str], None] | None = None,
+	event_cb: Callable[[str, dict], None] | None = None,
 ) -> dict:
 	if not llm.has_openrouter():
 		raise RuntimeError("OpenRouter key not set — remediation needs cloud models.")
@@ -215,6 +216,7 @@ def remediate_pdf(  # noqa: C901
 					base_ps.composite,
 					new_composite,
 					llm.get_metrics(),
+					any(error.startswith("vlm failed") for error in errors),
 				)
 			if progress_cb:
 				progress_cb(i + 1, total)
@@ -229,7 +231,9 @@ def remediate_pdf(  # noqa: C901
 	store.set_canonical_mean(source_document, canonical_mean)
 
 	llm.reset_metrics()
-	n_sections = rebuild_and_classify(source_document, pdf_path, stage_cb, project_context=project_context)
+	n_sections = rebuild_and_classify(
+		source_document, pdf_path, stage_cb, project_context=project_context, event_cb=event_cb
+	)
 	doc_cost += store.cost_of(llm.get_metrics())
 	store.add_document_cost(source_document, doc_cost)
 

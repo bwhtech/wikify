@@ -50,6 +50,7 @@ const routes = [
 		pdf: "wiki",
 		pages: "wiki",
 		tree: "wiki",
+		logs: "activity",
 	}).map(([old, tab]) => ({
 		path: `/import/:name/${old}`,
 		redirect: (to) => ({

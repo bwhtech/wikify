@@ -78,7 +78,14 @@ def accept(import_name: str, issue_id: str) -> dict:
 	imp = _get_import(import_name, "write")
 	found = _find(ReviewQueue(imp.source_document), issue_id)
 	store.add_review_decision(imp.source_document, found, "accepted")
-	log(import_name, "info", "review", f"Marked as fine: {actions.describe(found)}")
+	log(
+		import_name,
+		"info",
+		"review",
+		f"Marked as fine: {actions.describe(found)}",
+		meta={"issue_id": found["id"], "title": found["title"], "where": actions.where(found)},
+		event="review.fine",
+	)
 	return {"ok": True}
 
 
@@ -126,7 +133,14 @@ def undo(import_name: str, decision: str) -> dict:
 		frappe.throw(_("This page changed after the fix."))
 	store.set_wiki_content(row.wiki_document, row.content_before or "")
 	row.delete(ignore_permissions=True)
-	log(import_name, "info", "review", f"Undid the fix: {row.issue_title}")
+	log(
+		import_name,
+		"info",
+		"review",
+		f"Undid the fix: {row.issue_title}",
+		meta={"issue_id": row.issue_id, "title": row.issue_title},
+		event="review.undo",
+	)
 	return {"ok": True}
 
 

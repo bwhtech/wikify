@@ -23,7 +23,7 @@ async function logEntries(api: Api, importName: string) {
 
 test.describe("parse", () => {
 	test(
-		"F-PARSE-01 stage label, Pages and Started follow a running parse",
+		"F-PARSE-01 stage label, Pages and Running for follow a running parse",
 		{
 			tag: ["@functional", "@parse"],
 			annotation: { type: "issue", description: "https://github.com/bwhtech/wikify/issues/48" },
@@ -70,12 +70,12 @@ test.describe("parse", () => {
 				)
 				.toBe("shown");
 
-			await page.getByRole("tab", { name: "Logs" }).click();
+			await page.getByRole("tab", { name: "Activity" }).click();
 			expect(await api.getValue("Wikify Import", importName, "status")).toBe("Processing");
-			const started = page
-				.getByText("Started", { exact: true })
+			const elapsed = page
+				.getByText(/^(Running for|Processing time)$/)
 				.locator("xpath=following-sibling::p");
-			await expect(started).not.toHaveText("—");
+			await expect(elapsed).not.toHaveText("—");
 
 			const done = await waitForImport(api, importName, "In Review");
 			expect(done.stage_label).toBe("Ready for review");
@@ -93,7 +93,7 @@ test.describe("parse", () => {
 	);
 
 	test(
-		"F-PARSE-02 Logs tab streams lines during parse",
+		"F-PARSE-02 Activity tab follows the parse live, and the raw log keeps the exact lines",
 		{ tag: ["@functional", "@parse"] },
 		async ({ page, api }) => {
 			test.setTimeout(QUEUE_WAIT + 2 * PARSE_TIMEOUT);
@@ -102,38 +102,30 @@ test.describe("parse", () => {
 			const importName = await startImport(api, { title, project, pdf: WHAT_IS_WIKIFY_PDF });
 
 			await page.goto(`/wikify/import/${importName}`);
-			await page.getByRole("tab", { name: "Logs" }).click();
-			const panel = page.getByRole("tabpanel", { name: "Logs" });
-			await expect(panel.getByText("Log", { exact: true })).toBeVisible();
-			const seenAtLoad = new Set((await logEntries(api, importName)).map((entry) => entry.name));
+			await page.getByRole("tab", { name: "Activity" }).click();
+			const panel = page.getByRole("tabpanel", { name: "Activity" });
+			const run = panel.getByRole("region", { name: "Imported the PDF" });
+			await expect(run).toBeVisible({ timeout: QUEUE_WAIT });
 			expect(ACTIVE).toContain(await api.getValue("Wikify Import", importName, "status"));
-
-			const entries = await waitFor(
-				() => logEntries(api, importName),
-				(rows) =>
-					rows.filter((row) => !seenAtLoad.has(row.name)).length >= 3 &&
-					rows.some((row) => row.message.startsWith("Page ")),
-				{
-					timeout: QUEUE_WAIT + PARSE_TIMEOUT,
-					interval: 2_000,
-					label: "3 new log lines after page load",
-				},
-			);
-			const fresh = entries.filter((entry) => !seenAtLoad.has(entry.name));
-			for (const entry of fresh)
-				await expect(panel.getByText(entry.message, { exact: true })).toBeVisible();
-			await expect(panel.getByText(`Starting parse of ${title}`, { exact: true })).toBeVisible();
-			await expect(panel.getByText(/^Page 1\/6 \(\w+\) — /)).toBeVisible();
-
-			const text = await panel.innerText();
-			expect(text.indexOf(fresh[fresh.length - 1].message), "newest line first").toBeLessThan(
-				text.indexOf(`Starting parse of ${title}`),
-			);
+			await expect(run.getByText(/^(Page|Section) \d+ of \d+/)).toBeVisible({ timeout: PARSE_TIMEOUT });
 
 			await waitForValue(api, "Wikify Import", importName, "status", "In Review", {
 				timeout: PARSE_TIMEOUT,
 				interval: 5_000,
 			});
+			await expect(run.getByText("Read 6 pages", { exact: true })).toBeVisible();
+			await expect(run.getByText("Built the wiki", { exact: true })).toBeVisible();
+			for (const word of ["vlm", "baseline", "dual-pass", "Δ"]) await expect(panel).not.toContainText(word);
+
+			await panel.getByRole("button", { name: "Raw log" }).click();
+			const dialog = page.getByRole("dialog", { name: "Raw log" });
+			const entries = await logEntries(api, importName);
+			await expect(dialog.getByText(`Starting parse of ${title}`, { exact: true })).toBeVisible();
+			await expect(dialog.getByText(/^Page 1\/6 \(\w+\) — /)).toBeVisible();
+			const text = await dialog.innerText();
+			expect(text.indexOf(entries[entries.length - 1].message), "newest line first").toBeLessThan(
+				text.indexOf(`Starting parse of ${title}`),
+			);
 		},
 	);
 

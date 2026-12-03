@@ -21,7 +21,7 @@ Prototype: https://sketch.netchamp.dev/u/gajjug004/wikify-pdf-review-workspace
 ## What 0.9 changes
 
 - **One workspace.** The Overview and Wiki tabs merge into one **Wiki** tab. The tabs
-  are now Wiki and Logs.
+  are now Wiki and Activity (see [`02-activity.md`](02-activity.md)).
 - **Wiki left, PDF right.** The PDF pane is resizable and collapsible, like the Desk
   sidebar. It scrolls through every page of the PDF.
 - **Flagged pages stand out.** A page with an open spot has an amber outline and a
@@ -51,7 +51,7 @@ order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 
 | # | Decision | Answer |
 |---|---|---|
-| D1 | Tabs | **Wiki** and **Logs**. Wiki is the default. `overview` redirects to `wiki`. |
+| D1 | Tabs | **Wiki** and **Activity**. Wiki is the default. `overview` redirects to `wiki` and `logs` to `activity`. |
 | D2 | Where the tray floats | Bottom center of the wiki pane, so it never covers the PDF highlight. With the PDF collapsed, the wiki pane is full width and the tray is centered on the screen. |
 | D3 | What a hover previews | The spot's recommended fix. Another fix previews once the user picks it in the fix menu. |
 | D4 | Hover versus click | Hover previews and lets go when the pointer leaves the tray. Click pins the spot: the preview stays until the user applies, skips or presses Escape. |

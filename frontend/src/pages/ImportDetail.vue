@@ -18,7 +18,8 @@ import { useSocket } from "@/socket";
 import { statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { plural } from "@/utils/format";
-import LogsTab from "@/components/LogsTab.vue";
+import ActivityTab from "@/components/activity/ActivityTab.vue";
+import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
 import { setDocument, setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
@@ -35,7 +36,7 @@ const imp = useDoc({ doctype: "Wikify Import", name: props.name });
 
 const tabs = [
 	{ label: "Wiki", key: "wiki" },
-	{ label: "Logs", key: "logs" },
+	{ label: "Activity", key: "activity" },
 ];
 const tabKeys = tabs.map((t) => t.key);
 // A link without a tab passes "" rather than undefined, so the prop default never applies.
@@ -163,6 +164,26 @@ async function retry() {
 	imp.reload();
 }
 
+const showRaw = ref(false);
+const menu = computed(() => [
+	{ label: "Raw log", icon: "lucide-terminal", onClick: () => (showRaw.value = true) },
+	...(isActive(status.value)
+		? []
+		: [{ label: "Delete document", icon: "lucide-trash-2", onClick: confirmDelete }]),
+]);
+
+// A page with an open spot opens that spot; any other page opens in the PDF pane.
+function openPage(pageNo) {
+	const spot = review.data?.issues.find(
+		(issue) => issue.target.page_no === pageNo && !issue.target.page_end
+	);
+	router.push({
+		name: "ImportDetail",
+		params: { name: props.name, tab: "wiki" },
+		query: spot ? { spot: spot.id } : { pdf: pageNo },
+	});
+}
+
 function onReviewChanged() {
 	review.reload();
 	wikiTab.value?.reload();
@@ -182,7 +203,7 @@ function onProgress(payload) {
 		wikiTab.value?.reload();
 		reloadReview();
 	} else if (statusChanged || !imp.doc.started_at) {
-		// The job stamps started_at as it starts, and the Logs tab shows it.
+		// The job stamps started_at as it starts, and the Activity tab shows it.
 		imp.reload();
 	}
 }
@@ -283,17 +304,7 @@ onUnmounted(() => {
 						icon-right="lucide-arrow-up-right"
 						:link="wikiUrl"
 					/>
-					<Dropdown
-						v-if="imp.doc && !isActive(status)"
-						:options="[
-							{
-								label: 'Delete document',
-								icon: 'lucide-trash-2',
-								onClick: confirmDelete,
-							},
-						]"
-						placement="right"
-					>
+					<Dropdown v-if="imp.doc" :options="menu" placement="right">
 						<Button
 							variant="ghost"
 							icon="lucide-more-horizontal"
@@ -314,8 +325,17 @@ onUnmounted(() => {
 					:review="review"
 					@changed="onReviewChanged"
 				/>
-				<LogsTab v-else :import-name="name" :imp="imp.doc" />
+				<ActivityTab
+					v-else
+					:import-name="name"
+					:status="status"
+					:open-spots="review.data?.summary.open ?? null"
+					@show-raw="showRaw = true"
+					@retry="retry"
+					@open-page="openPage"
+				/>
 			</template>
 		</Tabs>
+		<RawLogDialog v-model:open="showRaw" :import-name="name" :error="imp.doc?.error" />
 	</div>
 </template>

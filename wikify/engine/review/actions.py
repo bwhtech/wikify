@@ -16,7 +16,19 @@ def apply_and_record(queue, issue: dict, suggestion_id: str, value: str = "") ->
 
 	result = apply(queue, issue, suggestion_id, value)
 	result["decision"] = record(queue.source_document, issue, suggestion_id, result)
-	log(queue.import_name, "info", "review", f"Fixed: {describe(issue)}. {result['outcome']}")
+	log(
+		queue.import_name,
+		"info",
+		"review",
+		f"Fixed: {describe(issue)}. {result['outcome']}",
+		meta={
+			"issue_id": issue["id"],
+			"title": issue["title"],
+			"where": where(issue),
+			"outcome": result["outcome"],
+		},
+		event="review.fixed",
+	)
 	return result
 
 
@@ -70,9 +82,12 @@ def record(source_document: str, issue: dict, suggestion: str, result: dict) -> 
 
 
 def describe(issue: dict) -> str:
+	return f"{issue['title']} ({where(issue)})"
+
+
+def where(issue: dict) -> str:
 	target = issue["target"]
-	where = target.get("section") or (f"page {target['page_no']}" if target.get("page_no") else "document")
-	return f"{issue['title']} ({where})"
+	return target.get("section") or (f"page {target['page_no']}" if target.get("page_no") else "document")
 
 
 def set_type(queue, issue: dict, value: str) -> dict:

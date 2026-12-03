@@ -319,6 +319,12 @@ def get_section_taxonomy() -> list[str]:
 	return frappe.get_all("Section Type", pluck="type_name", order_by="is_other asc, creation asc")
 
 
+def count_top_sections(source_document: str) -> int:
+	return frappe.db.count(
+		"Source Section", {"source_document": source_document, "parent_source_section": ("is", "not set")}
+	)
+
+
 def get_sections_to_classify(source_document: str) -> list[dict]:
 	return frappe.get_all(
 		"Source Section",

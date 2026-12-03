@@ -51,7 +51,7 @@ test.describe("review", () => {
 	});
 
 	test(
-		"R-01 hover previews a blocking fix on the wiki, apply writes it, Logs has the line, Undo restores",
+		"R-01 hover previews a blocking fix on the wiki, apply writes it, Activity has the step, Undo restores",
 		{ tag: ["@functional", "@review", "@sanity"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
@@ -84,8 +84,9 @@ test.describe("review", () => {
 				.poll(() => api.getValue("Wiki Document", target.name, "content"))
 				.toContain(FIXED_TABLE);
 
-			await page.goto(`/wikify/import/${run.import}/logs`);
-			await expect(page.getByText(/Fixed: A table lost its header line/)).toBeVisible();
+			await page.goto(`/wikify/import/${run.import}/activity`);
+			const reviewed = page.getByRole("region", { name: "Reviewed spots" }).last();
+			await expect(reviewed.getByText("A table lost its header line", { exact: true })).toBeVisible();
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
 			await page.getByRole("button", { name: /^Done \d+/ }).click();

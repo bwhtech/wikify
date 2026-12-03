@@ -1,0 +1,557 @@
+"""Fold an import's log entries into runs and steps for the Activity tab.
+
+A run is one job (its entries share a `run` id in meta) or a streak of user actions of
+one kind (review, assistant, publish). Each run becomes plain-English steps. Entries
+logged before events existed fold into one "Earlier activity" run."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+
+GOOD_QUALITY = 0.9
+STALE_AFTER = timedelta(minutes=10)
+SKIPPED = {"parse.context", "import.retry"}
+
+KIND_OF_EVENT = {
+	"parse.start": "import",
+	"classify.start": "classify",
+	"build.done": "build",
+	"build.error": "build",
+	"review.fix_all": "fix_all",
+	"review.fixed": "review",
+	"review.fine": "review",
+	"review.undo": "review",
+	"assistant": "assistant",
+	"publish": "publish",
+	"import.error": "import",
+}
+GROUPED_KINDS = {"review", "assistant", "legacy"}
+
+STAGE_LABELS = {
+	"parse": "Reading pages",
+	"remediate": "Improving pages",
+	"classify": "Sorting sections",
+	"generate": "Building the wiki",
+	"review": "Review",
+	"assistant": "Assistant",
+}
+PAGE_KINDS = {"text": "Text", "mixed": "Text and figures", "visual": "Figure or scan"}
+
+
+@dataclass
+class Context:
+	user: str
+	now: datetime
+	status: str
+	fixing: bool = False
+	full_name: Callable[[str], str] = str
+	type_label: Callable[[str], str] = lambda slug: sentence(slug)
+
+
+@dataclass
+class Run:
+	id: str
+	kind: str
+	job: bool
+	entries: list[dict] = field(default_factory=list)
+
+	def all(self, event: str) -> list[dict]:
+		return [entry["meta"] for entry in self.entries if entry["event"] == event]
+
+	def first(self, event: str) -> dict | None:
+		return next((entry for entry in self.entries if entry["event"] == event), None)
+
+	def last(self, *events: str) -> dict | None:
+		return next((entry for entry in reversed(self.entries) if entry["event"] in events), None)
+
+	def has(self, *events: str) -> bool:
+		return any(entry["event"] in events for entry in self.entries)
+
+
+def fold(entries: list[dict], ctx: Context) -> list[dict]:
+	runs = group(entries)
+	latest_job = next((run for run in reversed(runs) if run.kind in ("import", "build")), None)
+	latest = {kind: next((run for run in reversed(runs) if run.kind == kind), None) for kind in KINDS}
+	imports = 0
+	folded = []
+	for run in runs:
+		imports += run.kind == "import"
+		state = run_state(run, ctx, run is latest_job, run is latest[run.kind])
+		folded.append(
+			{
+				"id": run.id,
+				"kind": run.kind,
+				"title": run_title(run, imports),
+				"by": "You"
+				if run.entries[0]["owner"] == ctx.user
+				else ctx.full_name(run.entries[0]["owner"]),
+				"when": run.entries[0]["creation"],
+				"steps": KINDS[run.kind](run, ctx, state),
+			}
+		)
+	return folded
+
+
+def group(entries: list[dict]) -> list[Run]:
+	runs: list[Run] = []
+	by_id: dict[str, Run] = {}
+	for entry in entries:
+		meta = load(entry.get("details"))
+		event = meta.get("event")
+		if event in SKIPPED:
+			continue
+		row = {**entry, "meta": meta, "event": event}
+		run = find_run(runs, by_id, row)
+		run.entries.append(row)
+	return runs
+
+
+def find_run(runs: list[Run], by_id: dict[str, Run], row: dict) -> Run:
+	event, run_id = row["event"], row["meta"].get("run")
+	if run_id:
+		if run_id not in by_id:
+			by_id[run_id] = Run(run_id, KIND_OF_EVENT.get(event, "import"), job=True)
+			runs.append(by_id[run_id])
+		return by_id[run_id]
+	if event == "import.error":
+		found = next((run for run in reversed(runs) if run.kind == "import"), None)
+		if found:
+			return found
+	kind = KIND_OF_EVENT.get(event, "legacy") if event else "legacy"
+	previous = runs[-1] if runs else None
+	if previous and previous.kind == kind and not previous.job and kind in GROUPED_KINDS:
+		return previous
+	run = Run(f"{kind}-{row['idx_seq']}", kind, job=False)
+	runs.append(run)
+	return run
+
+
+def run_state(run: Run, ctx: Context, latest_job: bool, latest_of_kind: bool) -> str:
+	"""`running`, `failed` or `done`."""
+	if run.has("import.error", "build.error", "classify.error"):
+		return "failed"
+	if run.kind in ("import", "build") and latest_job and ctx.status == "Processing":
+		return "running"
+	fresh = ctx.now - to_datetime(run.entries[-1]["creation"]) < STALE_AFTER
+	if run.kind == "classify" and latest_of_kind and not run.has("classify.done") and fresh:
+		return "running"
+	if run.kind == "fix_all" and latest_of_kind and ctx.fixing:
+		return "running"
+	return "done"
+
+
+def run_title(run: Run, imports: int) -> str:
+	if run.kind == "import":
+		return "Imported the PDF again" if imports > 1 else "Imported the PDF"
+	if run.kind == "assistant":
+		return "Assistant edits" if len(run.entries) > 1 else "Assistant edit"
+	return {
+		"classify": "Sorted sections again",
+		"build": "Built the wiki again",
+		"fix_all": "Ran Fix all",
+		"review": "Reviewed spots",
+		"publish": "Published the wiki",
+		"legacy": "Earlier activity",
+	}[run.kind]
+
+
+# --- Import -------------------------------------------------------------------------
+
+
+def import_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	parsed = (run.first("parse.done") or {}).get("meta", {})
+	built = run.has("build.done")
+	stages = [
+		read_stage(run),
+		improve_stage(run),
+		sections_stage(run, parsed),
+		sort_stage(run, ctx, parsed),
+		build_stage(run),
+	]
+	if built or parsed:
+		for stage in stages[:-1] if not built else stages:
+			stage["finished"] = True
+	return sequence(run, stages, state, retry=state == "failed" and ctx.status == "Failed")
+
+
+def read_stage(run: Run) -> dict:
+	pages = run.all("parse.page")
+	total = pages[-1].get("total") if pages else None
+	low = sorted(
+		(page for page in pages if page.get("composite") is not None and page["composite"] < GOOD_QUALITY),
+		key=lambda page: page["composite"],
+	)
+	return {
+		"key": "read",
+		"icon": "read",
+		"titles": (
+			f"Read {plural(len(pages), 'page')}",
+			"Reading pages",
+			"Read the pages",
+			"Could not read the pages",
+		),
+		"finished": run.has("remediate.start", "remediate.skipped", "sections.done")
+		or bool(total and len(pages) >= total),
+		"end": last_time(run, "parse.page"),
+		"progress": {"done": len(pages), "total": total} if total else None,
+		"detail": {
+			"type": "pages",
+			"good": len(pages) - len(low),
+			"pages": [
+				{
+					"page_no": page["page_no"],
+					"kind": PAGE_KINDS.get(page.get("kind"), sentence(page.get("kind") or "page")),
+					"quality": percent(page["composite"]),
+				}
+				for page in low
+			],
+		}
+		if low
+		else None,
+	}
+
+
+def improve_stage(run: Run) -> dict:
+	stage = {"key": "improve", "icon": "improve"}
+	if run.has("remediate.skipped"):
+		return {
+			**stage,
+			"titles": ("Did not improve the pages",) * 2
+			+ ("Improve the pages", "Could not improve the pages"),
+			"finished": True,
+			"end": last_time(run, "remediate.skipped"),
+			"note": "No vision model is set up, so every page keeps its first reading.",
+		}
+	start = run.first("remediate.start")
+	pages = run.all("remediate.page")
+	done = (run.first("remediate.done") or {}).get("meta", {})
+	total = start["meta"].get("pages") if start else None
+	adopted = done.get("adopted", sum(1 for page in pages if page.get("adopted")))
+	failed = sum(1 for page in pages if page.get("vision_failed"))
+	improved = sorted(
+		(
+			{"page_no": page["page_no"], "before": percent(page["before"]), "after": percent(page["after"])}
+			for page in pages
+			if page.get("adopted") and page.get("before") is not None and page.get("after") is not None
+		),
+		key=lambda page: page["before"] - page["after"],
+	)
+	return {
+		**stage,
+		"titles": (
+			f"Improved {plural(adopted, 'page')}" if adopted else "Kept the first reading of every page",
+			"Improving pages",
+			"Improve the pages",
+			"Could not improve the pages",
+		),
+		"finished": run.has("sections.done", "remediate.done")
+		or bool(total is not None and len(pages) >= total),
+		"end": last_time(run, "remediate.page") or (start and start["creation"]),
+		"progress": {"done": len(pages), "total": total} if total else None,
+		"note": vision_note(failed) if failed else None,
+		"detail": {"type": "improved", "pages": improved} if improved else None,
+	}
+
+
+def vision_note(failed: int) -> str:
+	if failed == 1:
+		return "The vision pass failed on 1 page. It keeps its first reading."
+	return f"The vision pass failed on {failed} pages. They keep their first reading."
+
+
+def sections_stage(run: Run, parsed: dict) -> dict:
+	done = (run.first("sections.done") or {}).get("meta", {})
+	count = done.get("sections", parsed.get("sections"))
+	top = done.get("top_level")
+	return {
+		"key": "sections",
+		"icon": "sections",
+		"titles": (
+			f"Split into {plural(count or 0, 'section')}",
+			"Splitting into sections",
+			"Split into sections",
+			"Could not split into sections",
+		),
+		"finished": run.has("sections.done"),
+		"end": last_time(run, "sections.done"),
+		"summary": f"Under {plural(top, 'top-level heading')}" if top else None,
+	}
+
+
+def sort_stage(run: Run, ctx: Context, parsed: dict | None = None) -> dict:
+	sections = run.all("classify.section")
+	done = (run.first("classify.done") or {}).get("meta", {})
+	by_type = done.get("by_type") or dict(Counter(section["section_type"] for section in sections))
+	count = done.get("sections", len(sections))
+	types = sorted(by_type.items(), key=lambda item: (-item[1], ctx.type_label(item[0])))
+	total = sections[-1].get("total") if sections else None
+	titles = (
+		f"Sorted {plural(count, 'section')} into {plural(len(types), 'type')}"
+		if run.kind == "classify"
+		else f"Sorted sections into {plural(len(types), 'type')}",
+		"Sorting sections",
+		"Sort the sections",
+		"Could not sort the sections",
+	)
+	return {
+		"key": "sort",
+		"icon": "sort",
+		"titles": titles,
+		"finished": run.has("classify.done"),
+		"end": last_time(run, "classify.done", "classify.section"),
+		"progress": {"done": len(sections), "total": total} if total else None,
+		"detail": {
+			"type": "types",
+			"types": [{"label": ctx.type_label(slug), "count": number} for slug, number in types],
+			"sections": [
+				{"title": section["title"], "type": ctx.type_label(section["section_type"])}
+				for section in sections
+			],
+		}
+		if types
+		else None,
+	}
+
+
+def build_stage(run: Run) -> dict:
+	done = (run.first("build.done") or {}).get("meta", {})
+	pages, groups = done.get("pages"), done.get("groups")
+	return {
+		"key": "build",
+		"icon": "build",
+		"titles": ("Built the wiki", "Building the wiki", "Build the wiki", "Could not build the wiki"),
+		"finished": run.has("build.done"),
+		"end": last_time(run, "build.done"),
+		"summary": f"{plural(pages, 'page')} in {plural(groups, 'group')}" if pages and groups else None,
+	}
+
+
+def sequence(run: Run, stages: list[dict], state: str, retry: bool = False) -> list[dict]:
+	"""Steps up to the first unfinished stage are done. That one is running or failed,
+	and the rest wait. A run that just stopped drops the stages it never reached."""
+	error = (run.last("import.error", "build.error", "classify.error") or {}).get("meta", {}).get("error")
+	steps = []
+	start = run.entries[0]["creation"]
+	current = next((index for index, stage in enumerate(stages) if not stage["finished"]), None)
+	for index, stage in enumerate(stages):
+		done_title, running_title, pending_title, error_title = stage["titles"]
+		step = {
+			"id": f"{run.id}-{stage['key']}",
+			"icon": stage["icon"],
+			"summary": stage.get("summary"),
+			"note": stage.get("note"),
+			"detail": stage.get("detail"),
+			"start": start,
+		}
+		if current is None or index < current:
+			step.update(title=done_title, status="warn" if step["note"] else "done", end=stage["end"])
+			start = stage["end"] or start
+		elif index == current and state == "running":
+			step.update(title=running_title, status="running", progress=stage.get("progress"), detail=None)
+		elif index == current and state == "failed":
+			step.update(
+				title=error_title,
+				status="error",
+				error=error,
+				retry=retry,
+				detail=None,
+				end=run.entries[-1]["creation"],
+			)
+		elif state in ("running", "failed"):
+			step.update(
+				title=pending_title, status="pending", start=None, summary=None, note=None, detail=None
+			)
+		elif index == current:
+			step.update(
+				title=running_title,
+				status="warn",
+				note="This step stopped before it finished.",
+				detail=None,
+				end=run.entries[-1]["creation"],
+			)
+		else:
+			continue
+		steps.append(step)
+	if state == "failed" and current is None:
+		steps.append(
+			{
+				"id": f"{run.id}-error",
+				"icon": "error",
+				"title": "Stopped with an error",
+				"status": "error",
+				"error": error,
+				"retry": retry,
+				"start": run.entries[-1]["creation"],
+			}
+		)
+	return steps
+
+
+# --- Other runs ---------------------------------------------------------------------
+
+
+def classify_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	return sequence(run, [sort_stage(run, ctx)], state)
+
+
+def build_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	stage = build_stage(run)
+	stage["titles"] = ("Built the wiki again", *stage["titles"][1:])
+	return sequence(run, [stage], state)
+
+
+def fix_all_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	steps = review_steps(run, ctx, state)
+	start = (run.first("review.fix_all") or {}).get("meta", {})
+	finished = (run.first("review.fix_all_done") or {}).get("meta", {})
+	spots = start.get("spots", 0)
+	if state == "running":
+		steps.append(
+			{
+				"id": f"{run.id}-fixing",
+				"icon": "fix_all",
+				"title": "Fixing spots",
+				"status": "running",
+				"start": run.entries[0]["creation"],
+				"progress": {"done": len(steps), "total": spots} if spots else None,
+			}
+		)
+	elif finished and not steps:
+		steps.append(
+			{
+				"id": f"{run.id}-none",
+				"icon": "fix_all",
+				"title": "No spot had a fix to run",
+				"status": "done",
+				"start": run.entries[0]["creation"],
+			}
+		)
+	return steps
+
+
+def review_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	steps = []
+	for entry in run.entries:
+		meta, event = entry["meta"], entry["event"]
+		step = {"id": f"{run.id}-{entry['idx_seq']}", "start": entry["creation"], "status": "done"}
+		where = meta.get("where")
+		if event == "review.fixed":
+			step.update(icon="fixed", title=meta.get("title"), summary=join(meta.get("outcome"), where))
+		elif event == "review.fine":
+			step.update(icon="fine", title=meta.get("title"), summary=join("Marked as fine", where))
+		elif event == "review.undo":
+			step.update(icon="undo", title=meta.get("title"), summary="Undid the fix")
+		elif event == "review.error":
+			step.update(icon="error", title="Could not fix a spot", status="error", error=meta.get("error"))
+		else:
+			continue
+		steps.append(step)
+	return steps
+
+
+def assistant_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	return [
+		{
+			"id": f"{run.id}-{entry['idx_seq']}",
+			"icon": "assistant",
+			"title": entry["message"],
+			"status": "done",
+			"start": entry["creation"],
+		}
+		for entry in run.entries
+	]
+
+
+def publish_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	pages = run.entries[0]["meta"].get("pages")
+	return [
+		{
+			"id": f"{run.id}-publish",
+			"icon": "publish",
+			"title": "Published the wiki",
+			"summary": f"Readers can see {plural(pages, 'page')}" if pages else None,
+			"status": "done",
+			"start": run.entries[0]["creation"],
+		}
+	]
+
+
+def legacy_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	"""One plain step per streak of one stage, showing its last message."""
+	blocks: list[list[dict]] = []
+	for entry in run.entries:
+		if blocks and blocks[-1][0]["stage"] == entry["stage"]:
+			blocks[-1].append(entry)
+		else:
+			blocks.append([entry])
+	steps = []
+	for block in blocks:
+		levels = {entry["level"] for entry in block}
+		error = next((entry["message"] for entry in reversed(block) if entry["level"] == "error"), None)
+		steps.append(
+			{
+				"id": f"{run.id}-{block[0]['idx_seq']}",
+				"icon": "earlier",
+				"title": STAGE_LABELS.get(block[0]["stage"], sentence(block[0]["stage"] or "Activity")),
+				"summary": None if error else block[-1]["message"],
+				"error": error,
+				"status": "error" if error else "warn" if "warn" in levels else "done",
+				"start": block[0]["creation"],
+				"end": block[-1]["creation"] if len(block) > 1 else None,
+			}
+		)
+	return steps
+
+
+KINDS = {
+	"import": import_steps,
+	"classify": classify_steps,
+	"build": build_steps,
+	"fix_all": fix_all_steps,
+	"review": review_steps,
+	"assistant": assistant_steps,
+	"publish": publish_steps,
+	"legacy": legacy_steps,
+}
+
+
+# --- Helpers ------------------------------------------------------------------------
+
+
+def load(meta) -> dict:
+	if isinstance(meta, dict):
+		return meta
+	try:
+		return json.loads(meta or "{}") or {}
+	except ValueError:
+		return {}
+
+
+def last_time(run: Run, *events: str):
+	entry = run.last(*events)
+	return entry and entry["creation"]
+
+
+def to_datetime(value) -> datetime:
+	return value if isinstance(value, datetime) else datetime.fromisoformat(str(value))
+
+
+def percent(score: float) -> int:
+	return round(score * 100)
+
+
+def plural(count: int, word: str) -> str:
+	return f"{count} {word if count == 1 else word + 's'}"
+
+
+def sentence(slug: str) -> str:
+	words = slug.replace("_", " ").strip()
+	return words[:1].upper() + words[1:]
+
+
+def join(*parts) -> str | None:
+	return " · ".join(part for part in parts if part) or None

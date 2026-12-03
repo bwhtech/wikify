@@ -201,7 +201,7 @@ def record(
 		content_before=before,
 		content_after=after,
 	)
-	log(imp.name, "info", "assistant", summary)
+	log(imp.name, "info", "assistant", summary, meta={"wiki_document": wiki_document}, event="assistant")
 
 
 def _edit_wiki_page(ctx: Ctx, args: dict) -> str:
