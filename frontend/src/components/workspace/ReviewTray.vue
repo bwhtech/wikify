@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Button, LoadingIndicator, Tooltip, dayjs, dialog, toast } from "frappe-ui";
+import { Badge, Button, LoadingIndicator, Tooltip, dayjs, dialog, toast } from "frappe-ui";
 import SpotActions from "@/components/workspace/SpotActions.vue";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
@@ -366,9 +366,13 @@ const rowFocus =
 				/>
 				<h2
 					data-no-drag
-					class="shrink-0 cursor-default text-base-semibold text-ink-gray-9"
+					class="flex shrink-0 cursor-default items-center gap-1.5 text-base-semibold text-ink-gray-9"
 				>
-					{{ issues.length }} to review
+					Review
+					<Badge :label="String(issues.length)" theme="gray" variant="subtle" />
+					<span class="sr-only">{{
+						issues.length === 1 ? " open spot" : " open spots"
+					}}</span>
 				</h2>
 				<p
 					v-if="summary.blocks"

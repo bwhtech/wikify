@@ -32,7 +32,7 @@ Three parts:
 
 The review tray floats over the wiki pane (section 4).
 
-The tray header carries the counts ("N to review", or "All reviewed"), so the tab bar
+The tray header carries the counts ("Review" with a count, or "All reviewed"), so the tab bar
 stays plain.
 
 ## 2. Wiki pane
@@ -125,7 +125,7 @@ shows one view at a time: the list, a spot, or Done.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ ⠿ 3 to review  1 blocker                     ✦  ⟲  ⌄ │
+│ ⠿ Review (3)  1 blocker                      ✦  ⟲  ⌄ │
 ├━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────┤
 │ ● Table lost its separator row                ✦   p. 12  │
 │ ● Page could not be read                      ✦   p. 19  │
@@ -133,7 +133,8 @@ shows one view at a time: the list, a spot, or Done.
 └──────────────────────────────────────────────────────────┘
 ```
 
-- **Header:** a grip, "N to review" and, when there are any, the blocker count in red.
+- **Header:** a grip, "Review" with the open spot count in a gray badge and, when there
+  are any, the blocker count in red.
   On the right: a wand icon for Auto-fix (tooltip "Auto-fix", or "Fixing X of Y" with a
   spinner while it runs), a history icon that opens Done (tooltip "Done"), and
   collapse.
