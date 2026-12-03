@@ -6,11 +6,12 @@ import {
 	MobileNavItem,
 	MobileShell,
 	Sidebar,
-	SidebarCollapseToggle,
 	SidebarHeader,
 	SidebarItem,
+	Tooltip,
 	formatShortcutLabel,
 	useCall,
+	useShortcut,
 } from "frappe-ui";
 import { computed, h, markRaw, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -130,6 +131,20 @@ const pageScroll = computed(() => !FIXED_HEIGHT_ROUTES.includes(route.name));
 
 const collapsed = ref(localStorage.getItem("sidebar-collapsed") === "true");
 watch(collapsed, (v) => localStorage.setItem("sidebar-collapsed", v));
+// Desk's shortcut for the same thing.
+const SIDEBAR_SHORTCUT = { key: "/", ctrl: true };
+const sidebarToggleLabel = computed(
+	() =>
+		`${collapsed.value ? "Expand" : "Collapse"} sidebar (${formatShortcutLabel(
+			SIDEBAR_SHORTCUT
+		)})`
+);
+useShortcut({
+	...SIDEBAR_SHORTCUT,
+	description: "Toggle sidebar",
+	condition: () => !isMobile.value,
+	handler: () => (collapsed.value = !collapsed.value),
+});
 
 const pageKey = computed(() => `${String(route.name)}:${route.params.name ?? ""}`);
 
@@ -179,40 +194,65 @@ onMounted(initializeTheme);
 		<div v-else class="flex h-full">
 			<DesktopShell class="min-w-0 flex-1" :scroll="pageScroll">
 				<template #sidebar>
-					<!-- SidebarHeader owns its 48px row and gutter, so it lines up with the
+					<!-- Desk's edge handle: the border folds the sidebar to its rail and back,
+					     and a round arrow shows at the foot while the pointer is on the border.
+					     Both overhang the page, so they sit beside the Sidebar, which clips. -->
+					<div class="relative z-20 flex h-full">
+						<!-- SidebarHeader owns its 48px row and gutter, so it lines up with the
 					     page header; only the list and the footer get the px-2 gutter. -->
-					<Sidebar v-model:collapsed="collapsed" class="border-r border-outline-gray-1">
-						<SidebarHeader
-							:title="header.title"
-							:subtitle="header.subtitle"
-							:menu-items="header.menuItems"
-							logo="/assets/wikify/images/logo.svg"
-						/>
-						<nav
-							v-for="section in sections"
-							:key="section.label"
-							class="mt-1 flex flex-col gap-0.5 px-2"
+						<Sidebar
+							v-model:collapsed="collapsed"
+							class="border-r border-outline-gray-1"
 						>
-							<SidebarItem
-								v-for="item in section.items"
-								:key="item.label"
-								:label="item.label"
-								:icon="item.icon"
-								:to="item.to"
-								:active="item.isActive"
-								:suffix="item.suffix"
-								@click="item.onClick"
+							<SidebarHeader
+								:title="header.title"
+								:subtitle="header.subtitle"
+								:menu-items="header.menuItems"
+								logo="/assets/wikify/images/logo.svg"
 							/>
-							<SidebarItem
-								label="Assistant"
-								icon="lucide-sparkles"
-								@click="agentPanel.open = !agentPanel.open"
-							/>
-						</nav>
-						<div class="mt-auto px-2 pb-2">
-							<SidebarCollapseToggle />
-						</div>
-					</Sidebar>
+							<nav
+								v-for="section in sections"
+								:key="section.label"
+								class="mt-1 flex flex-col gap-0.5 px-2"
+							>
+								<SidebarItem
+									v-for="item in section.items"
+									:key="item.label"
+									:label="item.label"
+									:icon="item.icon"
+									:to="item.to"
+									:active="item.isActive"
+									:suffix="item.suffix"
+									@click="item.onClick"
+								/>
+								<SidebarItem
+									label="Assistant"
+									icon="lucide-sparkles"
+									@click="agentPanel.open = !agentPanel.open"
+								/>
+							</nav>
+						</Sidebar>
+						<div
+							class="peer absolute inset-y-0 -right-1 w-2 after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-outline-gray-3"
+							:class="collapsed ? 'cursor-e-resize' : 'cursor-w-resize'"
+							aria-hidden="true"
+							@click="collapsed = !collapsed"
+						/>
+						<Tooltip :text="sidebarToggleLabel" placement="right">
+							<button
+								type="button"
+								class="pointer-events-none absolute -right-3 bottom-4 grid size-6 place-items-center rounded-full border border-outline-gray-2 bg-surface-base text-ink-gray-6 opacity-0 shadow-sm transition-opacity hover:pointer-events-auto hover:bg-surface-gray-2 hover:text-ink-gray-8 hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 peer-hover:pointer-events-auto peer-hover:opacity-100"
+								:aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+								@click="collapsed = !collapsed"
+							>
+								<span
+									class="lucide-chevron-left size-3 transition-transform duration-300"
+									:class="collapsed && 'rotate-180'"
+									aria-hidden="true"
+								/>
+							</button>
+						</Tooltip>
+					</div>
 				</template>
 
 				<router-view :key="pageKey" :route="visibleRoute" />
