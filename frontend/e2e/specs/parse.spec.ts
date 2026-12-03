@@ -174,10 +174,11 @@ test.describe("parse", () => {
 				const title = `${RETRY_PREFIX} retry`;
 				const importName = await failedImport(api, title);
 				await page.goto(`/wikify/import/${importName}`);
-				await expect(page.getByText("This document could not be processed")).toBeVisible();
+				await expect(page.getByText("The import stopped before it finished")).toBeVisible();
+				await expect(page.getByRole("button", { name: "Retry", exact: true })).toHaveCount(2);
 
-				await page.getByRole("button", { name: "Retry", exact: true }).click();
-				await expect(page.getByText("Building the wiki draft")).toBeVisible();
+				await page.getByRole("button", { name: "Retry", exact: true }).first().click();
+				await expect(page.getByText(/^(Waiting to start|Building the wiki draft)$/)).toBeVisible();
 				expect(await api.getValue("Wikify Import", importName, "error")).toBeFalsy();
 
 				const done = await waitForImport(api, importName, "In Review", QUEUE_WAIT + PARSE_TIMEOUT);

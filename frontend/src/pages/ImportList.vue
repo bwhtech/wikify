@@ -4,7 +4,7 @@ import { Badge, Button, Dropdown, Progress, Skeleton, toast, useList } from "fra
 import { useSocket } from "@/socket";
 import { usePdfUpload } from "@/composables/usePdfUpload";
 import UploadQueue from "@/components/UploadQueue.vue";
-import { statusTheme, isActive } from "@/utils/status";
+import { displayStatus, isActive, statusTheme } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 
 // Project-scoped document cards, embedded in ProjectDetail. The header + New Document
@@ -22,6 +22,7 @@ const imports = useList({
 		"thumbnail",
 		"status",
 		"stage_progress",
+		"started_at",
 		"page_count",
 		"modified",
 	],
@@ -39,6 +40,8 @@ function onProgress(payload) {
 		return;
 	}
 	row.stage_progress = payload.percent;
+	// The job stamps started_at before it sends progress, so the card stops saying Queued.
+	row.started_at ||= new Date().toISOString();
 	if (payload.status) row.status = payload.status;
 }
 
@@ -220,12 +223,12 @@ function actions(row) {
 						</p>
 						<div class="flex items-center gap-2">
 							<Badge
-								:label="row.status"
-								:theme="statusTheme(row.status)"
+								:label="displayStatus(row)"
+								:theme="statusTheme(displayStatus(row))"
 								variant="subtle"
 							/>
 							<Progress
-								v-if="isActive(row.status)"
+								v-if="displayStatus(row) === 'Processing'"
 								:value="row.stage_progress || 0"
 								size="sm"
 								class="flex-1"

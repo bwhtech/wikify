@@ -15,7 +15,7 @@ import {
 } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useSocket } from "@/socket";
-import { statusTheme, isActive } from "@/utils/status";
+import { displayStatus, statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { plural } from "@/utils/format";
 import ActivityTab from "@/components/activity/ActivityTab.vue";
@@ -59,6 +59,26 @@ watch(
 );
 
 const status = computed(() => imp.doc?.status);
+const shownStatus = computed(() => displayStatus(imp.doc));
+
+// A job that died never reports back, and the scheduled check may be off, so the page asks
+// once when it opens.
+const stalledCheck = useCall({
+	url: "/api/v2/method/wikify.api.imports.check_stalled",
+	method: "POST",
+	immediate: false,
+});
+let checkedStalled = false;
+watch(
+	() => status.value === "Processing",
+	async (processing) => {
+		if (!processing || checkedStalled) return;
+		checkedStalled = true;
+		await stalledCheck.submit({ import_name: props.name });
+		if (stalledCheck.data) imp.reload();
+	},
+	{ immediate: true }
+);
 function confirmDelete() {
 	const project = imp.doc?.project;
 	confirmDeleteDocument({
@@ -263,22 +283,21 @@ onUnmounted(() => {
 				</h1>
 				<Badge
 					v-if="status"
-					:label="status"
-					:theme="statusTheme(status)"
+					:label="shownStatus"
+					:theme="statusTheme(shownStatus)"
 					variant="subtle"
 					class="shrink-0"
 				/>
-				<Progress
-					v-if="isActive(status)"
-					:value="imp.doc?.stage_progress || 0"
-					size="sm"
-					class="w-16 shrink-0 sm:w-40"
-				/>
-				<span
-					v-if="isActive(status)"
-					class="hidden truncate text-sm text-ink-gray-5 lg:block"
-					>{{ imp.doc?.stage_label }}</span
-				>
+				<template v-if="shownStatus === 'Processing'">
+					<Progress
+						:value="imp.doc?.stage_progress || 0"
+						size="sm"
+						class="w-16 shrink-0 sm:w-40"
+					/>
+					<span class="hidden truncate text-sm text-ink-gray-5 lg:block">{{
+						imp.doc?.stage_label
+					}}</span>
+				</template>
 			</div>
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
@@ -324,6 +343,8 @@ onUnmounted(() => {
 					:imp="imp.doc"
 					:review="review"
 					@changed="onReviewChanged"
+					@retry="retry"
+					@show-raw="showRaw = true"
 				/>
 				<ActivityTab
 					v-else

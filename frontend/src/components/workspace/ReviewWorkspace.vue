@@ -17,7 +17,7 @@ const props = defineProps({
 	// The get_review call.
 	review: { type: Object, required: true },
 });
-const emit = defineEmits(["changed"]);
+const emit = defineEmits(["changed", "retry", "show-raw"]);
 const route = useRoute();
 const router = useRouter();
 
@@ -144,6 +144,8 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				v-if="status === 'Processing' || status === 'Failed'"
 				class="h-full overflow-y-auto"
 				:imp="imp"
+				@retry="emit('retry')"
+				@show-raw="emit('show-raw')"
 			/>
 			<WikiPane
 				v-else

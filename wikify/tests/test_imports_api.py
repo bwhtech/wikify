@@ -31,6 +31,11 @@ def _files(n: int) -> list[dict]:
 
 class TestImportsApi(FrappeTestCase):
 	def setUp(self):
+		# retry() and publish() write a log line, which commits; without this each run left its
+		# imports behind, stuck in Processing.
+		commit = patch("frappe.db.commit")
+		commit.start()
+		self.addCleanup(commit.stop)
 		self.project = frappe.get_doc(
 			{
 				"doctype": "Wikify Project",
@@ -189,10 +194,10 @@ class TestImportsApi(FrappeTestCase):
 		):
 			imports_api.retry(name)
 
-		status, error, document = frappe.db.get_value(
-			"Wikify Import", name, ["status", "error", "source_document"]
+		status, error, document, started_at = frappe.db.get_value(
+			"Wikify Import", name, ["status", "error", "source_document", "started_at"]
 		)
-		self.assertEqual((status, error, document), ("Processing", None, None))
+		self.assertEqual((status, error, document, started_at), ("Processing", None, None, None))
 		self.assertFalse(frappe.db.exists("Source Document", old_document))
 		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.parse.run")
 		self.assertEqual(enqueue.call_args.kwargs["job_id"], import_job_id(name))

@@ -1,23 +1,33 @@
 <script setup>
 import { computed } from "vue";
-import { Alert, LoadingIndicator, Progress } from "frappe-ui";
+import { Alert, Button, LoadingIndicator, Progress } from "frappe-ui";
 
 const props = defineProps({
 	imp: { type: Object, required: true },
 });
+const emit = defineEmits(["retry", "show-raw"]);
 
 const STEPS = [
-	{ label: "Parsing", match: /^(Queued|Parsing|Removing)/ },
-	{ label: "Improving pages", match: /^Improv/ },
-	{ label: "Sorting sections", match: /^(Building section|Classif)/ },
-	{ label: "Building wiki", match: /^(Building wiki|Preparing wiki|Resolving)/ },
+	{ label: "Read the pages", match: /^(Queued|Parsing|Removing)/ },
+	{ label: "Improve the pages", match: /^Improv/ },
+	{ label: "Sort the sections", match: /^(Building section|Classif)/ },
+	{ label: "Build the wiki", match: /^(Building wiki|Preparing wiki|Resolving)/ },
 ];
+// The job stamps started_at as it begins; until then no step is running.
+const queued = computed(() => !props.imp.started_at);
 const currentStep = computed(() =>
-	Math.max(
-		0,
-		STEPS.findIndex((step) => step.match.test(props.imp.stage_label || ""))
-	)
+	queued.value
+		? -1
+		: Math.max(
+				0,
+				STEPS.findIndex((step) => step.match.test(props.imp.stage_label || ""))
+		  )
 );
+// A plain message is shown as is; a traceback is left for Show details.
+const failure = computed(() => {
+	const error = props.imp.error || "";
+	return error && !error.startsWith("Traceback") ? error : "No wiki was built.";
+});
 </script>
 
 <template>
@@ -26,15 +36,38 @@ const currentStep = computed(() =>
 			v-if="imp.status === 'Failed'"
 			theme="red"
 			:dismissible="false"
-			title="This document could not be processed"
-			description="No wiki was built. The error is on the Activity tab. Retry parses the PDF again."
-		/>
+			title="The import stopped before it finished"
+			:description="failure"
+		>
+			<template #footer>
+				<div class="mt-3 flex gap-2">
+					<Button
+						variant="solid"
+						size="sm"
+						icon-left="lucide-rotate-ccw"
+						label="Retry"
+						@click="emit('retry')"
+					/>
+					<Button size="sm" label="Show details" @click="emit('show-raw')" />
+				</div>
+			</template>
+		</Alert>
 		<template v-else>
 			<div class="space-y-4 rounded-md border border-outline-gray-1 p-5">
 				<div class="flex items-center gap-2">
-					<LoadingIndicator class="size-4 text-ink-gray-6" />
-					<p class="text-base font-medium text-ink-gray-8">Building the wiki draft</p>
+					<span
+						v-if="queued"
+						class="lucide-clock size-4 text-ink-gray-6"
+						aria-hidden="true"
+					/>
+					<LoadingIndicator v-else class="size-4 text-ink-gray-6" />
+					<p class="text-base font-medium text-ink-gray-8">
+						{{ queued ? "Waiting to start" : "Building the wiki draft" }}
+					</p>
 				</div>
+				<p v-if="queued" class="text-p-sm text-ink-gray-5">
+					It starts as soon as a background worker is free.
+				</p>
 				<ol class="space-y-3">
 					<li
 						v-for="(step, index) in STEPS"
@@ -57,7 +90,11 @@ const currentStep = computed(() =>
 						/>
 						<span
 							class="flex-1 text-base"
-							:class="index > currentStep ? 'text-ink-gray-5' : 'text-ink-gray-8'"
+							:class="
+								index > currentStep || queued
+									? 'text-ink-gray-5'
+									: 'text-ink-gray-8'
+							"
 							>{{ step.label }}</span
 						>
 						<span
@@ -67,7 +104,7 @@ const currentStep = computed(() =>
 						>
 					</li>
 				</ol>
-				<Progress :value="imp.stage_progress || 0" size="sm" />
+				<Progress v-if="!queued" :value="imp.stage_progress || 0" size="sm" />
 			</div>
 			<p class="mt-4 text-p-sm text-ink-gray-5">
 				The wiki opens here when the draft is ready.

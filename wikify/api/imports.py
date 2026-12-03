@@ -5,6 +5,7 @@ from frappe import _
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.engine.generate import publish_wiki
+from wikify.jobs import stalled
 from wikify.jobs._util import IMPORT_JOB_TIMEOUT, import_job_id, log, publish_progress
 
 MAX_BATCH = 25
@@ -80,11 +81,21 @@ def retry(import_name: str) -> str:
 			"stage_progress": 0,
 			"error": None,
 			"source_document": None,
+			# Cleared so the page can tell a queued retry from a running one.
+			"started_at": None,
+			"completed_at": None,
 		}
 	)
 	log(import_name, "info", "parse", "Retrying the import", event="import.retry")
 	_enqueue_parse(import_name)
 	return import_name
+
+
+@frappe.whitelist(methods=["POST"])
+def check_stalled(import_name: str) -> bool:
+	"""Mark the import failed if its job is gone. The page calls this when it opens."""
+	frappe.get_doc("Wikify Import", import_name).check_permission("read")
+	return stalled.check_import(import_name)
 
 
 @frappe.whitelist(methods=["POST"])
