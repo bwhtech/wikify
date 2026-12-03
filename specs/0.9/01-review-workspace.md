@@ -41,7 +41,8 @@ stays plain.
 
 - The `Wiki Document` tree from `wiki.api.wiki_space.get_wiki_tree`, as the 0.8 Wiki
   tab shows it.
-- A dot marks a page with open spots. Amber for `review`, red for `blocks`.
+- A dot marks a page with open spots. Amber for `review`, red for `blocks`. Only while
+  the import is `In Review`.
 - The tree is 220 px wide, under its own 40 px header: the space title, then a
   **Hide tree** icon (tooltip "Hide tree (Ctrl \\)"). When the wiki has one top
   group named after the space, the header stands for it and the group is not listed.
@@ -93,7 +94,8 @@ not drive the wiki: scrolling the PDF never changes the wiki page.
 
 ### Flagged pages
 
-A page is flagged when an open spot lists it in `issue.pages`.
+A page is flagged when an open spot lists it in `issue.pages`, and only while the import
+is `In Review`. Once it is published nobody can act on a spot here, so the PDF stays plain.
 
 | Severity | Outline | Badge |
 |---|---|---|
@@ -301,7 +303,7 @@ after the spot was opened.
 |---|---|---|---|
 | `Processing` | The 0.8 step list and progress bar, centered | Pages appear as `Source Page` rows exist | Hidden |
 | `In Review` | As above | As above | Shown |
-| `Published` | The wiki | As above | Hidden |
+| `Published` | The wiki, no spot dots | Pages, no flags | Hidden |
 | `Failed` | The 0.8 red Alert | As above if pages exist | Hidden |
 
 ## 7. Narrow screens (under 1024 px)

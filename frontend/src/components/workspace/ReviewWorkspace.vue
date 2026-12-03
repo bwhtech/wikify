@@ -28,8 +28,11 @@ const showPdf = computed(() => pdfOpen.value && !isNarrow.value && props.imp?.so
 
 const status = computed(() => props.imp?.status);
 const issues = computed(() => sortIssues(props.review.data?.issues || []));
-const flagged = computed(() => flaggedPages(issues.value));
-const showTray = computed(() => status.value === "In Review" && props.review.data);
+const inReview = computed(() => status.value === "In Review");
+// Outside review nobody can act on a spot here, so the tree and the PDF stay plain.
+const marked = computed(() => (inReview.value ? issues.value : []));
+const flagged = computed(() => flaggedPages(marked.value));
+const showTray = computed(() => inReview.value && props.review.data);
 
 const spotId = computed(() => route.query.spot || null);
 const pdfPage = ref(1);
@@ -146,7 +149,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				v-else
 				ref="wikiPane"
 				:wiki-space="imp?.wiki_space"
-				:issues="issues"
+				:issues="marked"
 				:pdf-open="Boolean(showPdf)"
 				:preview="preview"
 				:bottom-space="trayHeight ? trayHeight + 48 : 0"
