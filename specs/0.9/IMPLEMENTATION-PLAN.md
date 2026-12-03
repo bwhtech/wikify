@@ -41,5 +41,5 @@ them with the prototype (variant Quiet).
 | Edit the page in another tab between preview and apply | Apply refuses with the "changed" message. |
 | Hover a low-score page spot | "Preview needs a re-read". Re-read page runs the job, then the new reading previews. |
 | Old link `/import/<name>/overview?spot=<id>` | Lands on the workspace with the spot selected. |
-| Published import | Same workspace, no tray, the published note shows. |
+| Published import | Same workspace, no tray, the header badge says Published. |
 | Phone width (390 px) | No horizontal scroll. The tray docks to the bottom. The PDF opens as a sheet. |

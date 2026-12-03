@@ -8,7 +8,6 @@ import { renderMermaidIn } from "@/utils/mermaid";
 
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
-	status: { type: String, default: null },
 	// Open review spots; a page holding one gets a dot in the tree.
 	issues: { type: Array, default: () => [] },
 	pdfOpen: { type: Boolean, default: true },
@@ -175,16 +174,6 @@ function readTreeOpen() {
 				label="All pages"
 				@click="back"
 			/>
-			<template v-if="status === 'In Review'">
-				<span class="shrink-0 px-1 text-sm text-ink-gray-7">Unpublished draft</span>
-				<span class="hidden truncate text-sm text-ink-gray-5 sm:inline"
-					>Readers cannot see this wiki yet.</span
-				>
-			</template>
-			<span v-else-if="status === 'Published'" class="truncate px-1 text-sm text-ink-gray-7"
-				>Published. Edit pages in the Wiki app.</span
-			>
-			<span v-else class="px-1 text-sm text-ink-gray-7">Wiki</span>
 			<Button
 				v-if="!pdfOpen && !isNarrow"
 				class="ml-auto"

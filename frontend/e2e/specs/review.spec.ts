@@ -231,7 +231,7 @@ test.describe("review", () => {
 
 			await waitForImport(api, run.import, "Published", 60_000);
 			expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);
-			await expect(page.getByText("Edit pages in the Wiki app.")).toBeVisible();
+			await expect(page.getByRole("banner").getByText("Published", { exact: true })).toBeVisible();
 			await expect(page.getByRole("region", { name: "Review spots" })).toHaveCount(0);
 			await expect(page.getByRole("link", { name: "Open wiki" })).toBeVisible();
 		},

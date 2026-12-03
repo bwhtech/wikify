@@ -51,8 +51,8 @@ stays plain.
 - Rendered by `wikify.api.wiki.render_wiki_page`, as today.
 - The header shows the page title, the section type badge and a link that opens the
   page in the Wiki app.
-- While `In Review`, a one-line note under the header says "Unpublished draft. Readers
-  cannot see this wiki yet."
+- The wiki toolbar has no status note. The header badge shows `In Review` or
+  `Published`.
 - The article has bottom padding equal to the tray height plus 24 px, so the last line
   can scroll above the tray.
 
@@ -282,7 +282,7 @@ after the spot was opened.
 |---|---|---|---|
 | `Processing` | The 0.8 step list and progress bar, centered | Pages appear as `Source Page` rows exist | Hidden |
 | `In Review` | As above | As above | Shown |
-| `Published` | The wiki, with "Published. Edit pages in the Wiki app." | As above | Hidden |
+| `Published` | The wiki | As above | Hidden |
 | `Failed` | The 0.8 red Alert | As above if pages exist | Hidden |
 
 ## 7. Narrow screens (under 1024 px)

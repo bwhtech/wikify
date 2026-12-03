@@ -57,4 +57,4 @@ order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 | D4 | Hover versus click | Hover previews and lets go when the pointer leaves the tray. Click pins the spot: the preview stays until the user applies, skips or presses Escape. |
 | D5 | PDF pane default | Open at 44% of the workspace on desktop. Collapsed on phones. Width and open state are saved per browser. |
 | D6 | Prototype variant | **Quiet**. Atlas and Focus are not built. |
-| D7 | Published imports | Same workspace. The tray is hidden and a note says "Published. Edit pages in the Wiki app." |
+| D7 | Published imports | Same workspace. The tray is hidden. The header badge shows the status, so the wiki pane has no status note. |
