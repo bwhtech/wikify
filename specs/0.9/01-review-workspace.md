@@ -118,20 +118,25 @@ shows one view at a time: the list, a spot, or Done.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│ 3 to review  1 blocker · 2 of 5 done        [Fix all 2]  ⟲  ⌄│
-├──────────────────────────────────────────────────────────┤
-│ ● Table lost its separator row                    p. 12  │
-│ ● Page could not be read                          p. 19  │
+│ ⠿ 3 to review  1 blocker               [Fix all 2]  ⟲  ⌄ │
+├━━━━━━━━━━━━━━━━━━━━━━━───────────────────────────────────┤
+│ ● Table lost its separator row                ✦   p. 12  │
+│ ● Page could not be read                      ✦   p. 19  │
 │ ● Sections have no type yet                    Document  │
 └──────────────────────────────────────────────────────────┘
 ```
 
-- **Header:** "N to review" (or a green check and "All reviewed"), then the blocker
-  count in red and "X of Y done". The meta text is hidden below `sm`. On the right:
-  **Fix all N** (or "Fixing X of Y" with a spinner), a history icon that opens Done
-  (tooltip "Done"), and collapse.
-- **List:** one 36 px row per spot, in the 0.8 sort order: the severity dot, the title
-  and the page. The list scrolls past about 6 rows.
+- **Header:** a grip, "N to review" and, when there are any, the blocker count in red.
+  On the right: **Fix all N** (or "Fixing X of Y" with a spinner), a history icon that
+  opens Done (tooltip "Done"), and collapse.
+- **Progress:** a 2 px green bar on the header's bottom edge fills with done spots out
+  of all spots. It is a `progressbar` labelled "X of Y done", which is also its tooltip.
+- **List:** one 36 px row per spot, in the 0.8 sort order: the severity dot, the title,
+  a wand when Fix all fixes the spot (from the listed spot's `fixable` flag), and the
+  page. The list scrolls past about 6 rows.
+- **All reviewed:** with no open spot, the tray shrinks to a one-line pill: a grip, a
+  green check, "All reviewed", "Publish when ready" (hidden below `sm`) and the history
+  icon. It grows back when a spot opens again.
 
 ### Spot view
 
@@ -174,11 +179,12 @@ amber warning icon with the tooltip "Changed since you reviewed it".
 
 ### Moving the tray
 
-- The header rows are the drag handle. Buttons in them still click. A grabber pill
-  shows at the top center on hover.
+- The header rows are the drag handle, marked by a grip on the left (tooltip "Drag to
+  move. Double-click to dock."). Buttons and the header text (`data-no-drag`) keep their
+  own cursor and do not start a drag.
 - The tray stays 8 px inside the wiki pane, also when it changes height or the window
   resizes.
-- Double-click a header to dock the tray again.
+- Double-click the grip or the empty header space to dock the tray again.
 - The offset from the dock is saved per browser in `wikify.workspace.tray`.
 
 ### Preview and select

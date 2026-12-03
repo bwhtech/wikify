@@ -21,6 +21,7 @@ const showDone = ref(false);
 const summary = computed(() => props.review.summary);
 const done = computed(() => props.review.reviewed);
 const total = computed(() => props.issues.length + done.value.length);
+const allReviewed = computed(() => !props.issues.length && !props.selectedId && !showDone.value);
 const position = computed(() => props.issues.findIndex((issue) => issue.id === props.selectedId));
 
 const spotActions = ref(null);
@@ -171,25 +172,27 @@ function ago(when) {
 }
 
 const handle = "flex h-12 cursor-grab touch-none select-none items-center";
+const grip = "lucide-grip-vertical size-4 shrink-0 text-ink-gray-4";
 const rowFocus =
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3";
 </script>
 
 <template>
 	<section
-		class="group/tray relative w-[36rem] max-w-full overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-base shadow-xl"
+		class="relative max-w-full overflow-hidden border border-outline-gray-2 bg-surface-base shadow-xl"
+		:class="allReviewed ? 'rounded-full' : 'w-[36rem] rounded-6'"
 		aria-label="Review spots"
 		@keydown.esc="onEscape"
 		@mouseleave="emit('hover', null)"
 		@focusout="onFocusOut"
 	>
-		<span
-			class="pointer-events-none absolute top-1 left-1/2 h-1 w-8 -translate-x-1/2 rounded-full bg-surface-gray-4 opacity-0 transition-opacity group-hover/tray:opacity-100"
-			aria-hidden="true"
-		/>
-
 		<template v-if="selectedId">
-			<div data-drag-handle :class="[handle, 'gap-1 px-2']">
+			<div data-drag-handle :class="[handle, 'gap-1 pr-2 pl-1.5']">
+				<span
+					:class="grip"
+					title="Drag to move. Double-click to dock."
+					aria-hidden="true"
+				/>
 				<Button
 					variant="ghost"
 					size="sm"
@@ -234,7 +237,12 @@ const rowFocus =
 		</template>
 
 		<template v-else-if="showDone">
-			<div data-drag-handle :class="[handle, 'gap-2 px-2']">
+			<div data-drag-handle :class="[handle, 'gap-2 pr-2 pl-1.5']">
+				<span
+					:class="grip"
+					title="Drag to move. Double-click to dock."
+					aria-hidden="true"
+				/>
 				<Button
 					variant="ghost"
 					size="sm"
@@ -243,8 +251,12 @@ const rowFocus =
 					tooltip="Back"
 					@click="showDone = false"
 				/>
-				<h2 class="text-base-semibold text-ink-gray-9">Done</h2>
-				<span class="text-sm tabular-nums text-ink-gray-5">{{ done.length }}</span>
+				<h2 data-no-drag class="cursor-default text-base-semibold text-ink-gray-9">
+					Done
+				</h2>
+				<span data-no-drag class="cursor-default text-sm tabular-nums text-ink-gray-5">{{
+					done.length
+				}}</span>
 			</div>
 			<div
 				ref="list"
@@ -316,23 +328,69 @@ const rowFocus =
 			</div>
 		</template>
 
+		<div
+			v-else-if="allReviewed"
+			data-drag-handle
+			class="flex h-10 cursor-grab touch-none select-none items-center gap-2 pr-1.5 pl-1.5"
+		>
+			<span :class="grip" title="Drag to move. Double-click to dock." aria-hidden="true" />
+			<span
+				class="lucide-circle-check size-4 shrink-0 text-ink-green-5"
+				aria-hidden="true"
+			/>
+			<h2 data-no-drag class="shrink-0 cursor-default text-base-semibold text-ink-gray-9">
+				All reviewed
+			</h2>
+			<span
+				data-no-drag
+				class="hidden cursor-default truncate text-sm text-ink-gray-5 sm:inline"
+				>Publish when ready</span
+			>
+			<Button
+				class="ml-1"
+				variant="ghost"
+				size="sm"
+				icon="lucide-history"
+				:label="`Done ${done.length}`"
+				tooltip="Done"
+				@click="showDone = true"
+			/>
+		</div>
+
 		<template v-else>
-			<div data-drag-handle :class="[handle, 'gap-2 pr-2 pl-4']">
+			<div data-drag-handle :class="[handle, 'relative gap-2 pr-2 pl-1.5']">
 				<span
-					v-if="!issues.length"
-					class="lucide-circle-check size-4 shrink-0 text-ink-green-5"
+					:class="grip"
+					title="Drag to move. Double-click to dock."
 					aria-hidden="true"
 				/>
-				<h2 class="shrink-0 text-base-semibold text-ink-gray-9">
-					{{ issues.length ? `${issues.length} to review` : "All reviewed" }}
+				<h2
+					data-no-drag
+					class="shrink-0 cursor-default text-base-semibold text-ink-gray-9"
+				>
+					{{ issues.length }} to review
 				</h2>
-				<p class="hidden min-w-0 truncate text-sm text-ink-gray-5 sm:block">
-					<template v-if="summary.blocks">
-						<span class="text-ink-red-5">{{ plural(summary.blocks, "blocker") }}</span>
-						·
-					</template>
-					{{ done.length }} of {{ total }} done
+				<p
+					v-if="summary.blocks"
+					data-no-drag
+					class="min-w-0 cursor-default truncate text-sm text-ink-red-5"
+				>
+					{{ plural(summary.blocks, "blocker") }}
 				</p>
+				<div
+					class="absolute inset-x-0 bottom-0 h-0.5 bg-surface-gray-2"
+					role="progressbar"
+					aria-valuemin="0"
+					:aria-valuemax="total"
+					:aria-valuenow="done.length"
+					:aria-label="`${done.length} of ${total} done`"
+					:title="`${done.length} of ${total} done`"
+				>
+					<div
+						class="h-full bg-surface-green-5 transition-[width]"
+						:style="{ width: `${(done.length / total) * 100}%` }"
+					/>
+				</div>
 				<div class="ml-auto flex shrink-0 items-center gap-1">
 					<div
 						v-if="fixing"
@@ -396,13 +454,17 @@ const rowFocus =
 					<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
 						{{ issue.title }}
 					</span>
+					<template v-if="issue.fixable">
+						<span
+							class="lucide-wand-sparkles size-3.5 shrink-0 text-ink-gray-5"
+							aria-hidden="true"
+						/>
+						<span class="sr-only">Fix all fixes this.</span>
+					</template>
 					<span class="w-16 shrink-0 text-right text-sm tabular-nums text-ink-gray-5">
 						{{ issueLocation(issue) }}
 					</span>
 				</button>
-				<p v-if="!issues.length" class="px-2.5 py-2 text-p-sm text-ink-gray-6">
-					Nothing left to review. Publish when you are ready.
-				</p>
 			</div>
 		</template>
 	</section>

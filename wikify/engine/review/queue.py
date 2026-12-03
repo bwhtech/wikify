@@ -87,20 +87,22 @@ class ReviewQueue:
 		}
 
 	def fixable(self) -> list[dict]:
-		"""Open spots whose suggested fix Fix all can run: it edits the wiki, sets a value
-		that needs no choice, or re-reads the page first."""
+		return [found for found in self.open if self.is_fixable(found)]
+
+	def is_fixable(self, found: dict) -> bool:
+		"""Fix all can run the suggested fix: it edits the wiki, sets a value that needs no
+		choice, or re-reads the page first."""
 		from wikify.engine.review.actions import ACTIONS
 
-		spots = []
-		for found in self.open:
-			option = self.recommended(found)
-			if option and (
+		option = self.recommended(found)
+		return bool(
+			option
+			and (
 				option["make"]
 				or option["id"] == "reparse"
 				or (option["id"] in ACTIONS and not option["options"])
-			):
-				spots.append(found)
-		return spots
+			)
+		)
 
 	def recommended(self, found: dict) -> dict | None:
 		return next((s for s in self.suggestions(found) if s["recommended"]), None)
@@ -135,7 +137,11 @@ class ReviewQueue:
 
 	def _listed(self, found: dict) -> dict:
 		recommended = self.recommended(found)
-		return {**found, "suggested": recommended["label"] if recommended else None}
+		return {
+			**found,
+			"suggested": recommended["label"] if recommended else None,
+			"fixable": self.is_fixable(found),
+		}
 
 	def row(self, found: dict) -> dict | None:
 		rows = {"Source Page": self.pages, "Source Section": self.sections}.get(

@@ -260,6 +260,7 @@ class TestReviewApi(ReviewFixture):
 		self.assertEqual(result["summary"], {"pages": 3, "open": 1, "blocks": 1, "reviewed": 0, "fixable": 1})
 		self.assertEqual(result["issues"][0]["target"]["wiki_document"], self.wiki)
 		self.assertEqual(result["issues"][0]["suggested"], "Use the vision model version")
+		self.assertTrue(result["issues"][0]["fixable"])
 
 	def test_issue_detail_lists_the_fixes(self):
 		detail = review_api.get_issue(self.imp.name, self.issue_id)

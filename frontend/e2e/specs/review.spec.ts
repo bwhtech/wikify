@@ -176,19 +176,20 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-08 the tray drags by its header, stays inside the wiki pane, remembers its place and docks on double-click",
+		"R-08 the tray drags by its grip, stays inside the wiki pane, remembers its place and docks on double-click",
 		{ tag: ["@functional", "@review"] },
 		async ({ page }) => {
 			await page.goto(`/wikify/import/${run.import}/wiki`);
 			const tray = page.getByRole("region", { name: "Review spots" });
 			const heading = tray.getByRole("heading", { level: 2 });
+			const grip = tray.getByTitle("Drag to move. Double-click to dock.");
 			const pane = tray.locator("xpath=ancestor::div[contains(@class, 'relative')][1]");
 			const docked = await tray.boundingBox();
 
 			async function dragBy(dx: number, dy: number) {
-				const grip = await heading.boundingBox();
-				const x = grip.x + grip.width / 2;
-				const y = grip.y + grip.height / 2;
+				const box = await grip.boundingBox();
+				const x = box.x + box.width / 2;
+				const y = box.y + box.height / 2;
 				await page.mouse.move(x, y);
 				await page.mouse.down();
 				await page.mouse.move(x + dx, y + dy, { steps: 5 });
@@ -210,7 +211,7 @@ test.describe("review", () => {
 			await expect(heading).toBeVisible();
 			expect((await tray.boundingBox()).y).toBeCloseTo(clamped.y, 0);
 
-			await heading.dblclick();
+			await grip.dblclick();
 			const back = await tray.boundingBox();
 			expect(back.x).toBeCloseTo(docked.x, 0);
 			expect(back.y).toBeCloseTo(docked.y, 0);

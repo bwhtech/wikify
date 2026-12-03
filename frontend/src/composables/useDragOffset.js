@@ -2,6 +2,8 @@ import { ref } from "vue";
 import { useEventListener, useResizeObserver } from "@vueuse/core";
 
 const MARGIN = 8;
+// Controls and the text inside a handle keep their own cursor and do not start a drag.
+const NOT_A_HANDLE = "button, a, input, select, textarea, [data-no-drag]";
 
 // Offset of a docked panel that the user drags by its [data-drag-handle] rows, kept inside the
 // boundary and saved per browser.
@@ -24,7 +26,7 @@ export function useDragOffset(panel, boundary, storageKey) {
 
 	function onPointerDown(event) {
 		const onHandle = event.target.closest("[data-drag-handle]");
-		const onControl = event.target.closest("button, a, input, select, textarea");
+		const onControl = event.target.closest(NOT_A_HANDLE);
 		if (event.button !== 0 || !onHandle || onControl) return;
 		event.preventDefault();
 		start = { pointerX: event.clientX, pointerY: event.clientY, ...offset.value };
@@ -47,7 +49,7 @@ export function useDragOffset(panel, boundary, storageKey) {
 	function onDoubleClick(event) {
 		// Pointer capture retargets the click to the panel, so look up what is under the pointer.
 		const target = document.elementFromPoint(event.clientX, event.clientY);
-		if (!target?.closest("[data-drag-handle]") || target.closest("button")) return;
+		if (!target?.closest("[data-drag-handle]") || target.closest(NOT_A_HANDLE)) return;
 		offset.value = { x: 0, y: 0 };
 		save();
 	}
