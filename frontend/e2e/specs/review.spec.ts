@@ -76,7 +76,7 @@ test.describe("review", () => {
 			await expect(selected.getByText("A table lost its header line")).toBeVisible();
 			await expect(page).toHaveURL(new RegExp(`spot=${spot.replace(":", "(:|%3A)")}`));
 			await expect(added.first()).toBeVisible();
-			await expect(page.getByText("Blocks publish").first()).toBeVisible();
+			await expect(page.getByRole("group", { name: "Selected spot" }).getByText("Blocks publishing", { exact: true })).toBeVisible();
 
 			await selected.getByRole("button", { name: "Apply fix" }).click();
 			await expect(page.getByText("Fixed on the wiki")).toBeVisible();

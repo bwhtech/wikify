@@ -152,15 +152,29 @@ function attachAgentContext(found) {
 		</p>
 		<div v-else-if="issue" class="space-y-3">
 			<div>
-				<div class="flex items-center gap-2">
-					<Badge
-						v-if="editable"
-						variant="subtle"
-						size="sm"
-						:theme="issue.severity === 'blocks' ? 'red' : 'amber'"
-						:label="issue.severity === 'blocks' ? 'Blocks publishing' : 'Worth a look'"
-					/>
-					<span class="min-w-0 truncate text-sm text-ink-gray-5">{{ location }}</span>
+				<div class="flex min-w-0 items-center gap-1.5 text-sm">
+					<template v-if="editable">
+						<span
+							class="size-2 shrink-0 rounded-full"
+							:class="
+								issue.severity === 'blocks'
+									? 'bg-surface-red-6'
+									: 'bg-surface-amber-7'
+							"
+							aria-hidden="true"
+						/>
+						<span
+							class="shrink-0"
+							:class="
+								issue.severity === 'blocks' ? 'text-ink-red-6' : 'text-ink-amber-6'
+							"
+							>{{
+								issue.severity === "blocks" ? "Blocks publishing" : "Needs review"
+							}}</span
+						>
+						<span class="text-ink-gray-4" aria-hidden="true">·</span>
+					</template>
+					<span class="min-w-0 truncate text-ink-gray-5">{{ location }}</span>
 				</div>
 				<h3 class="mt-2 text-lg font-semibold text-ink-gray-9">{{ issue.title }}</h3>
 				<p class="mt-1 text-p-sm text-ink-gray-6 [overflow-wrap:anywhere]">
@@ -243,9 +257,6 @@ function attachAgentContext(found) {
 						</div>
 					</template>
 				</div>
-				<p v-else class="text-p-sm text-ink-gray-5">
-					No automatic fix for this one. Mark it as fine, or ask the assistant.
-				</p>
 
 				<div class="flex flex-wrap items-center gap-2">
 					<Button

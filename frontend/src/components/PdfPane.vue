@@ -16,7 +16,7 @@ const current = defineModel("page", { type: Number, default: 1 });
 
 const A4_RATIO = "210 / 297";
 const FLAG = {
-	blocks: { label: "Blocks publish", theme: "red", ring: "ring-outline-red-3" },
+	blocks: { label: "Blocks publishing", theme: "red", ring: "ring-outline-red-3" },
 	review: { label: "Needs review", theme: "amber", ring: "ring-outline-amber-3" },
 };
 

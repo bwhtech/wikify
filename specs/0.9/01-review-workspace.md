@@ -97,7 +97,7 @@ A page is flagged when an open spot lists it in `issue.pages`.
 
 | Severity | Outline | Badge |
 |---|---|---|
-| `blocks` | 2 px red | "Blocks publish" |
+| `blocks` | 2 px red | "Blocks publishing" |
 | `review` | 2 px amber | "Needs review" |
 
 Clicking the badge selects a spot in the tray (section 4): the spot about that exact
@@ -154,7 +154,7 @@ Selecting a spot replaces the list.
 ┌──────────────────────────────────────────────────────────┐
 │ ← All spots                                  2 of 3  ‹ › │
 ├──────────────────────────────────────────────────────────┤
-│ [Worth a look]  Gluconeogenesis · p. 19                  │
+│ ● Needs review · Gluconeogenesis · p. 19                 │
 │ We could not get a good read of this page                │
 │ The call to the vision model failed, so ...              │
 │ ◉ Re-read the page with the vision model      Suggested │
@@ -165,8 +165,9 @@ Selecting a spot replaces the list.
 
 - **Header:** **All spots** goes back to the list. "N of M" with previous and next
   buttons steps through the open spots.
-- **Body:** a severity badge ("Blocks publishing" or "Worth a look"), the section and
-  page, the title and the reason.
+- **Body:** the severity as a colored dot and text, the same dot as the list row (red
+  "Blocks publishing" or amber "Needs review"), then the section and page, the title
+  and the reason.
 - **Fixes:** one radio row per suggestion. With a single fix, the row shows a wand
   instead of a radio and no **Suggested** badge. A fix with `options` shows a "Page
   type" select under it. An `on_request` fix shows the re-read instruction and
