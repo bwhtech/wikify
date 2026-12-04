@@ -244,7 +244,7 @@ function actions(row) {
 				<!-- A running job is still writing this document's rows; the server refuses the delete. -->
 				<Dropdown v-if="!isActive(row.status)" :options="actions(row)" placement="right">
 					<button
-						class="absolute top-2 right-2 rounded bg-surface-white p-1 text-ink-gray-6 shadow-sm hover:bg-surface-gray-2 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100 sm:aria-expanded:opacity-100"
+						class="absolute top-2 right-2 rounded bg-surface-white p-1 text-ink-gray-6 shadow-sm hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
 						aria-label="Document actions"
 					>
 						<span class="lucide-more-horizontal size-4" aria-hidden="true" />

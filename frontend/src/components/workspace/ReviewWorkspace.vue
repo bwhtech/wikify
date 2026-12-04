@@ -8,7 +8,7 @@ import WikiPane from "@/components/workspace/WikiPane.vue";
 import { flaggedPages, sortIssues } from "@/components/review/meta";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { useDragOffset } from "@/composables/useDragOffset";
-import { useFixPreview } from "@/composables/useFixPreview";
+import { HOVER_DELAY, useFixPreview } from "@/composables/useFixPreview";
 import { usePaneSplit } from "@/composables/usePaneSplit";
 
 const props = defineProps({
@@ -40,6 +40,7 @@ const regions = ref([]);
 const hoverId = ref(null);
 const chosenFix = ref("");
 let pageBeforeHover = null;
+let hoverTimer = null;
 
 const previewTarget = computed(() => {
 	if (hoverId.value && hoverId.value !== spotId.value)
@@ -50,19 +51,24 @@ const previewTarget = computed(() => {
 const { preview, refresh: refreshPreview } = useFixPreview(props.importName, previewTarget);
 watch(() => props.review.data, refreshPreview);
 
+// Waits like the preview does, so sweeping the list does not turn the PDF on every row.
 function hoverSpot(id) {
+	clearTimeout(hoverTimer);
+	hoverId.value = id;
 	const issue = id && issues.value.find((found) => found.id === id);
 	if (issue?.first_page) {
-		pageBeforeHover ??= pdfPage.value;
-		showPdfPage(issue.first_page);
+		hoverTimer = setTimeout(() => {
+			pageBeforeHover ??= pdfPage.value;
+			showPdfPage(issue.first_page);
+		}, HOVER_DELAY);
 	} else if (!id && pageBeforeHover != null) {
 		showPdfPage(pageBeforeHover);
 		pageBeforeHover = null;
 	}
-	hoverId.value = id;
 }
 
 function selectSpot(id) {
+	clearTimeout(hoverTimer);
 	pageBeforeHover = null;
 	chosenFix.value = "";
 	const issue = issues.value.find((found) => found.id === id);
@@ -127,7 +133,10 @@ watch(trayBox, (box, before) => {
 	if (box) trayObserver.observe(box);
 	else trayHeight.value = 0;
 });
-onBeforeUnmount(() => trayObserver.disconnect());
+onBeforeUnmount(() => {
+	trayObserver.disconnect();
+	clearTimeout(hoverTimer);
+});
 
 defineExpose({ reload: () => wikiPane.value?.reload() });
 </script>
@@ -165,7 +174,11 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				<div
 					ref="trayBox"
 					class="pointer-events-auto max-w-full"
-					:class="trayDragging && 'select-none [&_*]:!cursor-grabbing'"
+					:class="
+						trayDragging
+							? 'select-none [&_*]:!cursor-grabbing'
+							: 'transition-transform duration-200 ease-out-strong motion-reduce:transition-none'
+					"
 					:style="{ transform: `translate(${trayOffset.x}px, ${trayOffset.y}px)` }"
 					@pointerdown="trayDrag.onPointerDown"
 					@pointermove="trayDrag.onPointerMove"

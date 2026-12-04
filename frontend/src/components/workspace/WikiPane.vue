@@ -10,6 +10,7 @@ import {
 	useCall,
 	useShortcut,
 } from "frappe-ui";
+import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { setWikiPage } from "@/data/agentContext";
 import { renderMermaidIn } from "@/utils/mermaid";
@@ -129,16 +130,17 @@ watch(
 const shown = computed(() => props.preview || page.data);
 const body = ref(null);
 const article = ref(null);
+const reducedMotion = usePreferredReducedMotion();
 watch(
 	() => shown.value?.html,
 	async () => {
 		await nextTick();
 		await renderMermaidIn(body.value);
-		if (props.preview) {
-			body.value
-				?.querySelector(".wikify-change")
-				?.scrollIntoView({ behavior: "smooth", block: "start" });
-		}
+		if (!props.preview) return;
+		const smooth = !props.preview.hover && reducedMotion.value !== "reduce";
+		body.value
+			?.querySelector(".wikify-change")
+			?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
 	}
 );
 
@@ -226,7 +228,7 @@ function readTreeOpen() {
 						:class="
 							node.name === selected
 								? 'bg-surface-gray-3 text-ink-gray-9'
-								: 'text-ink-gray-7 hover:bg-surface-gray-2'
+								: 'text-ink-gray-7 hover:bg-surface-gray-2 active:bg-surface-gray-3'
 						"
 						:style="{ paddingLeft: `${0.5 + node.depth * 0.75}rem` }"
 						:aria-current="node.name === selected ? 'page' : undefined"

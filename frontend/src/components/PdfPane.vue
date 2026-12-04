@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { Badge, Button, TextInput, useList } from "frappe-ui";
+import { usePreferredReducedMotion } from "@vueuse/core";
 
 const props = defineProps({
 	sourceDocument: { type: String, default: null },
@@ -33,6 +34,7 @@ const count = computed(() => pages.data?.length || 0);
 const pageRatio = ref(null);
 const shownPages = computed(() => (pageRatio.value ? pages.data || [] : []));
 
+const reducedMotion = usePreferredReducedMotion();
 const scroller = ref(null);
 const visible = new Map();
 let shown = current.value;
@@ -99,7 +101,7 @@ function scrollTo(pageNo, behavior = "auto") {
 function step(delta) {
 	const pageNo = Math.min(Math.max(current.value + delta, 1), count.value || 1);
 	current.value = pageNo;
-	scrollTo(pageNo, "smooth");
+	scrollTo(pageNo, reducedMotion.value === "reduce" ? "auto" : "smooth");
 }
 
 const jumping = ref(false);
@@ -249,9 +251,9 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 					/>
 				</button>
 				<div
-					v-for="(region, index) in regionsOn(page.page_no)"
-					:key="index"
-					class="pointer-events-none absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
+					v-for="region in regionsOn(page.page_no)"
+					:key="region.box.join()"
+					class="region pointer-events-none absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
 					:style="regionStyle(region)"
 					:title="region.label"
 				/>
@@ -262,3 +264,14 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 		</div>
 	</section>
 </template>
+
+<style scoped>
+@keyframes region-in {
+	from {
+		opacity: 0;
+	}
+}
+.region {
+	animation: region-in 150ms ease-out;
+}
+</style>

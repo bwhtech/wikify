@@ -193,7 +193,7 @@ function attachAgentContext(found) {
 							:class="
 								fix.id === choice
 									? 'border-outline-gray-3 bg-surface-base shadow-sm'
-									: 'border-transparent hover:bg-surface-gray-2'
+									: 'border-transparent hover:bg-surface-gray-2 active:bg-surface-gray-3'
 							"
 							@click="choice = fix.id"
 						>

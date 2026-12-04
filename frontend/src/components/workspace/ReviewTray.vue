@@ -17,11 +17,17 @@ const props = defineProps({
 const emit = defineEmits(["select", "clear", "changed", "loaded", "hover", "choose"]);
 
 const expanded = ref(true);
+const settling = ref(false);
 const showDone = ref(false);
 const summary = computed(() => props.review.summary);
 const done = computed(() => props.review.reviewed);
 const total = computed(() => props.issues.length + done.value.length);
 const allReviewed = computed(() => !props.issues.length && !props.selectedId && !showDone.value);
+// Only the moment the last spot clears gets the settle, not a visit or a trip back from Done.
+watch(
+	() => !props.issues.length && !props.selectedId,
+	(finished) => (settling.value = finished)
+);
 const position = computed(() => props.issues.findIndex((issue) => issue.id === props.selectedId));
 
 const spotActions = ref(null);
@@ -180,11 +186,12 @@ const rowFocus =
 <template>
 	<section
 		class="relative max-w-full overflow-hidden border border-outline-gray-2 bg-surface-base shadow-xl"
-		:class="allReviewed ? 'rounded-full' : 'w-[36rem] rounded-6'"
+		:class="[allReviewed ? 'rounded-full' : 'w-[36rem] rounded-6', settling && 'tray-settle']"
 		aria-label="Review spots"
 		@keydown.esc="onEscape"
 		@mouseleave="emit('hover', null)"
 		@focusout="onFocusOut"
+		@animationend.self="settling = false"
 	>
 		<template v-if="selectedId">
 			<div data-drag-handle :class="[handle, 'gap-1 pr-2 pl-1.5']">
@@ -266,7 +273,7 @@ const rowFocus =
 				<div
 					v-for="decision in done"
 					:key="decision.name"
-					class="group flex h-9 items-center gap-2.5 rounded-4 px-2.5 hover:bg-surface-gray-1"
+					class="group flex h-9 items-center gap-2.5 rounded-4 px-2.5 hover:bg-surface-gray-1 has-[[data-spot]:active]:bg-surface-gray-2"
 				>
 					<span
 						class="lucide-check size-3.5 shrink-0 text-ink-gray-4"
@@ -315,8 +322,10 @@ const rowFocus =
 							size="sm"
 							icon="lucide-undo-2"
 							label="Undo"
-							class="sm:opacity-0 sm:focus-visible:opacity-100 sm:group-hover:opacity-100"
-							:class="undoing === decision.name && 'sm:opacity-100'"
+							class="[@media(hover:hover)]:opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
+							:class="
+								undoing === decision.name && '[@media(hover:hover)]:opacity-100'
+							"
 							:loading="undoing === decision.name"
 							@click="undo(decision.name)"
 						/>
@@ -391,8 +400,8 @@ const rowFocus =
 					:title="`${done.length} of ${total} done`"
 				>
 					<div
-						class="h-full bg-surface-green-5 transition-[width]"
-						:style="{ width: `${(done.length / total) * 100}%` }"
+						class="h-full origin-left bg-surface-green-5 transition-transform duration-300 ease-out-strong"
+						:style="{ transform: `scaleX(${done.length / total})` }"
 					/>
 				</div>
 				<div class="ml-auto flex shrink-0 items-center gap-1">
@@ -440,7 +449,7 @@ const rowFocus =
 					v-for="issue in issues"
 					:key="issue.id"
 					data-spot
-					class="flex h-9 w-full items-center gap-2.5 rounded-4 px-2.5 text-left hover:bg-surface-gray-2"
+					class="flex h-9 w-full items-center gap-2.5 rounded-4 px-2.5 text-left hover:bg-surface-gray-2 active:bg-surface-gray-3"
 					:class="rowFocus"
 					@click="select(issue.id)"
 					@mouseenter="emit('hover', issue.id)"
@@ -474,3 +483,26 @@ const rowFocus =
 		</template>
 	</section>
 </template>
+
+<style scoped>
+@keyframes tray-settle {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+@keyframes tray-fade {
+	from {
+		opacity: 0;
+	}
+}
+.tray-settle {
+	transform-origin: bottom center;
+	animation: tray-settle 250ms theme("transitionTimingFunction.out-strong");
+}
+@media (prefers-reduced-motion: reduce) {
+	.tray-settle {
+		animation-name: tray-fade;
+	}
+}
+</style>

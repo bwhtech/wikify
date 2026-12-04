@@ -1,10 +1,11 @@
 import { ref, watch } from "vue";
 import { useCall } from "frappe-ui";
 
-const HOVER_DELAY = 120;
+export const HOVER_DELAY = 120;
 const CACHE_SIZE = 20;
 
 // The wiki page with a fix applied, for `target`: { issueId, suggestion, hover } or null.
+// The result carries `hover` so the page can skip motion the user did not ask for.
 // Writes nothing. Hover targets wait a beat, so sweeping the list does not fetch every row.
 export function useFixPreview(importName, target) {
 	const preview = ref(null);
@@ -26,7 +27,7 @@ export function useFixPreview(importName, target) {
 			return;
 		}
 		if (cache.has(current)) {
-			preview.value = cache.get(current);
+			preview.value = withHover(cache.get(current), next);
 			return;
 		}
 		preview.value = null;
@@ -43,7 +44,7 @@ export function useFixPreview(importName, target) {
 		const found = result.previewable ? result : null;
 		remember(key, found);
 		if (found) remember(`${next.issueId}|${found.suggestion}`, found);
-		preview.value = found;
+		preview.value = withHover(found, next);
 	}
 
 	function remember(key, result) {
@@ -59,4 +60,8 @@ export function useFixPreview(importName, target) {
 	}
 
 	return { preview, refresh };
+}
+
+function withHover(result, target) {
+	return result && { ...result, hover: Boolean(target.hover) };
 }

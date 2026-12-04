@@ -211,9 +211,8 @@ test.describe("review", () => {
 			expect((await tray.boundingBox()).y).toBeCloseTo(clamped.y, 0);
 
 			await grip.dblclick();
-			const back = await tray.boundingBox();
-			expect(back.x).toBeCloseTo(docked.x, 0);
-			expect(back.y).toBeCloseTo(docked.y, 0);
+			await expect.poll(async () => (await tray.boundingBox()).x).toBeCloseTo(docked.x, 0);
+			await expect.poll(async () => (await tray.boundingBox()).y).toBeCloseTo(docked.y, 0);
 		},
 	);
 
