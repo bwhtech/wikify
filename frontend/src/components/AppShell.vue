@@ -157,7 +157,7 @@ onMounted(initializeTheme);
 </script>
 
 <template>
-	<div class="h-screen bg-surface-base text-ink-gray-9">
+	<div class="isolate h-screen bg-surface-base text-ink-gray-9">
 		<!-- Mobile: fixed column with a bottom tab bar; the Sidebar's destinations
 		     become tabs and the user menu moves into a bottom sheet. -->
 		<MobileShell v-if="isMobile">
