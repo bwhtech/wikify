@@ -271,7 +271,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-05 old overview, review, pdf and tree links land on the Wiki tab",
+		"R-05 old overview, review, pdf and tree links land on the Pages tab",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const [issue] = (await review(api)).issues;

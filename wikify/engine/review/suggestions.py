@@ -147,7 +147,7 @@ def type_suggestions(taxonomy: list[str]) -> list[dict]:
 		suggestion(
 			"set_type",
 			"Pick a section type",
-			"Sets the type used by Explore and the Wiki tab.",
+			"Sets the type used by Explore and the Pages tab.",
 			options=taxonomy,
 		)
 	]

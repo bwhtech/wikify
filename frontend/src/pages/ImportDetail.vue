@@ -35,7 +35,7 @@ const router = useRouter();
 const imp = useDoc({ doctype: "Wikify Import", name: props.name });
 
 const tabs = [
-	{ label: "Wiki", key: "wiki" },
+	{ label: "Pages", key: "wiki" },
 	{ label: "Activity", key: "activity" },
 ];
 const tabKeys = tabs.map((t) => t.key);

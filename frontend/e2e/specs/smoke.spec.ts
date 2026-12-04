@@ -95,7 +95,7 @@ test.describe("smoke", () => {
 	);
 
 	test(
-		"S-03 Wiki tab shows the review tray beside the PDF",
+		"S-03 Pages tab shows the review tray beside the PDF",
 		{ tag: ["@smoke", "@review"] },
 		async ({ page, api, fixture }) => {
 			run.project = await createProject(api, NAME);
@@ -117,7 +117,7 @@ test.describe("smoke", () => {
 	);
 
 	test(
-		"S-04 Wiki tab shows the unpublished draft",
+		"S-04 Pages tab shows the unpublished draft",
 		{ tag: ["@smoke", "@wiki"] },
 		async ({ page, api }) => {
 			const pages = await wikiPages(api, run.wikiSpace);
@@ -156,7 +156,7 @@ test.describe("smoke", () => {
 	// Kept in the serial chain: S-07 needs this import unpublished, and a retry of a serial group would
 	// re-run the whole journey. So the test re-sends the prompt once if the model skipped the rename.
 	test(
-		"S-06 assistant renames a wiki page, the Wiki tab updates without a reload",
+		"S-06 assistant renames a wiki page, the Pages tab updates without a reload",
 		{ tag: ["@smoke", "@agent", "@llm"] },
 		async ({ page, api }) => {
 			test.setTimeout(2 * QUEUE_TIMEOUT);

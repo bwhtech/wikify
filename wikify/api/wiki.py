@@ -1,4 +1,4 @@
-"""The Wiki tab: one draft wiki page rendered with the Wiki app's own renderer."""
+"""The Pages tab: one draft wiki page rendered with the Wiki app's own renderer."""
 
 from __future__ import annotations
 
