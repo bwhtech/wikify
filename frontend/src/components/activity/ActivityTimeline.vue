@@ -2,7 +2,7 @@
 import { reactive } from "vue";
 import { Button, LoadingIndicator, Progress, dayjs } from "frappe-ui";
 import StepDetail from "@/components/activity/StepDetail.vue";
-import { clock, duration } from "@/utils/format";
+import { duration } from "@/utils/format";
 
 defineProps({ runs: { type: Array, required: true } });
 const emit = defineEmits(["show-raw", "retry", "open-page"]);
@@ -32,6 +32,11 @@ const circle = {
 	running: "bg-surface-blue-2 text-ink-blue-6",
 	pending: "border border-dashed border-outline-gray-3 text-ink-gray-4",
 };
+
+function took(step) {
+	const text = duration(step.start, step.end);
+	return text === "0s" ? "" : text;
+}
 
 function progressText(step) {
 	const { done, total } = step.progress;
@@ -116,13 +121,9 @@ function progressText(step) {
 							</div>
 							<span
 								class="shrink-0 pt-0.5 text-right text-sm tabular-nums text-ink-gray-5"
+								:title="step.start && dayjs(step.start).format('D MMM, HH:mm:ss')"
 							>
-								<template v-if="step.end">{{
-									duration(step.start, step.end)
-								}}</template>
-								<template v-else-if="step.start && step.status !== 'running'">{{
-									clock(step.start)
-								}}</template>
+								{{ took(step) }}
 							</span>
 							<span
 								v-if="step.detail"

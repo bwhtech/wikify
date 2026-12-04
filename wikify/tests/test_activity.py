@@ -202,6 +202,26 @@ class TestOtherRuns(unittest.TestCase):
 		self.assertEqual(runs[3]["steps"][0]["summary"], "Undid the fix")
 		self.assertEqual(runs[4]["steps"][0]["summary"], "Readers can see 2 pages")
 
+	def test_steps_that_did_work_say_how_long_it_took(self):
+		log = Log().add("review.fixed", {"title": "Heading", "outcome": "Fixed"}, run=None)
+		log.add("review.fix_all", {"spots": 2}, run="f1", minutes=10)
+		log.add("review.fixed", {"title": "Table", "outcome": "Fixed"}, run="f1", minutes=13)
+		log.add("review.fixed", {"title": "List", "outcome": "Fixed"}, run="f1", minutes=14)
+		log.add("publish", {"pages": 2, "started": str(START + timedelta(minutes=19))}, run=None, minutes=20)
+		review, fix_all, publish = fold(log.rows, context())
+		self.assertNotIn("end", review["steps"][0])
+		self.assertEqual(
+			[(step["start"], step["end"]) for step in fix_all["steps"]],
+			[
+				(START + timedelta(minutes=10), START + timedelta(minutes=13)),
+				(START + timedelta(minutes=13), START + timedelta(minutes=14)),
+			],
+		)
+		[step] = publish["steps"]
+		self.assertEqual(
+			(step["start"], step["end"]), (str(START + timedelta(minutes=19)), START + timedelta(minutes=20))
+		)
+
 	def test_the_owner_is_named_when_it_is_someone_else(self):
 		log = Log().add("assistant", {"wiki_document": "w1"}, run=None, owner="ana", message="Renamed a page")
 		[run] = fold(log.rows, context())
@@ -242,6 +262,8 @@ class TestOtherRuns(unittest.TestCase):
 			("parse", "info", "Page 1/1 (text)"),
 			("classify", "info", "Intro → other"),
 			("generate", "error", "Building the wiki failed."),
+			("assistant", "info", "Renamed a page"),
+			("assistant", "info", "Renamed another page"),
 		]:
 			log.rows.append(
 				{
@@ -250,7 +272,7 @@ class TestOtherRuns(unittest.TestCase):
 					"stage": stage,
 					"message": message,
 					"details": None,
-					"creation": START,
+					"creation": START + timedelta(minutes=len(log.rows)),
 					"owner": "me",
 				}
 			)
@@ -258,10 +280,19 @@ class TestOtherRuns(unittest.TestCase):
 		self.assertEqual(run["title"], "Earlier activity")
 		self.assertEqual(
 			titles(run),
-			[("done", "Reading pages"), ("done", "Sorting sections"), ("error", "Building the wiki")],
+			[
+				("done", "Reading pages"),
+				("done", "Sorting sections"),
+				("error", "Building the wiki"),
+				("done", "Assistant"),
+			],
 		)
 		self.assertEqual(run["steps"][0]["summary"], "Page 1/1 (text)")
 		self.assertEqual(run["steps"][2]["error"], "Building the wiki failed.")
+		self.assertEqual(
+			[step["end"] and step["end"] - step["start"] for step in run["steps"]],
+			[timedelta(minutes=1), timedelta(0), timedelta(0), None],
+		)
 
 
 class TestActivityApi(FrappeTestCase):

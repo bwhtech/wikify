@@ -11,6 +11,7 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from itertools import pairwise
 
 GOOD_QUALITY = 0.9
 STALE_AFTER = timedelta(minutes=10)
@@ -406,6 +407,10 @@ def build_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 
 def fix_all_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	steps = review_steps(run, ctx, state)
+	# Spots run one after another, so each starts when the line before it was logged.
+	started = {f"{run.id}-{entry['idx_seq']}": before["creation"] for before, entry in pairwise(run.entries)}
+	for step in steps:
+		step.update(start=started.get(step["id"], step["start"]), end=step["start"])
 	start = (run.first("review.fix_all") or {}).get("meta", {})
 	finished = (run.first("review.fix_all_done") or {}).get("meta", {})
 	spots = start.get("spots", 0)
@@ -467,7 +472,8 @@ def assistant_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 
 
 def publish_steps(run: Run, ctx: Context, state: str) -> list[dict]:
-	pages = run.entries[0]["meta"].get("pages")
+	meta = run.entries[0]["meta"]
+	pages = meta.get("pages")
 	return [
 		{
 			"id": f"{run.id}-publish",
@@ -475,7 +481,8 @@ def publish_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 			"title": "Published the wiki",
 			"summary": f"Readers can see {plural(pages, 'page')}" if pages else None,
 			"status": "done",
-			"start": run.entries[0]["creation"],
+			"start": meta.get("started") or run.entries[0]["creation"],
+			"end": run.entries[0]["creation"] if meta.get("started") else None,
 		}
 	]
 
@@ -501,7 +508,8 @@ def legacy_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 				"error": error,
 				"status": "error" if error else "warn" if "warn" in levels else "done",
 				"start": block[0]["creation"],
-				"end": block[-1]["creation"] if len(block) > 1 else None,
+				# A streak of user actions can span hours of idle time, so only job stages get a length.
+				"end": None if block[0]["stage"] in ("review", "assistant") else block[-1]["creation"],
 			}
 		)
 	return steps

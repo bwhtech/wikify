@@ -131,15 +131,14 @@ test.describe("review", () => {
 		"R-03 clicking a flagged PDF page selects its spot and opens its wiki page",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
-			const issue = (await review(api)).issues.find(
-				(found: { pages: number[]; target: { wiki_document?: string } }) =>
-					found.pages.length && found.target.wiki_document,
-			);
+			const [target] = await leafPages(api);
+			const spot = await breakTable(api, target);
+			const issue = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
 			await page.goto(`/wikify/import/${run.import}/wiki`);
-			await page.getByRole("button", { name: `Review page ${issue.pages[0]}` }).click();
+			await page.getByRole("button", { name: `Review page ${issue.pages[0]}`, exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`page=${issue.target.wiki_document}`));
-			const spot = new URL(page.url()).searchParams.get("spot");
-			const chosen = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
+			const chosenId = new URL(page.url()).searchParams.get("spot");
+			const chosen = (await review(api)).issues.find((found: { id: string }) => found.id === chosenId);
 			expect(chosen.pages).toContain(issue.pages[0]);
 			await expect(page.getByRole("group", { name: "Selected spot" })).toBeVisible();
 		},

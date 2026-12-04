@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from frappe.utils import now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.engine.generate import publish_wiki
@@ -105,13 +106,14 @@ def publish(import_name: str) -> str:
 	if imp.status != "In Review" or not imp.wiki_space:
 		frappe.throw(_("Only a document in review with a draft wiki can be published."))
 
+	started = now_datetime()
 	pages = publish_wiki(imp.wiki_space)
 	log(
 		import_name,
 		"info",
 		"generate",
 		f"Published the wiki ({pages} pages)",
-		meta={"pages": pages},
+		meta={"pages": pages, "started": str(started)},
 		event="publish",
 	)
 	publish_progress(import_name, 100, "Published", status="Published")
