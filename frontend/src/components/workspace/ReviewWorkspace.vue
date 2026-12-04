@@ -133,7 +133,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 </script>
 
 <template>
-	<div ref="workspace" class="flex h-[calc(100dvh-9.5rem)] min-h-0 sm:h-[calc(100vh-7rem)]">
+	<div ref="workspace" class="flex min-h-0 flex-1">
 		<div
 			ref="stage"
 			class="relative min-h-0 min-w-0"

@@ -126,7 +126,7 @@ const sections = computed(() => [{ label: "", items: [searchItem, ...destination
 
 // Full-height, multi-pane routes own their own scroll (graph canvas, split review,
 // tabbed import). Everything else scrolls as one page inside the shell's scroll area.
-const FIXED_HEIGHT_ROUTES = ["ProjectGraph", "ImportGraph"];
+const FIXED_HEIGHT_ROUTES = ["ProjectGraph", "ImportGraph", "ImportDetail"];
 const pageScroll = computed(() => !FIXED_HEIGHT_ROUTES.includes(route.name));
 
 const collapsed = ref(localStorage.getItem("sidebar-collapsed") === "true");

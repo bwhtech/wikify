@@ -259,7 +259,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<div>
+	<div class="flex h-full min-h-0 flex-col">
 		<AppPageHeader>
 			<div class="flex min-w-0 items-center gap-2 sm:gap-3">
 				<Button
@@ -334,7 +334,11 @@ onUnmounted(() => {
 			</template>
 		</AppPageHeader>
 
-		<Tabs v-model="activeTab" :tabs="tabs">
+		<Tabs
+			v-model="activeTab"
+			class="[&>[data-state=active]]:min-h-0 [&>[data-state=active]]:flex-1"
+			:tabs="tabs"
+		>
 			<template #tab-panel="{ tab }">
 				<ReviewWorkspace
 					v-if="tab.key === 'wiki'"
