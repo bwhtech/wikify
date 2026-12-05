@@ -88,7 +88,7 @@ watch(
 			</template>
 		</AppPageHeader>
 
-		<ImportList :project="name" @new-import="showNewImport = true" />
+		<ImportList :project="name" />
 
 		<NewImportDialog v-model:open="showNewImport" :project="name" />
 		<ProjectSettingsDialog

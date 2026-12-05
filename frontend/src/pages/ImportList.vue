@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from "vue";
-import { Badge, Button, Dropdown, Progress, Skeleton, toast, useList } from "frappe-ui";
+import { Badge, Dropdown, Progress, Skeleton, toast, useList } from "frappe-ui";
 import { useSocket } from "@/socket";
 import { usePdfUpload } from "@/composables/usePdfUpload";
 import UploadQueue from "@/components/UploadQueue.vue";
@@ -12,7 +12,6 @@ import { confirmDeleteDocument } from "@/utils/deleteDocument";
 const props = defineProps({
 	project: { type: String, required: true },
 });
-const emit = defineEmits(["new-import"]);
 
 const imports = useList({
 	doctype: "Wikify Import",
@@ -179,15 +178,6 @@ function actions(row) {
 				<span class="lucide-inbox size-6" aria-hidden="true" />
 			</div>
 			<p class="text-base text-ink-gray-7">No documents yet</p>
-			<p class="text-sm text-ink-gray-5">Upload a PDF to add your first document.</p>
-			<Button
-				variant="solid"
-				theme="gray"
-				icon-left="lucide-plus"
-				label="New Document"
-				class="mt-2"
-				@click="emit('new-import')"
-			/>
 		</div>
 
 		<div v-else :class="GRID">
