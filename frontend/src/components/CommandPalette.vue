@@ -3,7 +3,7 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Dialog, KeyboardShortcut, useCall, useList, useShortcut } from "frappe-ui";
 import { agentContext } from "@/data/agentContext";
-import { PALETTE_SHORTCUT, loadRecents, recents } from "@/data/commandPalette";
+import { PALETTE_SHORTCUT, keepRecents, loadRecents, recents } from "@/data/commandPalette";
 import { DESTINATIONS } from "@/data/navigation";
 import { openSettings } from "@/data/settingsRoute";
 import { SETTINGS_TABS } from "@/data/settingsTabs";
@@ -56,12 +56,27 @@ const search = useCall({
 	immediate: false,
 });
 
-let projectsFetched = false;
+// Recents live in localStorage, so hide them until the server confirms they still exist.
+const recentsChecked = ref(false);
+const recentsCheck = useCall({
+	url: "/api/v2/method/wikify.api.palette.existing_recents",
+	method: "POST",
+	immediate: false,
+	onSuccess(keys) {
+		keepRecents(keys);
+		recentsChecked.value = true;
+	},
+	onError() {
+		recentsChecked.value = true;
+	},
+});
+
 watch(open, (isOpen) => {
 	if (!isOpen) return;
 	loadRecents();
-	if (projectsFetched) return;
-	projectsFetched = true;
+	recentsChecked.value = !recents.value.length;
+	if (recents.value.length)
+		recentsCheck.submit({ recents: recents.value.map(({ kind, name }) => ({ kind, name })) });
 	projects.fetch();
 });
 
@@ -170,7 +185,7 @@ const sourceGroups = computed(() => {
 			id: "recent",
 			title: "Recent",
 			onlyWithoutQuery: true,
-			items: recents.value
+			items: (recentsChecked.value ? recents.value : [])
 				.filter((entry) => !isCurrentPage(entry))
 				.map((entry) => entityItem(entry.kind, entry)),
 		},

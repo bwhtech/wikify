@@ -52,3 +52,24 @@ class TestPaletteSearch(FrappeTestCase):
 		make_import(f"Restricted {self.tag}", self.project)
 		frappe.set_user(make_user(OTHER_USER))
 		self.assertEqual(self.names(self.tag, "imports"), [])
+
+
+class TestExistingRecents(FrappeTestCase):
+	def setUp(self):
+		self.tag = frappe.generate_hash(length=6)
+		self.project = projects_api.create_project(f"Recents {self.tag}")
+		self.addCleanup(frappe.set_user, "Administrator")
+
+	def test_drops_deleted_and_keeps_existing(self):
+		imp = make_import(f"Kept {self.tag}", self.project)
+		recents = [
+			{"kind": "import", "name": imp},
+			{"kind": "project", "name": self.project},
+			{"kind": "project", "name": f"deleted-{self.tag}"},
+			{"kind": "import", "name": f"deleted-{self.tag}"},
+		]
+		self.assertEqual(palette.existing_recents(recents), [f"project:{self.project}", f"import:{imp}"])
+
+	def test_hides_entries_without_read_permission(self):
+		frappe.set_user(make_user(OTHER_USER))
+		self.assertEqual(palette.existing_recents([{"kind": "project", "name": self.project}]), [])
