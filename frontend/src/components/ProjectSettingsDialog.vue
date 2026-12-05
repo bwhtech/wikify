@@ -78,14 +78,13 @@ function submit() {
 					v-model="form.project_name"
 					label="Project name"
 					type="text"
-					placeholder="e.g. Nephrology Manuals"
+					required
 				/>
 
 				<FormControl
 					v-model="form.description"
 					label="Description"
 					type="textarea"
-					placeholder="Optional"
 				/>
 
 				<div>

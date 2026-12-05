@@ -139,15 +139,6 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 					<span class="lucide-folder size-6" aria-hidden="true" />
 				</div>
 				<p class="text-base text-ink-gray-7">No projects yet</p>
-				<p class="text-sm text-ink-gray-5">Create a project, then upload PDFs into it.</p>
-				<Button
-					variant="solid"
-					theme="gray"
-					icon-left="lucide-plus"
-					label="New Project"
-					class="mt-2"
-					@click="showNew = true"
-				/>
 			</div>
 
 			<List
@@ -212,13 +203,12 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 						v-model="newName"
 						label="Project name"
 						type="text"
-						placeholder="e.g. Nephrology Manuals"
+						required
 					/>
 					<FormControl
 						v-model="newDescription"
 						label="Description"
 						type="textarea"
-						placeholder="Optional"
 					/>
 					<ErrorMessage :message="createProject.error?.message" />
 				</div>
