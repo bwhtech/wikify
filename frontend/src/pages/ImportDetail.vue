@@ -1,18 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-	Badge,
-	Button,
-	Dropdown,
-	Progress,
-	Tabs,
-	dialog,
-	toast,
-	useCall,
-	useDoc,
-	useList,
-} from "frappe-ui";
+import { Badge, Button, Dropdown, Tabs, dialog, toast, useCall, useDoc, useList } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
@@ -288,16 +277,6 @@ onUnmounted(() => {
 					variant="subtle"
 					class="shrink-0"
 				/>
-				<template v-if="shownStatus === 'Processing'">
-					<Progress
-						:value="imp.doc?.stage_progress || 0"
-						size="sm"
-						class="w-16 shrink-0 sm:w-40"
-					/>
-					<span class="hidden truncate text-sm text-ink-gray-5 lg:block">{{
-						imp.doc?.stage_label
-					}}</span>
-				</template>
 			</div>
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">

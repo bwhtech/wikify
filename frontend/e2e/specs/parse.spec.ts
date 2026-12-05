@@ -62,11 +62,11 @@ test.describe("parse", () => {
 				.poll(
 					async () => {
 						const label = await api.getValue("Wikify Import", importName, "stage_label");
-						return (await page.getByRole("banner").getByText(label, { exact: true }).isVisible())
+						return (await page.getByRole("list").getByText(label, { exact: true }).isVisible())
 							? "shown"
 							: `"${label}" not shown`;
 					},
-					{ message: "header stage label follows the DB", timeout: 20_000 },
+					{ message: "progress card stage label follows the DB", timeout: 20_000 },
 				)
 				.toBe("shown");
 
