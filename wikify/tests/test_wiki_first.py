@@ -124,7 +124,9 @@ class TestParseJob(FrappeTestCase):
 	def test_a_parse_ends_in_review_with_an_unpublished_draft_wiki(self):
 		with (
 			patch("wikify.engine.llm.has_openrouter", return_value=False),
-			patch.object(classify, "classify_section", return_value="other"),
+			patch.object(
+				classify, "classify_sections", side_effect=lambda sections, *a, **k: ["other"] * len(sections)
+			),
 			patch("frappe.publish_realtime"),
 		):
 			parse_job.run(self.imp.name)

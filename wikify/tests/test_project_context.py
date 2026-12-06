@@ -63,10 +63,14 @@ class TestContextThreading(FrappeTestCase):
 	def test_classify_appends_context_after_taxonomy(self):
 		with (
 			patch.object(classifier.llm, "has_openrouter", return_value=True),
-			patch.object(classifier.llm, "chat_completion", return_value=_fake_resp('{"type":"other"}')) as m,
+			patch.object(
+				classifier.llm, "chat_completion", return_value=_fake_resp('{"types":{"1":"other"}}')
+			) as m,
 		):
-			classifier.classify_section(
-				"Intro", "body", ["intro", "other"], project_context="Domain: nephrology."
+			classifier.classify_sections(
+				[{"title": "Intro", "markdown": "body"}],
+				["intro", "other"],
+				project_context="Domain: nephrology.",
 			)
 		content = self._captured_content(m)
 		self.assertIn("Project context:\nDomain: nephrology.", content)
@@ -77,7 +81,9 @@ class TestContextThreading(FrappeTestCase):
 	def test_classify_blank_context_unchanged(self):
 		with (
 			patch.object(classifier.llm, "has_openrouter", return_value=True),
-			patch.object(classifier.llm, "chat_completion", return_value=_fake_resp('{"type":"other"}')) as m,
+			patch.object(
+				classifier.llm, "chat_completion", return_value=_fake_resp('{"types":{"1":"other"}}')
+			) as m,
 		):
-			classifier.classify_section("Intro", "body", ["intro", "other"])
+			classifier.classify_sections([{"title": "Intro", "markdown": "body"}], ["intro", "other"])
 		self.assertNotIn("Project context:", self._captured_content(m))

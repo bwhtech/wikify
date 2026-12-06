@@ -22,9 +22,9 @@ import frappe
 # Defaults mirror the POC `config.py` (used when a Settings field is blank).
 DEFAULTS = {
 	"vlm_model": "google/gemini-3-flash-preview",
-	"cleanup_model": "google/gemini-2.5-flash",
+	"cleanup_model": "google/gemini-3-flash-preview",
 	"judge_model": "anthropic/claude-sonnet-4.6",
-	"classifier_model": "google/gemini-2.5-flash",
+	"classifier_model": "google/gemini-3-flash-preview",
 	"pass_threshold": 0.90,
 	"escalate_threshold": 0.70,
 	"cleanup_recall_tolerance": 0.12,

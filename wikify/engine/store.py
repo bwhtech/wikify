@@ -335,10 +335,15 @@ def get_sections_to_classify(source_document: str) -> list[dict]:
 
 
 def set_section_type(name: str, section_type: str | None) -> None:
+	set_section_types({name: section_type})
+
+
+def set_section_types(types: dict[str, str | None]) -> None:
 	from wikify.rag import events
 
-	frappe.db.set_value("Source Section", name, "section_type", section_type, update_modified=False)
-	events.section_content_changed([name])
+	for name, section_type in types.items():
+		frappe.db.set_value("Source Section", name, "section_type", section_type, update_modified=False)
+	events.section_content_changed(list(types))
 
 
 def resolve_parent_indexes(sections) -> list[int | None]:

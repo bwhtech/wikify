@@ -11,3 +11,4 @@ wikify.patches.v0_5.backfill_section_references
 wikify.patches.v1_0.backfill_canonical_verdict
 wikify.patches.v1_1.backfill_import_thumbnails
 wikify.patches.v1_2.wiki_first_statuses
+wikify.patches.v1_3.replace_retired_gemini_flash

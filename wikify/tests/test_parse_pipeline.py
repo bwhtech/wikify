@@ -41,7 +41,9 @@ class TestParsePipeline(FrappeTestCase):
 
 		# Classification (eager in parse, Slice 6) is a network call — stub it so the
 		# parse integration test stays hermetic; classification has its own test module.
-		with patch.object(classify, "classify_section", return_value="other"):
+		with patch.object(
+			classify, "classify_sections", side_effect=lambda sections, *a, **k: ["other"] * len(sections)
+		):
 			sd_name = parse_pdf(str(path), title="Test Sample")
 
 		sd = frappe.get_doc("Source Document", sd_name)

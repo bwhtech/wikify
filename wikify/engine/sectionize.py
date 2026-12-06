@@ -80,7 +80,12 @@ def rebuild_and_classify(
 				{"title": title, "section_type": section_type, "done": done, "total": total},
 			)
 
-	result = classify_document(source_document, progress_cb=progress_cb, project_context=project_context)
+	try:
+		result = classify_document(source_document, progress_cb=progress_cb, project_context=project_context)
+	except Exception:
+		# Untyped sections raise the "Sections have no type yet" review spot, whose fix retries.
+		frappe.log_error(title="Wikify classification failed")
+		return count
 	if event_cb:
 		event_cb("classify.done", result)
 	return count
