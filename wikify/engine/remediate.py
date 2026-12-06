@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 
 import fitz
+import frappe
 
 from wikify.engine import diagrams, images, llm, pdf_utils, regions, settings, store
 from wikify.engine.loader.cleanup_llm import clean_markdown
@@ -76,6 +79,52 @@ def is_target(page: dict, scope: str) -> bool:
 	return page["verdict"] != "pass"
 
 
+def read_page(
+	site: str, data_url: str, base_md: str, with_cleanup: bool, **hints: str
+) -> tuple[dict, list[dict]]:
+	"""A page's VLM read and cleanup, run on a pool thread with its own site context."""
+	frappe.init(site, force=True)
+	frappe.connect()
+	try:
+		llm.reset_metrics()
+		reads = {"vlm": attempt(vlm.parse_page_image, data_url, **hints)}
+		if with_cleanup:
+			reads["cleanup"] = attempt(
+				clean_markdown,
+				base_md,
+				project_context=hints["project_context"],
+				instruction=hints["instruction"],
+			)
+		return reads, llm.get_metrics()
+	finally:
+		frappe.destroy()
+
+
+def attempt(function: Callable, *args, **kwargs):
+	try:
+		return function(*args, **kwargs)
+	except Exception as error:
+		return error
+
+
+def outcome(read):
+	if isinstance(read, Exception):
+		raise read
+	return read
+
+
+def in_order(jobs: Iterable[tuple], depth: int) -> Iterator[tuple]:
+	"""Yield `(context, future.result())` in submission order, keeping `depth` jobs in flight."""
+	pending: deque = deque()
+	for job in jobs:
+		pending.append(job)
+		if len(pending) > depth:
+			context, future = pending.popleft()
+			yield context, future.result()
+	for context, future in pending:
+		yield context, future.result()
+
+
 def remediate_pdf(  # noqa: C901
 	source_document: str,
 	pdf_path: str,
@@ -107,42 +156,51 @@ def remediate_pdf(  # noqa: C901
 	}
 	canon_src = {p["page_no"]: p["canonical_source"] or "baseline" for p in pages}
 
-	with fitz.open(pdf_path) as doc:
+	workers = max(1, int(settings.get("remediation_workers") or 1))
+	site = frappe.local.site
+	with fitz.open(pdf_path) as doc, ThreadPoolExecutor(max_workers=workers) as pool:
 		furniture = det.find_furniture_lines([doc[p["page_no"] - 1].get_text("text") for p in pages])
 		repeated = images.repeated_images(doc)
 
-		doc_cost = 0.0
-		for i, p in enumerate(targets):
+		def start(p: dict) -> tuple[tuple, Future]:
+			# PyMuPDF is not thread safe, so rendering stays here and only the model calls go to the pool.
 			page = doc[p["page_no"] - 1]
-			gt = page.get_text("text")
-			kind = p["kind"]
-			page_image = p["image"] or ""
 			data_url = pdf_utils.png_to_data_url(pdf_utils.render_png(page, dpi=dpi))
 			page_regions = regions.find_regions(page)
 			figures = images.page_figures(page, repeated, p["name"], p["page_no"])
+			base_md, base_notes = diagrams.remove_unverified_diagrams(
+				p["baseline_markdown"] or "", p["image"] or ""
+			)
+			reads = pool.submit(
+				read_page,
+				site,
+				data_url,
+				base_md,
+				with_cleanup=p["kind"] != "visual",
+				project_context=project_context,
+				instruction=instruction,
+				shape_hint=regions.shape_hint(page_regions),
+				figure_hint=images.figure_hint(figures),
+			)
+			return (p, page.get_text("text"), data_url, figures, base_md, base_notes), reads
 
+		doc_cost = 0.0
+		for i, ((p, gt, data_url, figures, base_md, base_notes), (reads, read_metrics)) in enumerate(
+			in_order(map(start, targets), workers)
+		):
+			kind = p["kind"]
+			page_image = p["image"] or ""
 			use_judge = judge_all or kind == "visual"
 			img = data_url if use_judge else None
 			llm.reset_metrics()
 			candidates: list[tuple] = []
-			errors: list[str] = []
-			base_md, base_notes = diagrams.remove_unverified_diagrams(
-				p["baseline_markdown"] or "", page_image
-			)
-			errors.extend(base_notes)
+			errors: list[str] = list(base_notes)
 			base_ps = score_page(
 				p["page_no"], base_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind
 			)
 
 			try:
-				vlm_md = vlm.parse_page_image(
-					data_url,
-					project_context=project_context,
-					instruction=instruction,
-					shape_hint=regions.shape_hint(page_regions),
-					figure_hint=images.figure_hint(figures),
-				)
-				vlm_md = images.place_figures(vlm_md, figures, p["page_no"])
+				vlm_md = images.place_figures(outcome(reads["vlm"]), figures, p["page_no"])
 				vlm_md, diagram_notes = diagrams.remove_unverified_diagrams(vlm_md, page_image)
 				errors.extend(diagram_notes)
 				vlm_ps = score_page(
@@ -154,11 +212,7 @@ def remediate_pdf(  # noqa: C901
 			if kind != "visual":
 				try:
 					clean_md, clean_notes = diagrams.remove_unverified_diagrams(
-						images.place_figures(
-							clean_markdown(base_md, project_context=project_context, instruction=instruction),
-							figures,
-							p["page_no"],
-						),
+						images.place_figures(outcome(reads["cleanup"]), figures, p["page_no"]),
 						page_image,
 					)
 					errors.extend(clean_notes)
@@ -205,7 +259,8 @@ def remediate_pdf(  # noqa: C901
 			canon_md[p["page_no"]] = repair_broken_image_tags(canon_md[p["page_no"]], page_image)
 			canon_md[p["page_no"]] = with_page_crop(canon_md[p["page_no"]], page_image)
 
-			doc_cost += store.add_page_cost(p["name"], llm.get_metrics())
+			page_metrics = read_metrics + llm.get_metrics()
+			doc_cost += store.add_page_cost(p["name"], page_metrics)
 
 			if page_cb:
 				page_cb(
@@ -215,7 +270,7 @@ def remediate_pdf(  # noqa: C901
 					adopted,
 					base_ps.composite,
 					new_composite,
-					llm.get_metrics(),
+					page_metrics,
 					any(error.startswith("vlm failed") for error in errors),
 				)
 			if progress_cb:

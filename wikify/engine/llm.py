@@ -14,18 +14,22 @@ def has_openrouter() -> bool:
 	return claude_cli.is_enabled() or bool(settings.openrouter_key())
 
 
-_metrics_lock = threading.Lock()
-_metrics: list[dict] = []
+# Per thread, so pages read concurrently each see only their own calls.
+_local = threading.local()
+
+
+def metrics() -> list[dict]:
+	if not hasattr(_local, "metrics"):
+		_local.metrics = []
+	return _local.metrics
 
 
 def reset_metrics() -> None:
-	with _metrics_lock:
-		_metrics.clear()
+	metrics().clear()
 
 
 def get_metrics() -> list[dict]:
-	with _metrics_lock:
-		return list(_metrics)
+	return list(metrics())
 
 
 def chat_completion(
@@ -89,14 +93,13 @@ def error_message(resp) -> str:
 
 
 def record_metrics(label: str, model: str, seconds: float, usage: dict) -> None:
-	with _metrics_lock:
-		_metrics.append(
-			{
-				"label": label,
-				"model": model,
-				"seconds": round(seconds, 3),
-				"prompt_tokens": usage.get("prompt_tokens"),
-				"completion_tokens": usage.get("completion_tokens"),
-				"cost": usage.get("cost"),
-			}
-		)
+	metrics().append(
+		{
+			"label": label,
+			"model": model,
+			"seconds": round(seconds, 3),
+			"prompt_tokens": usage.get("prompt_tokens"),
+			"completion_tokens": usage.get("completion_tokens"),
+			"cost": usage.get("cost"),
+		}
+	)
