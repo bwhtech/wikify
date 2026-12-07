@@ -577,6 +577,7 @@ class TestAskCost(FrappeTestCase):
 			patch.object(api_rag.answer_cache, "get", return_value=None),
 			patch.object(api_rag.answer_cache, "set"),
 			patch.object(rag_answer, "answer", return_value=dict(answered)),
+			patch.object(api_rag, "readable_projects", return_value=["PRJ"]),
 			patch.object(frappe, "publish_realtime") as publish,
 		):
 			result = api_rag.ask("which roles are described")
