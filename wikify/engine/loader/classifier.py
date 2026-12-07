@@ -32,15 +32,16 @@ def classify_sections(sections: list[dict], taxonomy: list[str], project_context
 		"Respond ONLY as JSON mapping every section number to its label: "
 		'{"types": {"1": "<label>", "2": "<label>"}}.\n\n'
 		f"{context_block(project_context)}"
-		+ "\n\n".join(
-			f"SECTION {number}\nTITLE: {section['title'] or ''}\n"
-			f"CONTENT (truncated):\n{(section['markdown'] or '')[:CONTENT_CHARS]}"
-			for number, section in enumerate(sections, 1)
-		)
+		+ "\n\n".join(section_block(number, section) for number, section in enumerate(sections, 1))
 	)
 	types = request_types(prompt)
 	labels = [types.get(str(number)) for number in range(1, len(sections) + 1)]
 	return [label if label in taxonomy else "other" for label in labels]
+
+
+def section_block(number: int, section: dict) -> str:
+	content = (section["markdown"] or "")[:CONTENT_CHARS]
+	return f"SECTION {number}\nTITLE: {section['title'] or ''}\nCONTENT (truncated):\n{content}"
 
 
 def request_types(prompt: str) -> dict:

@@ -600,6 +600,7 @@ class TestAssistant(FrappeTestCase):
 class TestRegions(FrappeTestCase):
 	def pdf_with_a_table(self) -> str:
 		import tempfile
+		from pathlib import Path
 
 		import fitz
 
@@ -610,7 +611,7 @@ class TestRegions(FrappeTestCase):
 				x, y = 100 + column * 120, 200 + row * 40
 				page.draw_rect(fitz.Rect(x, y, x + 120, y + 40), color=(0, 0, 0), width=1)
 				page.insert_text((x + 8, y + 25), f"R{row}C{column}", fontsize=10)
-		path = tempfile.mktemp(suffix=".pdf")
+		path = str(Path(tempfile.mkdtemp()) / "table.pdf")
 		document.save(path)
 		return path
 

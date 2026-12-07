@@ -396,7 +396,7 @@ TOOLS = [
 	Tool(
 		name="read_wiki_tree",
 		side="server",
-		description=(
+		description=(  # nosemgrep
 			"Read a document's draft wiki: every page and group with its id, PDF page range and "
 			"section type. Defaults to the attached document."
 		),
@@ -422,7 +422,7 @@ TOOLS = [
 	Tool(
 		name="edit_wiki_page",
 		side="server",
-		description=(
+		description=(  # nosemgrep
 			"Change a draft wiki page. `find_replace` mode (default when `find` is given) replaces "
 			"one exact, unique piece of text; `replace` mode sets the whole page from `content`."
 		),
@@ -455,7 +455,7 @@ TOOLS = [
 	Tool(
 		name="rewrite_wiki_page_from_pdf",
 		side="server",
-		description=(
+		description=(  # nosemgrep
 			"Re-read the PDF pages behind a wiki page with the vision model and replace the page "
 			"with the result. Earlier edits to the page are lost. Slow and costs money."
 		),

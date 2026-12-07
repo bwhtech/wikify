@@ -190,7 +190,7 @@ def remediate_pdf(  # noqa: C901
 
 		doc_cost = 0.0
 		for i, ((p, gt, data_url, figures, base_md, base_notes), (reads, read_metrics)) in enumerate(
-			in_order(map(start, targets), workers)
+			in_order((start(p) for p in targets), workers)
 		):
 			kind = p["kind"]
 			page_image = p["image"] or ""

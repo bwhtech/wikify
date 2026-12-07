@@ -130,7 +130,7 @@ class TestConcurrentReads(unittest.TestCase):
 				return page, pool.submit(slow_then_fast, page)
 
 			results = []
-			for page, value in in_order(map(start, range(1, 8)), depth=3):
+			for page, value in in_order((start(page) for page in range(1, 8)), depth=3):
 				results.append((page, value))
 				self.assertLessEqual(len(started) - len(results), 3)
 

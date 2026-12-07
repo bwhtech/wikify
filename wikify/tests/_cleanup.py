@@ -82,6 +82,10 @@ def _delete_import_rows(name: str) -> None:
 	frappe.db.delete("Wikify Import", {"name": name})
 
 
+def delete_file(name: str) -> None:
+	_finalized(lambda: frappe.delete_doc("File", name, force=True))
+
+
 def delete_project(name: str) -> None:
 	_finalized(lambda: frappe.db.delete("Wikify Project", {"name": name}))
 

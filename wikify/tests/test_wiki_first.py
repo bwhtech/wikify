@@ -119,7 +119,7 @@ class TestParseJob(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		# The job's log lines commit, so these rows are deleted, not rolled back.
 		self.addCleanup(_cleanup.delete_project, project)
-		self.addCleanup(lambda: frappe.delete_doc("File", pdf.name, force=True) or frappe.db.commit())
+		self.addCleanup(_cleanup.delete_file, pdf.name)
 
 	def test_a_parse_ends_in_review_with_an_unpublished_draft_wiki(self):
 		with (

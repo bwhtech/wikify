@@ -117,7 +117,8 @@ def fix_all(import_name: str) -> None:
 				meta={"issue_id": issue_id, "error": str(error) or type(error).__name__},
 				event="review.error",
 			)
-		frappe.db.commit()
+		# Keeps this fix when a later spot fails and rolls back.
+		frappe.db.commit()  # nosemgrep
 		frappe.publish_realtime(
 			"wikify_review_fix_all",
 			{"import": import_name, "done": done, "total": len(spots), "fixed": fixed},
@@ -216,7 +217,7 @@ def retry_vision(import_name: str) -> None:
 			meta={"pages": result["targets"], "failed": failed, "cost": result["cost"]},
 			event="vision.done",
 		)
-		frappe.publish_realtime("wikify_vision_done", {"import": import_name})
+		frappe.publish_realtime("wikify_vision_done", {"import": import_name}, user=frappe.session.user)
 	except Exception as error:
 		log(
 			import_name,
@@ -226,5 +227,7 @@ def retry_vision(import_name: str) -> None:
 			meta={"error": str(error) or type(error).__name__},
 			event="vision.error",
 		)
-		frappe.publish_realtime("wikify_vision_done", {"import": import_name, "error": True})
+		frappe.publish_realtime(
+			"wikify_vision_done", {"import": import_name, "error": True}, user=frappe.session.user
+		)
 		raise
