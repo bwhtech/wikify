@@ -81,11 +81,7 @@ function submit() {
 					required
 				/>
 
-				<FormControl
-					v-model="form.description"
-					label="Description"
-					type="textarea"
-				/>
+				<FormControl v-model="form.description" label="Description" type="textarea" />
 
 				<div>
 					<FormControl

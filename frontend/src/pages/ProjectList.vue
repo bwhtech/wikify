@@ -199,17 +199,8 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 		<Dialog v-model:open="showNew" title="New Project" @close="resetNew">
 			<template #default>
 				<div class="space-y-4">
-					<FormControl
-						v-model="newName"
-						label="Project name"
-						type="text"
-						required
-					/>
-					<FormControl
-						v-model="newDescription"
-						label="Description"
-						type="textarea"
-					/>
+					<FormControl v-model="newName" label="Project name" type="text" required />
+					<FormControl v-model="newDescription" label="Description" type="textarea" />
 					<ErrorMessage :message="createProject.error?.message" />
 				</div>
 			</template>
