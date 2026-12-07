@@ -21,7 +21,7 @@ const stats = computed(() => activity.data?.stats);
 const runs = computed(() => activity.data?.runs || []);
 
 const now = ref(dayjs());
-const ticker = useIntervalFn(() => (now.value = dayjs()), 15_000, { immediate: false });
+const ticker = useIntervalFn(() => (now.value = dayjs()), 1_000, { immediate: false });
 watch(
 	() => stats.value?.running,
 	(running) => (running ? ticker.resume() : ticker.pause()),
