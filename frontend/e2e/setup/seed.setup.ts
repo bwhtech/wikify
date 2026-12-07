@@ -21,7 +21,6 @@ import {
 	createProject,
 	findProject,
 	outline,
-	renumberTree,
 	startImport,
 	waitForImport,
 	type SectionRow,
@@ -30,7 +29,7 @@ import {
 const PROJECT_NAME = `${FIXTURE_PREFIX} e2e`;
 const SOURCE_PROJECT_NAME = `${FIXTURE_PREFIX} source`;
 const SOURCE_TITLE = `${FIXTURE_PREFIX} source`;
-const IN_PROGRESS = ["Queued", "Parsing", "Remediating"];
+const IN_PROGRESS = ["Processing"];
 const SOURCE_PARSE_TIMEOUT = 7_200_000;
 
 function readPrevious(): Partial<Fixtures> {
@@ -88,35 +87,36 @@ async function seedSource(
 			({ status, source_document: sourceDocument } = await waitForImport(
 				api,
 				imp.name,
-				["Review", "Failed"],
+				["In Review", "Failed"],
 				SOURCE_PARSE_TIMEOUT,
 			));
 			console.log(`[seed] waited ${seconds(started)} for the running parse ${imp.name}`);
 		}
-		if (samePdf && status === "Review" && sourceDocument) {
-			await renumberTree(api, sourceDocument);
+		if (samePdf && status === "In Review" && sourceDocument) {
 			const outline = await intactOutline(
 				api,
 				sourceDocument,
 				recorded?.import === imp.name ? recorded.outline : undefined,
 			);
-			if (outline) return { import: imp.name, sourceDocument, title: SOURCE_TITLE, outline };
+			const wikiSpace = await api.getValue("Wikify Import", imp.name, "wiki_space");
+			if (outline && wikiSpace)
+				return { import: imp.name, sourceDocument, wikiSpace, title: SOURCE_TITLE, outline };
 		}
 		await deleteImport(api, imp.name);
 	}
 
 	const started = Date.now();
 	const name = await startImport(api, { title: SOURCE_TITLE, project });
-	const { source_document: sourceDocument } = await waitForImport(
+	const { source_document: sourceDocument, wiki_space: wikiSpace } = await waitForImport(
 		api,
 		name,
-		"Review",
+		"In Review",
 		SOURCE_PARSE_TIMEOUT,
 	);
 	console.log(`[seed] parsed ${FIXTURE_PDF} as ${name} in ${seconds(started)}`);
 	const outline = await intactOutline(api, sourceDocument);
 	if (!outline) throw new Error(`${name} parsed into an unusable section tree`);
-	return { import: name, sourceDocument, title: SOURCE_TITLE, outline };
+	return { import: name, sourceDocument, wikiSpace, title: SOURCE_TITLE, outline };
 }
 
 async function seedClone(
@@ -131,10 +131,17 @@ async function seedClone(
 		fields: ["name", "status", "source_document"],
 	});
 	for (const imp of existing) {
-		if (imp.status === "Review" && imp.source_document && imp.name === recorded?.import) {
+		if (imp.status === "In Review" && imp.source_document && imp.name === recorded?.import) {
 			const outline = await intactOutline(api, imp.source_document, recorded.outline);
-			if (outline)
-				return { import: imp.name, sourceDocument: imp.source_document, title, outline };
+			const wikiSpace = await api.getValue("Wikify Import", imp.name, "wiki_space");
+			if (outline && wikiSpace)
+				return {
+					import: imp.name,
+					sourceDocument: imp.source_document,
+					wikiSpace,
+					title,
+					outline,
+				};
 		}
 		await deleteImport(api, imp.name);
 	}

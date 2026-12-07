@@ -53,26 +53,41 @@ def rebuild_and_classify(
 	pdf_path: str,
 	stage_cb: Callable[[str], None] | None = None,
 	project_context: str = "",
+	event_cb: Callable[[str, dict], None] | None = None,
 ) -> int:
 	"""Rebuild the section tree, then classify each fresh section. Returns the count.
 
 	Shared tail of the parse and remediate passes (the rebuild assigns new section
 	names, so types are always re-derived). `stage_cb` streams the two post-page-loop
 	phase labels so the progress bar doesn't look pinned at the last page.
-	`project_context` steers the eager classify (blank = v0.1 behavior).
+	`project_context` steers the eager classify (blank = v0.1 behavior). `event_cb(event,
+	meta)` reports `sections.done`, `classify.section` and `classify.done` for the log.
 	"""
 	if stage_cb:
 		stage_cb("Building section tree")
 	count = sectionize_document(source_document, pdf_path, project_context)
+	if event_cb:
+		event_cb("sections.done", {"sections": count, "top_level": store.count_top_sections(source_document)})
 	if stage_cb:
 		stage_cb("Classifying sections")
-	classify_document(
-		source_document,
-		progress_cb=(lambda done, total, title, type_: stage_cb(f"Classifying sections ({done}/{total})"))
-		if stage_cb
-		else None,
-		project_context=project_context,
-	)
+
+	def progress_cb(done: int, total: int, title: str, section_type: str) -> None:
+		if stage_cb:
+			stage_cb(f"Classifying sections ({done}/{total})")
+		if event_cb:
+			event_cb(
+				"classify.section",
+				{"title": title, "section_type": section_type, "done": done, "total": total},
+			)
+
+	try:
+		result = classify_document(source_document, progress_cb=progress_cb, project_context=project_context)
+	except Exception:
+		# Untyped sections raise the "Sections have no type yet" review spot, whose fix retries.
+		frappe.log_error(title="Wikify classification failed")
+		return count
+	if event_cb:
+		event_cb("classify.done", result)
 	return count
 
 
@@ -133,7 +148,9 @@ def overlapping_sections(section_name: str) -> list[dict]:
 	]
 
 
-def rebuild_section_markdown(section_name: str) -> dict:
+def rebuild_section_markdown(
+	section_name: str, dry_run: bool = False, overrides: dict[int, str] | None = None
+) -> dict:
 	"""Re-derive ONE section's markdown from its pages' canonical, tree untouched.
 
 	Adopts the whole `page_start`-`page_end` canonical slice (boilerplate-stripped, same
@@ -153,7 +170,7 @@ def rebuild_section_markdown(section_name: str) -> dict:
 		raise ValueError(f"Section '{sec.title}' has no page range to rebuild from.")
 
 	pages = [
-		(n, md)
+		(n, (overrides or {}).get(n, md))
 		for n, md in store.get_canonical_pages(sec.source_document)
 		if sec.page_start <= n <= sec.page_end
 	]
@@ -166,6 +183,8 @@ def rebuild_section_markdown(section_name: str) -> dict:
 	heading = _HEADING_RE.match(first_line)
 	if heading and _clean_title(heading.group(2)) == sec.title:
 		markdown = body.strip()
+	if dry_run:
+		return {"section": section_name, "markdown": markdown}
 	overlaps = overlapping_sections(section_name)
 	store.set_section_markdown(section_name, markdown)
 	return {

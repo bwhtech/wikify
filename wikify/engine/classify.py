@@ -1,15 +1,10 @@
-"""Classification pass (Slice 6) — tag a doc's Source Sections with a `section_type`.
+"""Classification pass (Slice 6): tag a doc's Source Sections with a `section_type`.
 
-Ported from the POC `pipeline.classify_document` + `_store_sections`'s inline classify.
-Two boundary changes from the POC:
-
-  - the taxonomy is read from the `Section Type` master (not a hard-coded list), so a
-    corpus can extend it without touching code;
-  - **classification runs sequentially**, not in a `ThreadPoolExecutor`. The LLM calls
-    are read-only, but each one resolves the key/model through Frappe (`engine.settings`
-    → `frappe.local`), which isn't safe across worker threads — the same reason
-    remediation (Slice 3) runs serially. The classifier model is cheap/fast, so a few
-    serial calls per doc is fine for a dev-tool pass, and it streams progress cleanly.
+Ported from the POC `pipeline.classify_document`. The taxonomy is read from the
+`Section Type` master, so a corpus can extend it without touching code. Sections go to
+the LLM in batches of `BATCH_SIZE` per call, run one after another: each call resolves
+the key and model through Frappe (`engine.settings` → `frappe.local`), which isn't safe
+across worker threads.
 
 Run eagerly at the end of both parse and remediate (after the tree is rebuilt), and
 on demand via the reclassify job after manual tree edits.
@@ -21,7 +16,9 @@ from collections import Counter
 from collections.abc import Callable
 
 from wikify.engine import store
-from wikify.engine.loader.classifier import classify_section
+from wikify.engine.loader.classifier import classify_sections
+
+BATCH_SIZE = 20
 
 
 def classify_document(
@@ -40,12 +37,14 @@ def classify_document(
 	sections = store.get_sections_to_classify(source_document)
 	total = len(sections)
 	counts: Counter[str] = Counter()
-	for i, sec in enumerate(sections):
-		section_type = classify_section(
-			sec["title"] or "", sec["markdown"] or "", taxonomy, project_context=project_context
+	for start in range(0, total, BATCH_SIZE):
+		batch = sections[start : start + BATCH_SIZE]
+		labels = classify_sections(batch, taxonomy, project_context=project_context)
+		store.set_section_types(
+			{section["name"]: label for section, label in zip(batch, labels, strict=True)}
 		)
-		store.set_section_type(sec["name"], section_type)
-		counts[section_type] += 1
-		if progress_cb:
-			progress_cb(i + 1, total, sec["title"] or "", section_type)
+		for done, (section, section_type) in enumerate(zip(batch, labels, strict=True), start + 1):
+			counts[section_type] += 1
+			if progress_cb:
+				progress_cb(done, total, section["title"] or "", section_type)
 	return {"sections": total, "by_type": dict(counts)}

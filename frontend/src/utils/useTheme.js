@@ -24,16 +24,10 @@ export function useTheme() {
 		localStorage.setItem(STORAGE_KEY, theme);
 	}
 
-	function toggleTheme() {
-		// Flip the *resolved* theme, not the stored mode — otherwise a 'system'
-		// baseline that resolves to dark would need two clicks to reach light.
-		setTheme(resolvedTheme.value === "dark" ? "light" : "dark");
-	}
-
 	function initializeTheme() {
 		const stored = localStorage.getItem(STORAGE_KEY);
 		setTheme(THEMES.some((t) => t.value === stored) ? stored : "system");
 	}
 
-	return { currentTheme, resolvedTheme, setTheme, toggleTheme, initializeTheme };
+	return { currentTheme, resolvedTheme, setTheme, initializeTheme };
 }

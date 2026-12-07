@@ -9,13 +9,13 @@ from frappe.utils.nestedset import get_descendants_of
 from wiki.frappe_wiki.doctype.wiki_document.wiki_document import get_landing_page_for_route
 
 from wikify.api import imports as imports_api
-from wikify.engine import generate_wiki, preview_wiki, store
-from wikify.engine.generate import DATA_MAX_LENGTH, sync_section
+from wikify.engine import generate_wiki, store
+from wikify.engine.generate import DATA_MAX_LENGTH, publish_wiki
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.loader.wiki import rewrite_page_refs, slugify
 from wikify.jobs import generate as generate_job
-from wikify.seed import seed_uncategorized_project
 from wikify.tests import _cleanup
+from wikify.tests._projects import get_or_create_project
 
 
 def _sec(title, level, path, p_start, p_end, markdown=None):
@@ -32,6 +32,7 @@ def _sec(title, level, path, p_start, p_end, markdown=None):
 class TestWikiGenerate(FrappeTestCase):
 	def setUp(self):
 		self._spaces: set[str] = set()
+		self.project = None
 		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Gen Test", "page_count": 5}).insert(
 			ignore_permissions=True
 		)
@@ -72,6 +73,8 @@ class TestWikiGenerate(FrappeTestCase):
 					frappe.delete_doc("Wiki Document", n, ignore_permissions=True, force=True)
 			frappe.delete_doc("Wiki Space", space, ignore_permissions=True, force=True)
 		_cleanup._delete_document_rows(self.sd.name)
+		if self.project:
+			frappe.db.delete("Wikify Project", self.project)
 		# nosemgrep
 		frappe.db.commit()
 
@@ -111,13 +114,13 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertEqual(res["groups"], 1)
 
 		docs = self._by_title(res["root_group"])
-		root = docs["Gen Test"]
-		self.assertEqual(root.is_group, 1)
-		self.assertEqual(root.route, f"{self._space_route}/{slugify('Gen Test')}-{self.sd.name}")
+		self.assertNotIn("Gen Test", docs)
+		root = frappe.db.get_value("Wiki Space", res["space"], "root_group")
+		self.assertEqual(res["root_group"], root)
 
 		intro = docs["1. Intro"]
 		self.assertEqual(intro.is_group, 1)
-		self.assertEqual(intro.parent_wiki_document, root.name)
+		self.assertEqual(intro.parent_wiki_document, root)
 
 		purpose, scope = docs["1.1 Purpose"], docs["1.2 Scope"]
 		self.assertEqual(purpose.is_group, 0)
@@ -126,9 +129,37 @@ class TestWikiGenerate(FrappeTestCase):
 		scope_section = frappe.db.get_value(
 			"Source Section", {"title": "1.2 Scope", "source_document": self.sd.name}, "name"
 		)
-		self.assertEqual(scope.route, f"{root.route}/{slugify('1.2 Scope')}-{scope_section}")
-		self.assertEqual(docs["2. Appendix"].parent_wiki_document, root.name)
-		self.assertTrue(all(d.is_published for d in docs.values()))
+		self.assertEqual(scope.route, f"{self._space_route}/{slugify('1.2 Scope')}-{scope_section}")
+		self.assertEqual(docs["2. Appendix"].parent_wiki_document, root)
+		self.assertFalse(any(d.is_published for d in docs.values()))
+
+	def test_a_shared_space_gets_a_folder_per_document(self):
+		space = frappe.get_doc(
+			{"doctype": "Wiki Space", "space_name": "Shared", "route": self._space_route}
+		).insert(ignore_permissions=True)
+		self._spaces.add(space.name)
+
+		res = self._generate(wiki_space=space.name)
+		generate_wiki(self.sd.name, wiki_space=space.name)
+
+		folder = frappe.get_doc("Wiki Document", res["root_group"])
+		self.assertEqual((folder.title, folder.parent_wiki_document), ("Gen Test", space.root_group))
+		self.assertEqual(
+			frappe.get_all("Wiki Document", filters={"parent_wiki_document": space.root_group}, pluck="name"),
+			[folder.name],
+		)
+
+	def test_moving_to_a_shared_space_leaves_the_old_space_root_alone(self):
+		own = self._generate()
+		shared = frappe.get_doc(
+			{"doctype": "Wiki Space", "space_name": "Shared", "route": self._space_route + "-shared"}
+		).insert(ignore_permissions=True)
+		self._spaces.add(shared.name)
+
+		res = self._generate(wiki_space=shared.name)
+
+		self.assertNotEqual(res["root_group"], own["root_group"])
+		self.assertIsNone(frappe.db.get_value("Wiki Document", own["root_group"], "parent_wiki_document"))
 
 	def test_back_links_and_space_persisted(self):
 		res = self._generate()
@@ -208,6 +239,7 @@ class TestWikiGenerate(FrappeTestCase):
 
 	def test_group_body_shows_as_its_first_page(self):
 		res = self._generate()
+		publish_wiki(res["space"])
 		docs = self._by_title(res["root_group"])
 		intro, overview = docs["1. Intro"], docs["Overview"]
 		self.assertEqual(intro.content, "")
@@ -216,13 +248,6 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertEqual(overview.content, "overview")
 		self.assertLess(overview.sort_order, docs["1.1 Purpose"].sort_order)
 		self.assertEqual(get_landing_page_for_route(intro.route)["route"], overview.route)
-
-		intro_section = frappe.db.get_value(
-			"Source Section", {"title": "1. Intro", "source_document": self.sd.name}, "name"
-		)
-		frappe.db.set_value("Source Section", intro_section, "markdown", "edited overview")
-		self.assertTrue(sync_section(intro_section)["synced"])
-		self.assertEqual(frappe.db.get_value("Wiki Document", overview.name, "content"), "edited overview")
 
 	def test_regenerate_keeps_the_overview_and_drops_it_once_the_group_body_is_gone(self):
 		res = self._generate()
@@ -240,14 +265,16 @@ class TestWikiGenerate(FrappeTestCase):
 
 	def test_contents_page_is_built_when_the_pdf_prints_none(self):
 		res = self._generate()
+		publish_wiki(res["space"])
 		docs = self._by_title(res["root_group"])
 		contents = docs["Contents"]
 		self.assertEqual(contents.is_group, 0)
 		self.assertEqual(contents.parent_wiki_document, res["root_group"])
 		self.assertLess(contents.sort_order, docs["1. Intro"].sort_order)
 		self.assertIn(f"- [1. Intro](/{docs['1. Intro'].route}) — pp. 1-3", contents.content)
+		self.assertNotIn("# Contents", contents.content)
 		self.assertIn(f"  - [1.2 Scope](/{docs['1.2 Scope'].route}) — p. 2", contents.content)
-		self.assertEqual(get_landing_page_for_route(docs["Gen Test"].route)["route"], contents.route)
+		self.assertEqual(get_landing_page_for_route(res["space_route"])["route"], contents.route)
 
 		generate_wiki(self.sd.name, wiki_space=res["space"])
 		self.assertEqual(self._by_title(res["root_group"])["Contents"].name, contents.name)
@@ -287,128 +314,121 @@ class TestWikiGenerate(FrappeTestCase):
 			self.assertEqual(child.parent_wiki_document, by_title[parent_title].name)
 			self.assertEqual(child.route.rsplit("/", 1)[0], docs[res["root_group"]].route)
 
-	def test_preview_projects_included_tree(self):
-		pv = preview_wiki(self.sd.name)
-		self.assertEqual(pv["pages"], 3)
-		self.assertEqual(pv["groups"], 1)
-		self.assertEqual(pv["excluded"], 0)
-		titles = [n["title"] for n in pv["tree"]]
-		self.assertEqual(titles, ["1. Intro", "2. Appendix"])
-		intro = pv["tree"][0]
-		self.assertEqual(len(intro["children"]), 2)
-
 	def _import(self, status):
-		return frappe.get_doc(
+		self.project = get_or_create_project("Test Project")
+		imp = frappe.get_doc(
 			{
 				"doctype": "Wikify Import",
-				"import_title": "Stop Test Import",
-				"project": seed_uncategorized_project(),
+				"import_title": "Draft Test Import",
+				"project": self.project,
 				"pdf": "/private/files/x.pdf",
 				"source_document": self.sd.name,
 				"status": status,
 			}
 		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.db.delete, "Wikify Import", imp.name)
+		self.addCleanup(frappe.db.delete, "Import Log Entry", {"import": imp.name})
+		return imp
 
-	def test_stop_marks_a_stuck_generation_stopped(self):
-		imp = self._import("Generating Wiki")
-		self.addCleanup(frappe.cache().delete_value, generate_job.stop_key(imp.name))
+	def _build_draft(self):
+		imp = self._import("Processing")
+		with patch.object(frappe, "publish_realtime"):
+			generate_job.run(imp.name)
+		imp.reload()
+		self._spaces.add(imp.wiki_space)
+		return imp
 
-		imports_api.stop_wiki_generation(imp.name)
+	def _published_pages(self, space):
+		root = frappe.db.get_value("Wiki Space", space, "root_group")
+		names = get_descendants_of("Wiki Document", root, ignore_permissions=True)
+		return {frappe.db.get_value("Wiki Document", name, "is_published") for name in names}
 
-		self.assertEqual(frappe.db.get_value("Wikify Import", imp.name, "status"), "Stopped")
-		self.assertTrue(frappe.cache().get_value(generate_job.stop_key(imp.name)))
+	def test_job_builds_an_unpublished_draft_and_lands_in_review(self):
+		imp = self._build_draft()
 
-	def test_stop_rejects_an_import_that_is_not_generating(self):
-		imp = self._import("Graphed")
+		self.assertEqual(imp.status, "In Review")
+		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 0)
+		self.assertEqual(self._published_pages(imp.wiki_space), {0})
+
+	def test_render_wiki_page_shows_the_draft_page_and_its_pdf_pages(self):
+		from wikify.api.wiki import render_wiki_page
+
+		self._build_draft()
+		doc = frappe.db.get_value(
+			"Source Section", {"source_document": self.sd.name, "title": "1.2 Scope"}, "wiki_document"
+		)
+
+		page = render_wiki_page(doc)
+
+		self.assertEqual(page["title"], "1.2 Scope")
+		self.assertIn("In scope.", page["html"])
+		self.assertEqual((page["page_start"], page["page_end"]), (2, 2))
+
+	def test_issues_name_the_wiki_page_that_holds_them(self):
+		from wikify.engine.review import rules
+
+		self._build_draft()
+		sections = store.get_review_sections(self.sd.name)
+		scope = next(s for s in sections if s.title == "1.2 Scope")
+		detector = rules.Detector(self.sd.name, [], sections, 0.7, None)
+
+		self.assertEqual(detector._owner(2).wiki_document, scope.wiki_document)
+
+	def test_a_group_with_its_own_text_reviews_its_overview_page(self):
+		self._build_draft()
+		intro = next(s for s in store.get_review_sections(self.sd.name) if s.title == "1. Intro")
+
+		self.assertEqual(frappe.db.get_value("Wiki Document", intro.wiki_document, "title"), "Overview")
+		self.assertEqual(intro.content, "overview")
+
+	def test_an_overview_page_shows_its_groups_pdf_pages(self):
+		from wikify.api.wiki import render_wiki_page
+
+		self._build_draft()
+		intro = next(s for s in store.get_review_sections(self.sd.name) if s.title == "1. Intro")
+
+		page = render_wiki_page(intro.wiki_document)
+
+		self.assertEqual((page["page_start"], page["page_end"]), (1, 3))
+
+	def test_job_rebuilds_into_the_existing_draft(self):
+		imp = self._build_draft()
+		space = imp.wiki_space
+
+		with patch.object(frappe, "publish_realtime"):
+			generate_job.run(imp.name)
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp.name, "wiki_space"), space)
+
+	def test_a_failed_first_build_marks_the_import_failed(self):
+		imp = self._import("Processing")
+
+		with (
+			patch.object(generate_job, "generate_wiki", side_effect=RuntimeError("boom")),
+			patch.object(frappe, "publish_realtime"),
+			self.assertRaises(RuntimeError),
+		):
+			generate_job.run(imp.name)
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp.name, "status"), "Failed")
+
+	def test_free_space_route_skips_taken_routes(self):
+		route = self._generate()["space_route"]
+
+		self.assertEqual(generate_job.free_space_route(route), f"{route}-2")
+
+	def test_publish_publishes_the_space_and_every_page(self):
+		imp = self._build_draft()
+
+		with patch.object(frappe, "publish_realtime"):
+			imports_api.publish(imp.name)
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp.name, "status"), "Published")
+		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 1)
+		self.assertEqual(self._published_pages(imp.wiki_space), {1})
+
+	def test_publish_refuses_unless_in_review(self):
+		imp = self._import("Processing")
+
 		with self.assertRaises(frappe.ValidationError):
-			imports_api.stop_wiki_generation(imp.name)
-
-	def test_generate_restarts_a_stopped_import(self):
-		imp = self._import("Stopped")
-		frappe.cache().set_value(generate_job.stop_key(imp.name), "1")
-
-		with (
-			patch.object(imports_api, "is_job_enqueued", return_value=False),
-			patch.object(frappe, "enqueue") as enqueue,
-		):
-			imports_api.generate_wiki(imp.name, new_space={"space_name": "x", "route": "x"})
-
-		self.assertEqual(frappe.db.get_value("Wikify Import", imp.name, "status"), "Generating Wiki")
-		self.assertFalse(frappe.cache().get_value(generate_job.stop_key(imp.name)))
-		self.assertEqual(enqueue.call_args.kwargs["job_id"], generate_job.job_id(imp.name))
-
-	def test_generate_refuses_while_the_stopped_job_is_still_running(self):
-		imp = self._import("Stopped")
-
-		with (
-			patch.object(imports_api, "is_job_enqueued", return_value=True),
-			patch.object(frappe, "enqueue") as enqueue,
-			self.assertRaises(frappe.ValidationError),
-		):
-			imports_api.generate_wiki(imp.name, new_space={"space_name": "x", "route": "x"})
-
-		enqueue.assert_not_called()
-
-	def test_generate_refuses_once_already_completed(self):
-		imp = self._import("Completed")
-
-		with (
-			patch.object(imports_api, "is_job_enqueued", return_value=False),
-			patch.object(frappe, "enqueue") as enqueue,
-			self.assertRaises(frappe.ValidationError),
-		):
-			imports_api.generate_wiki(imp.name, new_space={"space_name": "x", "route": "x"})
-
-		enqueue.assert_not_called()
-
-	def test_job_ends_early_when_stop_is_requested(self):
-		space = self._generate()["space"]
-		imp = self._import("Generating Wiki")
-		frappe.cache().set_value(generate_job.stop_key(imp.name), "1")
-
-		generate_job.run(imp.name, wiki_space=space)
-
-		imp.reload()
-		self.assertEqual(imp.status, "Stopped")
-		self.assertFalse(imp.error)
-		self.assertFalse(frappe.cache().get_value(generate_job.stop_key(imp.name)))
-
-	def test_successful_run_clears_a_previous_error(self):
-		space = self._generate()["space"]
-		imp = self._import("Graphed")
-		imp.db_set("error", "an earlier failure")
-
-		generate_job.run(imp.name, wiki_space=space)
-
-		imp.reload()
-		self.assertEqual(imp.status, "Completed")
-		self.assertFalse(imp.error)
-
-	def test_stop_during_the_final_stages_ends_stopped(self):
-		imp = self._import("Generating Wiki")
-
-		def finish_while_stop_is_requested(*args, **kwargs):
-			frappe.cache().set_value(generate_job.stop_key(imp.name), "1")
-			return {"space": None}
-
-		with patch.object(generate_job, "generate_wiki", finish_while_stop_is_requested):
-			generate_job.run(imp.name, wiki_space="any")
-
-		imp.reload()
-		self.assertEqual(imp.status, "Stopped")
-		self.assertFalse(imp.wiki_space)
-
-	def test_stop_keeps_the_persisted_progress(self):
-		imp = self._import("Generating Wiki")
-
-		def stop_after_fifty_pages(*args, progress_cb, **kwargs):
-			progress_cb(50, 100)
-			frappe.cache().set_value(generate_job.stop_key(imp.name), "1")
-			progress_cb(51, 100)
-
-		with patch.object(generate_job, "generate_wiki", stop_after_fifty_pages):
-			generate_job.run(imp.name, wiki_space="any")
-
-		imp.reload()
-		self.assertEqual(imp.status, "Stopped")
-		self.assertEqual(imp.stage_progress, 50)
+			imports_api.publish(imp.name)

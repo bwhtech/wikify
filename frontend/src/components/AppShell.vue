@@ -6,17 +6,20 @@ import {
 	MobileNavItem,
 	MobileShell,
 	Sidebar,
-	SidebarCollapseToggle,
 	SidebarHeader,
 	SidebarItem,
+	Tooltip,
 	formatShortcutLabel,
+	useCall,
+	useShortcut,
 } from "frappe-ui";
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, h, markRaw, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { useTheme } from "@/utils/useTheme";
+import { THEMES, useTheme } from "@/utils/useTheme";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { session } from "@/data/session";
 import AgentChatPanel from "@/components/AgentChatPanel.vue";
+import { agentPanel } from "@/data/agentPanel";
 import AppSettingsDialog from "@/components/AppSettingsDialog.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
@@ -24,40 +27,76 @@ import { DESTINATIONS } from "@/data/navigation";
 import { openSettings, visibleRoute } from "@/data/settingsRoute";
 
 const route = useRoute();
-const { resolvedTheme, toggleTheme, initializeTheme } = useTheme();
+const { currentTheme, resolvedTheme, setTheme, initializeTheme } = useTheme();
 const isMobile = useIsMobile();
 
-const BUG_REPORT_URL = "https://github.com/bwhtech/wikify/issues/new";
-
 const mobileMenuOpen = ref(false);
-const agentOpen = ref(false);
+
+const DESK = {
+	name: "frappe",
+	title: "Desk",
+	route: "/desk",
+	logo: "/assets/frappe/images/frappe-framework-logo.svg",
+};
+
+// The other Frappe apps this user can open, like the switcher in Helpdesk and Builder.
+const apps = useCall({ url: "/api/v2/method/frappe.apps.get_apps", method: "GET" });
+const otherApps = computed(() => [
+	DESK,
+	...(apps.data || []).filter((app) => app.name !== "wikify"),
+]);
+
+const appLogo = (src) =>
+	markRaw({
+		render: () => h("img", { src, alt: "", class: "size-4 rounded-sm object-contain" }),
+	});
+const checkMark = ({ selected }) =>
+	selected ? h("span", { class: "lucide-check size-4 shrink-0 text-ink-gray-7" }) : null;
 
 const menuItems = computed(() => [
+	{
+		label: "Apps",
+		icon: "lucide-layout-grid",
+		submenu: otherApps.value.map((app) => ({
+			label: app.title,
+			icon: appLogo(app.logo),
+			onClick: () => window.location.assign(app.route),
+		})),
+	},
 	{
 		label: "Settings",
 		icon: "lucide-settings",
 		onClick: () => openSettings(),
 	},
 	{
-		label: resolvedTheme.value === "dark" ? "Light mode" : "Dark mode",
-		icon: resolvedTheme.value === "dark" ? "lucide-sun" : "lucide-moon",
-		onClick: toggleTheme,
+		label: "Toggle theme",
+		icon: resolvedTheme.value === "dark" ? "lucide-moon" : "lucide-sun",
+		submenu: THEMES.map((theme) => ({
+			label: theme.label,
+			icon: theme.icon,
+			selected: currentTheme.value === theme.value,
+			slots: { suffix: checkMark },
+			onClick: () => setTheme(theme.value),
+		})),
 	},
 	{
-		label: "Report a bug",
-		icon: "lucide-bug",
-		onClick: () => window.open(BUG_REPORT_URL, "_blank", "noopener"),
-	},
-	{
-		label: "Log out",
-		icon: "lucide-log-out",
-		onClick: () => session.logout.submit(),
+		group: "Account",
+		hideLabel: true,
+		options: [
+			{
+				label: "Log out",
+				icon: "lucide-log-out",
+				onClick: () => session.logout.submit(),
+			},
+		],
 	},
 ]);
 
-const paletteMenuItems = computed(() =>
-	menuItems.value.filter((item) => item.onClick !== toggleTheme)
+// The palette lists themes itself; it takes the plain actions.
+const flatItems = computed(() =>
+	menuItems.value.flatMap((item) => (item.group ? item.options : [item]))
 );
+const paletteMenuItems = computed(() => flatItems.value.filter((item) => item.onClick));
 
 const header = computed(() => ({
 	title: "Wikify",
@@ -83,16 +122,29 @@ const searchItem = {
 	onClick: () => (paletteOpen.value = true),
 };
 
-const sections = computed(() => [{ label: "", items: [...destinations.value, searchItem] }]);
+const sections = computed(() => [{ label: "", items: [searchItem, ...destinations.value] }]);
 
 // Full-height, multi-pane routes own their own scroll (graph canvas, split review,
 // tabbed import). Everything else scrolls as one page inside the shell's scroll area.
-// Ask owns its scrolling: the transcript scrolls, the composer under it does not.
-const FIXED_HEIGHT_ROUTES = ["Explore", "ProjectGraph", "ImportGraph", "AskWiki"];
+const FIXED_HEIGHT_ROUTES = ["ProjectGraph", "ImportGraph", "ImportDetail"];
 const pageScroll = computed(() => !FIXED_HEIGHT_ROUTES.includes(route.name));
 
 const collapsed = ref(localStorage.getItem("sidebar-collapsed") === "true");
 watch(collapsed, (v) => localStorage.setItem("sidebar-collapsed", v));
+// Desk's shortcut for the same thing.
+const SIDEBAR_SHORTCUT = { key: "/", ctrl: true };
+const sidebarToggleLabel = computed(
+	() =>
+		`${collapsed.value ? "Expand" : "Collapse"} sidebar (${formatShortcutLabel(
+			SIDEBAR_SHORTCUT
+		)})`
+);
+useShortcut({
+	...SIDEBAR_SHORTCUT,
+	description: "Toggle sidebar",
+	condition: () => !isMobile.value,
+	handler: () => (collapsed.value = !collapsed.value),
+});
 
 const pageKey = computed(() => `${String(route.name)}:${route.params.name ?? ""}`);
 
@@ -105,7 +157,7 @@ onMounted(initializeTheme);
 </script>
 
 <template>
-	<div class="h-screen bg-surface-base text-ink-gray-9">
+	<div class="isolate h-screen bg-surface-base text-ink-gray-9">
 		<!-- Mobile: fixed column with a bottom tab bar; the Sidebar's destinations
 		     become tabs and the user menu moves into a bottom sheet. -->
 		<MobileShell v-if="isMobile">
@@ -124,8 +176,8 @@ onMounted(initializeTheme);
 					<MobileNavItem
 						label="Assistant"
 						icon="lucide-sparkles"
-						:active="agentOpen"
-						@click="agentOpen = true"
+						:active="agentPanel.open"
+						@click="agentPanel.open = true"
 					/>
 					<MobileNavItem
 						label="Menu"
@@ -139,82 +191,125 @@ onMounted(initializeTheme);
 
 		<!-- Desktop: icon-optional Sidebar + a scroll region that pins each page's
 		     PageHeader above it. -->
-		<DesktopShell v-else :scroll="pageScroll">
-			<template #sidebar>
-				<Sidebar v-model:collapsed="collapsed" class="border-r border-outline-gray-1">
-					<div class="flex h-full flex-col p-2">
-						<SidebarHeader
-							:title="header.title"
-							:subtitle="header.subtitle"
-							:menu-items="header.menuItems"
+		<div v-else class="flex h-full">
+			<DesktopShell class="min-w-0 flex-1" :scroll="pageScroll">
+				<template #sidebar>
+					<!-- Desk's edge handle: the border folds the sidebar to its rail and back,
+					     and a round arrow shows at the foot while the pointer is on the border.
+					     Both overhang the page, so they sit beside the Sidebar, which clips. -->
+					<div class="relative z-20 flex h-full">
+						<!-- SidebarHeader owns its 48px row and gutter, so it lines up with the
+					     page header; only the list and the footer get the px-2 gutter. -->
+						<Sidebar
+							v-model:collapsed="collapsed"
+							class="border-r border-outline-gray-1"
 						>
-							<template #logo>
-								<div
-									class="flex h-full w-full items-center justify-center bg-surface-gray-3"
-								>
-									<span
-										class="lucide-book-open size-4 text-ink-gray-7"
-										aria-hidden="true"
-									/>
-								</div>
-							</template>
-						</SidebarHeader>
-						<nav
-							v-for="section in sections"
-							:key="section.label"
-							class="mt-2 flex flex-col gap-0.5"
-						>
-							<SidebarItem
-								v-for="item in section.items"
-								:key="item.label"
-								:label="item.label"
-								:icon="item.icon"
-								:to="item.to"
-								:active="item.isActive"
-								:suffix="item.suffix"
-								@click="item.onClick"
+							<SidebarHeader
+								:title="header.title"
+								:subtitle="header.subtitle"
+								:menu-items="header.menuItems"
+								logo="/assets/wikify/images/logo.svg"
 							/>
-							<SidebarItem
-								label="Assistant"
-								icon="lucide-sparkles"
-								:active="agentOpen"
-								@click="agentOpen = !agentOpen"
-							/>
-						</nav>
-						<div class="mt-auto">
-							<SidebarCollapseToggle />
-						</div>
+							<nav
+								v-for="section in sections"
+								:key="section.label"
+								class="mt-1 flex flex-col gap-0.5 px-2"
+							>
+								<SidebarItem
+									v-for="item in section.items"
+									:key="item.label"
+									:label="item.label"
+									:icon="item.icon"
+									:to="item.to"
+									:active="item.isActive"
+									:suffix="item.suffix"
+									@click="item.onClick"
+								/>
+								<SidebarItem
+									label="Assistant"
+									icon="lucide-sparkles"
+									@click="agentPanel.open = !agentPanel.open"
+								/>
+							</nav>
+						</Sidebar>
+						<div
+							class="peer absolute inset-y-0 -right-1 w-2 after:absolute after:inset-y-0 after:left-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-outline-gray-3"
+							:class="collapsed ? 'cursor-e-resize' : 'cursor-w-resize'"
+							aria-hidden="true"
+							@click="collapsed = !collapsed"
+						/>
+						<Tooltip :text="sidebarToggleLabel" placement="right">
+							<button
+								type="button"
+								class="pointer-events-none absolute -right-3 bottom-4 grid size-6 place-items-center rounded-full border border-outline-gray-2 bg-surface-base text-ink-gray-6 opacity-0 shadow-sm transition-opacity hover:pointer-events-auto hover:bg-surface-gray-2 hover:text-ink-gray-8 hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 peer-hover:pointer-events-auto peer-hover:opacity-100"
+								:aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+								@click="collapsed = !collapsed"
+							>
+								<span
+									class="lucide-chevron-left size-3 transition-transform duration-300"
+									:class="collapsed && 'rotate-180'"
+									aria-hidden="true"
+								/>
+							</button>
+						</Tooltip>
 					</div>
-				</Sidebar>
-				<AgentChatPanel v-model:open="agentOpen" docked />
-			</template>
+				</template>
 
-			<router-view :key="pageKey" :route="visibleRoute" />
-		</DesktopShell>
+				<router-view :key="pageKey" :route="visibleRoute" />
+			</DesktopShell>
+			<AgentChatPanel v-model:open="agentPanel.open" docked />
+		</div>
 
 		<AppSettingsDialog />
 		<CommandPalette
 			v-if="!isMobile"
 			v-model:open="paletteOpen"
 			:menu-items="paletteMenuItems"
-			@open-assistant="agentOpen = true"
+			@open-assistant="agentPanel.open = true"
 		/>
 
 		<!-- Mobile overflow menu (settings / theme / logout). -->
 		<BottomSheet v-model:open="mobileMenuOpen" title="Wikify">
 			<div class="flex flex-col px-2 pb-6">
-				<button
-					v-for="item in menuItems"
-					:key="item.label"
-					class="flex items-center gap-3 rounded-md px-3 py-3 text-left text-base text-ink-gray-8 active:bg-surface-gray-2"
-					@click="runMenuItem(item)"
-				>
-					<span :class="[item.icon, 'size-5 text-ink-gray-6']" aria-hidden="true" />
-					{{ item.label }}
-				</button>
+				<template v-for="item in flatItems" :key="item.label">
+					<template v-if="item.submenu">
+						<p class="px-3 pt-3 pb-1 text-sm text-ink-gray-5">{{ item.label }}</p>
+						<button
+							v-for="option in item.submenu"
+							:key="option.label"
+							class="flex items-center gap-3 rounded-md px-3 py-3 text-left text-base text-ink-gray-8 active:bg-surface-gray-2"
+							@click="runMenuItem(option)"
+						>
+							<component
+								:is="option.icon"
+								v-if="typeof option.icon === 'object'"
+								class="size-5"
+							/>
+							<span
+								v-else
+								:class="[option.icon, 'size-5 text-ink-gray-6']"
+								aria-hidden="true"
+							/>
+							<span class="flex-1">{{ option.label }}</span>
+							<span
+								v-if="option.selected"
+								class="lucide-check size-5 text-ink-gray-7"
+								aria-hidden="true"
+							/>
+						</button>
+					</template>
+					<button
+						v-else
+						class="flex items-center gap-3 rounded-md px-3 py-3 text-left text-base text-ink-gray-8 active:bg-surface-gray-2"
+						@click="runMenuItem(item)"
+					>
+						<span :class="[item.icon, 'size-5 text-ink-gray-6']" aria-hidden="true" />
+						{{ item.label }}
+					</button>
+				</template>
 			</div>
 		</BottomSheet>
 
-		<AgentChatPanel v-if="isMobile" v-model:open="agentOpen" />
+		<AgentChatPanel v-if="isMobile" v-model:open="agentPanel.open" />
 	</div>
 </template>

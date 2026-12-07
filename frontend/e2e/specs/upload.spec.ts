@@ -5,12 +5,12 @@ import type { Api } from "../helpers/api";
 import { PREFIX } from "../helpers/env";
 import { writePdfs } from "../helpers/pdf";
 import { expect, test } from "../helpers/test";
-import { pickInDialog, uploadFile } from "../helpers/upload";
-import { waitFor, waitForValue } from "../helpers/wait";
+import { pickInDialog } from "../helpers/upload";
+import { waitFor } from "../helpers/wait";
 import { createProject, escapeRegExp } from "../helpers/wikify";
 
 const AREA_PREFIX = `${PREFIX} upload ${Date.now()}`;
-const STARTED = ["Queued", "Parsing", "Remediating", "Review"];
+const STARTED = ["Processing", "In Review"];
 const BULK_PROJECT = `${AREA_PREFIX} bulk`;
 // One worker serves every queue on the bench, so an import can sit Queued for many minutes.
 const QUEUE_WAIT = 1_200_000;
@@ -73,16 +73,17 @@ test.describe("upload", () => {
 
 			await page.getByRole("button", { name: "New Document" }).first().click();
 			await pickInDialog(page, pdf);
-			await page.getByRole("dialog").getByRole("button", { name: "Start", exact: true }).click();
+			await page.getByRole("dialog").getByRole("button", { name: "Upload", exact: true }).click();
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-/);
 
 			await page.goto("/wikify/");
-			const card = page.getByRole("button", { name: new RegExp(escapeRegExp(projectName)) });
-			await expect(card).toContainText("1 document");
+			await page.getByPlaceholder("Search projects").fill(projectName);
+			const card = page.getByRole("row", { name: new RegExp(escapeRegExp(projectName)) });
+			await expect(card.locator(".tabular-nums")).toHaveText("1");
 			await card.click();
 			await expect(page).toHaveURL(new RegExp(`/wikify/project/${project}$`));
 			await expect(
-				page.getByRole("button", { name: new RegExp(escapeRegExp(`${AREA_PREFIX} ui-01`)) }),
+				page.getByRole("link", { name: new RegExp(escapeRegExp(`${AREA_PREFIX} ui-01`)) }),
 			).toBeVisible();
 			await waitFor(
 				() => api.getValue("Wikify Project", project, "import_count"),
@@ -105,13 +106,12 @@ test.describe("upload", () => {
 			await page.goto(`/wikify/project/${project}`);
 			await page.getByRole("button", { name: "New Document" }).first().click();
 			const dialog = page.getByRole("dialog");
-			await expect(dialog.getByText("New Documents")).toBeVisible();
-			await expect(dialog.getByLabel("Project")).toContainText(projectName);
+			await expect(dialog.getByText("New Document", { exact: true })).toBeVisible();
 
 			await pickInDialog(page, pdf);
 			await expect(dialog.getByText("New Document", { exact: true })).toBeVisible();
 			await expect(dialog.getByLabel("Title")).toHaveValue(title);
-			await dialog.getByRole("button", { name: "Start", exact: true }).click();
+			await dialog.getByRole("button", { name: "Upload", exact: true }).click();
 
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-[\d-]+$/);
 			const importName = decodeURIComponent(page.url().split("/").pop()!);
@@ -124,13 +124,10 @@ test.describe("upload", () => {
 			expect(rows).toHaveLength(1);
 			expect(rows[0]).toMatchObject({ name: importName, project });
 			expect(STARTED).toContain(rows[0].status);
-			await waitForValue(
-				api,
-				"Wikify Import",
-				importName,
-				"status",
-				["Parsing", "Remediating", "Review"],
-				{ timeout: QUEUE_WAIT },
+			await waitFor(
+				() => api.getValue("Wikify Import", importName, ["status", "stage_label"]),
+				(row) => row.status === "In Review" || row.stage_label !== "Queued",
+				{ timeout: QUEUE_WAIT, interval: 5_000, label: `${importName} picked up by a worker` },
 			);
 		},
 	);
@@ -152,54 +149,12 @@ test.describe("upload", () => {
 			await expect(page.getByText("3 documents queued")).toBeVisible();
 			for (const title of titles) {
 				await expect(
-					page.getByRole("button", { name: new RegExp(escapeRegExp(title)) }),
+					page.getByRole("link", { name: new RegExp(escapeRegExp(title)) }),
 				).toBeVisible();
 			}
 			const rows = await projectImports(api, project);
 			expect(rows.map((row) => row.import_title).sort()).toEqual([...titles].sort());
 			for (const row of rows) expect(STARTED).toContain(row.status);
-		},
-	);
-
-	test(
-		"F-UP-05 upload without choosing a project",
-		{ tag: ["@negative", "@upload", "@sanity"] },
-		async ({ page, api }, testInfo) => {
-			test.setTimeout(120_000);
-			const title = `${AREA_PREFIX} no-project`;
-			const [pdf] = writePdfs(testInfo.outputPath("pdfs"), [title]);
-
-			// The UI cannot leave the project empty (the dialog only opens from a project page), so call the API.
-			const fileUrl = await uploadFile(api, pdf);
-			const names = await api.call<string[]>("wikify.api.imports.start_imports", {
-				files: [{ file_url: fileUrl, title }],
-			});
-			expect(names).toHaveLength(1);
-
-			const imp = await api.getValue("Wikify Import", names[0], [
-				"import_title",
-				"project",
-				"project_name",
-				"status",
-			]);
-			const defaultProject = await api.getList("Wikify Project", {
-				filters: { is_default: 1 },
-				fields: ["name", "project_name"],
-			});
-			expect(defaultProject).toHaveLength(1);
-			expect(imp).toMatchObject({
-				import_title: title,
-				project: defaultProject[0].name,
-				project_name: "Uncategorized",
-			});
-			expect(STARTED).toContain(imp.status);
-
-			await page.goto("/wikify/");
-			await page.getByRole("button", { name: /^Uncategorized/ }).click();
-			await expect(page).toHaveURL(new RegExp(`/wikify/project/${defaultProject[0].name}$`));
-			await expect(
-				page.getByRole("button", { name: new RegExp(escapeRegExp(title)) }),
-			).toBeVisible();
 		},
 	);
 
@@ -221,7 +176,7 @@ test.describe("upload", () => {
 			const dialog = page.getByRole("dialog");
 			for (const title of titles)
 				await expect(dialog.getByText(`${title}.pdf`, { exact: true })).toBeVisible();
-			const start = dialog.getByRole("button", { name: "Start (25)" });
+			const start = dialog.getByRole("button", { name: "Upload (25)" });
 			await expect(start).toBeEnabled({ timeout: 60_000 });
 			await start.click();
 
@@ -253,12 +208,12 @@ test.describe("upload", () => {
 			const retry = dialog.getByRole("button", { name: "Retry" });
 			await expect(retry).toHaveCount(3);
 			await expect(dialog.getByText("Upload failed")).toHaveCount(3);
-			await expect(dialog.getByRole("button", { name: "Start (0)" })).toBeDisabled();
+			await expect(dialog.getByRole("button", { name: "Upload (0)" })).toBeDisabled();
 
 			await page.context().setOffline(false);
 			await retry.first().click();
 			await expect(retry).toHaveCount(0);
-			const start = dialog.getByRole("button", { name: "Start (3)" });
+			const start = dialog.getByRole("button", { name: "Upload (3)" });
 			await expect(start).toBeEnabled();
 
 			await page.context().setOffline(true);

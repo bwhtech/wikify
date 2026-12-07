@@ -1,7 +1,7 @@
 """Taxonomy tool (0.2 Slice 14) — extend the Section Type master.
 
 `create_section_type` lets the agent add a tag the corpus needs ("the user wants a
-`consent_forms` type"). It reuses `api.sections.create_section_type`, which slugifies the
+`consent_forms` type"). It reuses `engine.taxonomy.create_section_type`, which slugifies the
 name to a snake_case machine key and is idempotent on an existing key.
 """
 
@@ -12,7 +12,7 @@ from frappe import _
 
 from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
-from wikify.api import sections
+from wikify.engine import taxonomy as sections
 
 
 def _create_section_type(ctx: Ctx, args: dict) -> str:

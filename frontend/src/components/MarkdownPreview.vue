@@ -37,6 +37,12 @@ watch(() => props.content, renderDiagrams);
 </template>
 
 <style>
+/* The typography plugin prints literal backticks around inline code. */
+.markdown-body code::before,
+.markdown-body code::after {
+	content: none;
+}
+
 /* Page markdown carries wide tables and unbroken identifiers. Below the split
    breakpoint each table becomes its own horizontal scroller and long words wrap, so a
    phone-width column never has to widen to fit them. Wide viewports are untouched. */

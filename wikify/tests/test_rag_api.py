@@ -460,7 +460,8 @@ class TestReindexHook(FrappeTestCase):
 			patch.object(frappe, "enqueue") as enqueue,
 		):
 			rag_events.queue_reindex(self.section)
-			with patch("wikify.rag.index.rebuild_project"):
+			# The job commits; a real commit would keep this test's rows on the site.
+			with patch("wikify.rag.index.rebuild_project"), patch.object(frappe.db, "commit"):
 				rag_events.rebuild_pending_project(self.project.name)
 			rag_events.queue_reindex(self.section)
 		self.assertEqual(enqueue.call_count, 2)
@@ -576,6 +577,7 @@ class TestAskCost(FrappeTestCase):
 			patch.object(api_rag.answer_cache, "get", return_value=None),
 			patch.object(api_rag.answer_cache, "set"),
 			patch.object(rag_answer, "answer", return_value=dict(answered)),
+			patch.object(api_rag, "readable_projects", return_value=["PRJ"]),
 			patch.object(frappe, "publish_realtime") as publish,
 		):
 			result = api_rag.ask("which roles are described")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-from wikify.seed import seed_section_types, seed_uncategorized_project
+from wikify.seed import seed_section_types
 
 WIKI_TITLE_DOCTYPES = ("Wiki Document", "Wiki Revision Item")
 WIDE_TEXT_COLUMNS = ("text", "mediumtext", "longtext")
@@ -13,7 +13,6 @@ WIDE_TEXT_COLUMNS = ("text", "mediumtext", "longtext")
 
 def after_install() -> None:
 	seed_section_types()
-	seed_uncategorized_project()
 	add_wiki_title_customizations()
 
 

@@ -3,16 +3,36 @@
 
 from __future__ import annotations
 
+import io
+
 import frappe
+import pymupdf
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils.file_manager import save_file
+from PIL import Image
 
-RUNNING_STATUSES = ("Queued", "Parsing", "Remediating", "Generating Wiki")
+RUNNING_STATUSES = ("Processing",)
+THUMBNAIL_WIDTH = 480
 
 
 class WikifyImport(Document):
 	def after_insert(self) -> None:
-		_bump_import_count(self.project, +1)
+		update_import_count(self.project)
+		self.make_thumbnail()
+
+	def make_thumbnail(self) -> None:
+		# A broken PDF still imports; the parse job reports it properly.
+		try:
+			pdf_path = frappe.get_doc("File", {"file_url": self.pdf}).get_full_path()
+			webp = render_thumbnail(pdf_path)
+		except Exception:
+			frappe.log_error(f"Thumbnail failed for {self.name}")
+			return
+		file_doc = save_file(
+			f"{self.name}-thumbnail.webp", webp, self.doctype, self.name, df="thumbnail", is_private=1
+		)
+		self.db_set("thumbnail", file_doc.file_url)
 
 	def on_trash(self) -> None:
 		if self.status in RUNNING_STATUSES:
@@ -25,12 +45,24 @@ class WikifyImport(Document):
 		frappe.db.delete("Import Log Entry", {"import": self.name})
 		if self.source_document:
 			frappe.delete_doc("Source Document", self.source_document, ignore_permissions=True, force=True)
-		_bump_import_count(self.project, -1)
+		update_import_count(self.project, excluding=self.name)
 
 
-def _bump_import_count(project: str | None, delta: int) -> None:
-	"""Keep `Wikify Project.import_count` denormalized for the project cards."""
+def update_import_count(project: str | None, excluding: str | None = None) -> None:
 	if not project:
 		return
-	current = frappe.db.get_value("Wikify Project", project, "import_count") or 0
-	frappe.db.set_value("Wikify Project", project, "import_count", max(0, current + delta))
+	filters = {"project": project}
+	if excluding:
+		filters["name"] = ["!=", excluding]
+	frappe.db.set_value("Wikify Project", project, "import_count", frappe.db.count("Wikify Import", filters))
+
+
+def render_thumbnail(pdf_path: str) -> bytes:
+	with pymupdf.open(pdf_path) as document:
+		page = document[0]
+		scale = THUMBNAIL_WIDTH / page.rect.width
+		pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+	image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
+	buffer = io.BytesIO()
+	image.save(buffer, "WEBP", quality=80)
+	return buffer.getvalue()

@@ -8,7 +8,6 @@
  "field_order": [
   "project_name",
   "status",
-  "is_default",
   "column_break_meta",
   "agent_model",
   "import_count",
@@ -34,14 +33,6 @@
    "in_standard_filter": 1,
    "label": "Status",
    "options": "Active\nArchived"
-  },
-  {
-   "default": "0",
-   "description": "Marks the undeletable \"Uncategorized\" catch-all (exactly one).",
-   "fieldname": "is_default",
-   "fieldtype": "Check",
-   "label": "Is Default",
-   "read_only": 1
   },
   {
    "fieldname": "column_break_meta",
@@ -85,7 +76,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-06-22 00:00:00",
+ "modified": "2026-11-30 12:40:34.763893",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Project",

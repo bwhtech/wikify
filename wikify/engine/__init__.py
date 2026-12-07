@@ -18,20 +18,18 @@ import fitz  # PyMuPDF
 from wikify.engine import images, llm, pdf_utils, settings, store
 from wikify.engine.classify import classify_document
 from wikify.engine.finalize import finalize_document
-from wikify.engine.generate import generate_wiki, preview_wiki
+from wikify.engine.generate import generate_wiki
 from wikify.engine.parsers import pymupdf as baseline
 from wikify.engine.remediate import remediate_pdf
-from wikify.engine.reparse import embed_page_image, reparse_page
+from wikify.engine.reparse import reparse_page
 from wikify.engine.sectionize import rebuild_and_classify, sectionize_document
 from wikify.engine.verify import score_page
 
 __all__ = [
 	"classify_document",
-	"embed_page_image",
 	"finalize_document",
 	"generate_wiki",
 	"parse_pdf",
-	"preview_wiki",
 	"remediate_pdf",
 	"reparse_page",
 	"sectionize_document",
@@ -85,7 +83,8 @@ def parse_pdf(
 			page_no = i + 1
 			png = pdf_utils.render_png(page, dpi=dpi)
 			kind = pdf_utils.classify_page(page, min_chars, min_drawings)
-			markdown = baseline.parse_page(pdf_path, page_no)
+			page_text = page.get_text("text")
+			markdown = baseline.parse_page(pdf_path, page_no, page_text)
 			page_name = store.add_page(sd, page_no, kind, png, markdown)
 			figures = images.page_figures(page, repeated, page_name, page_no)
 			if figures:
@@ -100,7 +99,7 @@ def parse_pdf(
 			score = score_page(
 				page_no,
 				markdown,
-				page.get_text("text"),
+				page_text,
 				image_data_url=image_data_url,
 				use_judge=use_judge,
 				page_kind=kind,

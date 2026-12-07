@@ -1,56 +1,32 @@
-import type { Page } from "@playwright/test";
-import type { Row } from "../helpers/api";
-import { iconButton, waitForTurn } from "../helpers/assistant";
+import { waitForTurn } from "../helpers/assistant";
 import { env, PREFIX } from "../helpers/env";
 import { writePdfs } from "../helpers/pdf";
 import { expect, test } from "../helpers/test";
-import {
-	childOrder,
-	chooseRowAction,
-	dragRow,
-	openTree,
-	rowOrder,
-	sectionRow,
-	waitForSectionCall,
-} from "../helpers/tree";
 import { pickInDialog } from "../helpers/upload";
 import { waitFor } from "../helpers/wait";
 import {
 	cloneImport,
 	createProject,
-	findFigure,
-	outline,
 	pageRows,
-	sectionRows,
+	textPage,
 	waitForImport,
+	wikiPages,
 } from "../helpers/wikify";
 
 const stamp = Date.now();
 const NAME = `${PREFIX} smoke ${stamp}`;
-const SPACE_ROUTE = `test-smoke-${stamp}`;
 // One background worker serves every agent's parses and jobs, so queues can be long.
 const QUEUE_TIMEOUT = 1_800_000;
-const IMAGE_TAG = /!\[([^\]]*)\]\(([^)]*)\)/g;
 
 const run = {
 	project: "",
 	upload: "",
 	import: "",
 	sourceDocument: "",
-	renamed: "",
-	renamedTitle: "",
-	excluded: "",
+	wikiSpace: "",
+	page: "",
+	pageTitle: "",
 };
-
-// The start of the first plain paragraph, cut before any inline markup so it matches the rendered text.
-function plainSnippet(markdown: string): string | undefined {
-	for (const block of markdown.split(/\n\s*\n/)) {
-		const text = block.trim().replace(/\s+/g, " ");
-		if (/^(#|!\[|<|\||-|\*|>|\d)/.test(text)) continue;
-		const plain = text.split(/[*_`[\]&<]/)[0].trim();
-		if (plain.length >= 20) return plain.slice(0, 60);
-	}
-}
 
 test.describe("smoke", () => {
 	test.describe.configure({ mode: "serial" });
@@ -60,7 +36,7 @@ test.describe("smoke", () => {
 
 		test(
 			"S-01 open /wikify and log in",
-			{ tag: ["@smoke", "@tree", "@sanity"] },
+			{ tag: ["@smoke", "@sanity"] },
 			async ({ page }) => {
 				// Uncaught errors only, as `agent-browser errors` in the case: the SPA also opens frappe-ui's default
 				// socket on port 9000, which fails on this bench (socketio_port 9012) and logs a resource error.
@@ -74,9 +50,11 @@ test.describe("smoke", () => {
 				await expect(page).toHaveURL(/\/wikify/);
 
 				await page.getByRole("link", { name: "Projects" }).click();
-				await expect(page).toHaveURL(/\/wikify\/?$/);
+				await expect(page).toHaveURL(/\/wikify\/projects$/);
 				await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-				await expect(page.getByRole("button", { name: /^Uncategorized/ })).toBeVisible();
+				// The list renders only the rows in view, so search first.
+				await page.getByPlaceholder("Search projects").fill("Uncategorized");
+				await expect(page.getByRole("row", { name: /^Uncategorized/ })).toBeVisible();
 				expect(errors).toEqual([]);
 			},
 		);
@@ -99,169 +77,95 @@ test.describe("smoke", () => {
 
 			await page.getByRole("button", { name: "New Document" }).first().click();
 			const dialog = page.getByRole("dialog");
-			await expect(dialog.getByLabel("Project")).toContainText(uploadName);
 			await pickInDialog(page, pdf);
 			await dialog.getByLabel("Title").fill(uploadName);
-			await dialog.getByRole("button", { name: "Start", exact: true }).click();
+			await dialog.getByRole("button", { name: "Upload", exact: true }).click();
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-[\d-]+$/);
 			run.upload = decodeURIComponent(page.url().split("/").pop()!);
 			await expect(page.getByRole("heading", { name: uploadName })).toBeVisible();
 
-			const imp = await waitForImport(api, run.upload, "Review", QUEUE_TIMEOUT);
+			const imp = await waitForImport(api, run.upload, "In Review", QUEUE_TIMEOUT);
 			expect(imp.error).toBeFalsy();
 			expect(
 				await api.getValue("Wikify Import", run.upload, ["project", "import_title", "page_count"]),
 			).toEqual({ project, import_title: uploadName, page_count: 1 });
 			expect(await pageRows(api, imp.source_document)).toHaveLength(1);
+			expect(imp.wiki_space).toBeTruthy();
 		},
 	);
 
 	test(
-		"S-03 Pages tab shows result markdown for every page",
-		{ tag: ["@smoke", "@tree"] },
+		"S-03 Pages tab shows the review tray beside the PDF",
+		{ tag: ["@smoke", "@review"] },
 		async ({ page, api, fixture }) => {
 			run.project = await createProject(api, NAME);
-			({ import: run.import, sourceDocument: run.sourceDocument } = await cloneImport(
-				api,
-				fixture.source.import,
-				{ title: NAME, project: run.project },
-			));
-			const pages = await pageRows(api, run.sourceDocument);
-			expect(pages).toHaveLength(await api.getValue("Wikify Import", run.import, "page_count"));
-			for (const row of pages)
-				expect(row.canonical_markdown?.trim(), `page ${row.page_no}`).toBeTruthy();
-			const flagged = pages.filter((row) => row.verdict !== "pass").length;
+			({
+				import: run.import,
+				sourceDocument: run.sourceDocument,
+				wikiSpace: run.wikiSpace,
+			} = await cloneImport(api, fixture.source.import, { title: NAME, project: run.project }));
+			const pageCount = await api.getValue("Wikify Import", run.import, "page_count");
 
-			await page.goto(`/wikify/import/${run.import}/pages`);
-			await expect(page.getByRole("button", { name: `All (${pages.length})` })).toBeVisible();
-			await expect(page.getByRole("button", { name: `Flagged (${flagged})` })).toBeVisible();
-			await expect(
-				page.getByRole("button", { name: `Passed (${pages.length - flagged})` }),
-			).toBeVisible();
-			for (const row of pages) {
-				const snippet = plainSnippet(row.canonical_markdown);
-				if (!snippet) continue;
-				await page.getByRole("button", { name: new RegExp(`^Page ${row.page_no}\\b`) }).click();
-				await expect(page.getByText(snippet)).toBeVisible();
-			}
+			await page.goto(`/wikify/import/${run.import}`);
+			await expect(page).toHaveURL(new RegExp(`/wikify/import/${run.import}(/wiki)?$`));
+			await expect(page.getByText("In Review", { exact: true }).first()).toBeVisible();
+			await expect(page.getByRole("region", { name: "Review spots" })).toBeVisible();
+			await expect(page.getByText(`1 of ${pageCount}`, { exact: true })).toBeVisible();
+			await page.getByRole("button", { name: "Next page" }).click();
+			await expect(page.getByText(`2 of ${pageCount}`, { exact: true })).toBeVisible();
 		},
 	);
 
 	test(
-		"S-04 rename, exclude and drag persist after reload",
-		{ tag: ["@smoke", "@tree"] },
+		"S-04 Pages tab shows the unpublished draft",
+		{ tag: ["@smoke", "@wiki"] },
 		async ({ page, api }) => {
-			const { rows: before, root, children: childRows } = await outline(api, run.sourceDocument);
-			const children = childRows.map((row) => row.name);
-			// S-08 opens the renamed section's wiki page, and a group's route opens its first child instead.
-			const renamed = childRows
-				.slice(0, -1)
-				.find((child) => !before.some((row) => row.parent_source_section === child.name))!;
-			expect(renamed, "a top-level section without children").toBeTruthy();
-			const excluded = [childRows[3], childRows[2]].find((row) => row.name !== renamed.name)!;
-			const moved = children.at(-1)!;
-			const newTitle = `${NAME} renamed`;
+			const pages = await wikiPages(api, run.wikiSpace);
+			expect(pages.length).toBeGreaterThan(1);
+			expect(pages.every((row) => row.is_published === 0)).toBe(true);
+			const leaf = await textPage(api, run.wikiSpace);
+			run.page = leaf.name;
+			run.pageTitle = leaf.title;
 
-			await openTree(page, run.import);
-			// Drag on the fresh tree: dispatched after the row-menu edits, the drop sent no reorder_section.
-			const reorderCall = waitForSectionCall(page, "reorder_section");
-			await dragRow(page, moved, children[0], "before");
-			expect((await reorderCall).ok()).toBe(true);
-
-			await chooseRowAction(page, renamed.name, "Rename");
-			const input = sectionRow(page, renamed.name).getByRole("textbox");
-			await input.click();
-			await input.fill(newTitle);
-			const renameCall = waitForSectionCall(page, "rename_section");
-			await input.press("Enter");
-			expect((await renameCall).ok()).toBe(true);
-
-			const toggleCall = waitForSectionCall(page, "toggle_include");
-			await chooseRowAction(page, excluded.name, "Exclude from wiki");
-			expect((await toggleCall).ok()).toBe(true);
-
-			await page.reload();
-			await expect(
-				sectionRow(page, renamed.name).getByText(newTitle, { exact: true }),
-			).toBeVisible();
-			await expect(
-				sectionRow(page, excluded.name).getByText(excluded.title, { exact: true }),
-			).toHaveCSS("text-decoration-line", "line-through");
-			const heading = root ? [root.name] : [];
-			const shown = (await rowOrder(page)).filter(
-				(name) => name === root?.name || children.includes(name),
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			await expect(page.getByRole("banner").getByText("In Review", { exact: true })).toBeVisible();
+			const nav = page.getByRole("navigation", { name: "Wiki pages" });
+			await nav.getByText(leaf.title, { exact: true }).click();
+			await expect(page).toHaveURL(new RegExp(`page=${leaf.name}`));
+			await expect(page.getByRole("heading", { level: 1, name: leaf.title })).toBeVisible();
+			const start = await api.getValue("Source Section", { wiki_document: leaf.name }, "page_start");
+			await expect(page.getByRole("button", { name: new RegExp(`^${start} of \\d+$`) })).toBeVisible();
+			await expect(page.getByRole("link", { name: "Open in Wiki" })).toHaveAttribute(
+				"href",
+				`/wiki-app/spaces/${run.wikiSpace}/page/${leaf.name}`,
 			);
-			expect(shown).toEqual([...heading, moved, ...children.slice(0, -1)]);
-
-			const after = await sectionRows(api, run.sourceDocument);
-			const byName = Object.fromEntries(after.map((row) => [row.name, row]));
-			expect(byName[renamed.name].title).toBe(newTitle);
-			expect(byName[excluded.name].include_in_wiki).toBe(0);
-			expect(childOrder(after, root?.name)).toEqual([moved, ...children.slice(0, -1)]);
-			run.renamed = renamed.name;
-			run.renamedTitle = newTitle;
-			run.excluded = excluded.name;
 		},
 	);
 
-	test(
-		"S-05 crop a figure, the page markdown gets the cropped image",
-		{ tag: ["@smoke", "@crop"] },
-		async ({ page, api }) => {
-			// A double quote in the caption breaks the UI crop (the preview truncates the alt text).
-			const {
-				page: pageName,
-				pageNo,
-				caption,
-				url: originalUrl,
-			} = await findFigure(api, run.sourceDocument, {
-				plainCaption: true,
-			});
+	test("S-05 the old Logs link opens Activity, which tells the import in plain words", { tag: ["@smoke"] }, async ({ page }) => {
+		await page.goto(`/wikify/import/${run.import}/logs`);
+		await expect(page).toHaveURL(new RegExp(`/import/${run.import}/activity$`));
+		await expect(page.getByText(/^Built the wiki( again)?$/).first()).toBeVisible();
+		await expect(page.getByText("Reading quality", { exact: true })).toBeVisible();
 
-			const cropUrl = new RegExp(
-				`^/private/files/page-${String(pageNo).padStart(4, "0")}-crop\\w*\\.png$`,
-			);
-			await page.goto(`/wikify/import/${run.import}/pages?page=${pageNo}`);
-			const image = page.getByRole("img", { name: caption, exact: true });
-			await image.scrollIntoViewIfNeeded();
-			await image.click();
-			const dialog = page.getByRole("dialog");
-			await expect(dialog.getByRole("heading", { name: `Fix '${caption}'` })).toBeVisible();
-			const cropped = page.waitForResponse(
-				(response) =>
-					response.url().includes("wikify.api.pages.crop_page_figure") &&
-					response.request().method() === "POST",
-			);
-			await dialog.getByRole("button", { name: "Crop & embed" }).click();
-			expect((await cropped).ok()).toBe(true);
-			await expect(dialog).toBeHidden();
+		await page.getByRole("button", { name: "More actions" }).click();
+		await page.getByRole("menuitem", { name: "Raw log" }).click();
+		await expect(page.getByRole("dialog", { name: "Raw log" }).getByText(/Draft wiki built: \d+ pages/)).toBeVisible();
+	});
 
-			await expect(image).toHaveAttribute("src", cropUrl);
-			await expect
-				.poll(() => image.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
-				.toBeGreaterThan(0);
-			const markdown = await api.getValue("Source Page", pageName, "canonical_markdown");
-			const tag = [...markdown.matchAll(IMAGE_TAG)].find((match) => match[1] === caption);
-			expect(tag?.[2]).toMatch(cropUrl);
-			expect(tag?.[2]).not.toBe(originalUrl);
-		},
-	);
-
-	// Kept in the serial chain: S-07/S-08 need this import unpublished, and a retry of a serial group would
+	// Kept in the serial chain: S-07 needs this import unpublished, and a retry of a serial group would
 	// re-run the whole journey. So the test re-sends the prompt once if the model skipped the rename.
 	test(
-		"S-06 assistant renames a section, the tree updates without a reload",
+		"S-06 assistant renames a wiki page, the Pages tab updates without a reload",
 		{ tag: ["@smoke", "@agent", "@llm"] },
 		async ({ page, api }) => {
 			test.setTimeout(2 * QUEUE_TIMEOUT);
-			const { rows: before, children } = await outline(api, run.sourceDocument);
-			const target = children[0];
 			const newTitle = `${NAME} renamed by agent`;
-			const prompt = `${NAME} Rename section "${target.title}" to "${newTitle}"`;
+			const prompt = `${NAME} Rename the wiki page "${run.pageTitle}" to "${newTitle}"`;
 
-			await openTree(page, run.import);
+			await page.goto(`/wikify/import/${run.import}/wiki?page=${run.page}`);
 			await page.evaluate(() => ((window as any).__noReload = "smoke"));
-			await iconButton(page, "lucide-sparkles").click();
+			await page.locator("nav").getByText("Assistant", { exact: true }).click();
 			const panel = page.getByRole("complementary").filter({ hasText: "Assistant" });
 			const input = panel.getByPlaceholder("Ask the assistant…");
 			for (let attempt = 1; attempt <= 2; attempt++) {
@@ -276,112 +180,39 @@ test.describe("smoke", () => {
 					{ timeout: 60_000, label: "agent session" },
 				);
 				await waitForTurn(api, session.name, prompt, QUEUE_TIMEOUT);
-				if ((await api.getValue("Source Section", target.name, "title")) === newTitle) break;
+				if ((await api.getValue("Wiki Document", run.page, "title")) === newTitle) break;
 			}
 
 			await expect(
-				sectionRow(page, target.name).getByText(newTitle, { exact: true }),
+				page.getByRole("navigation", { name: "Wiki pages" }).getByText(newTitle, { exact: true }),
 			).toBeVisible();
-			await expect(panel.getByText("Applied 1 change")).toBeVisible();
 			expect(await page.evaluate(() => (window as any).__noReload)).toBe("smoke");
-			const after = await sectionRows(api, run.sourceDocument);
-			const shape = (rows: Row[]) =>
-				rows.map(({ name, parent_source_section, sort_order }) => ({
-					name,
-					parent_source_section,
-					sort_order,
-				}));
-			expect(shape(after)).toEqual(shape(before));
-			expect(after.map((row) => (row.name === target.name ? target.title : row.title))).toEqual(
-				before.map((row) => row.title),
-			);
-			expect(after.find((row) => row.name === target.name)!.title).toBe(newTitle);
+			run.pageTitle = newTitle;
 		},
 	);
 
-	test("S-07 Approve & Build Graph", { tag: ["@smoke", "@tree"] }, async ({ page, api }) => {
-		await openTree(page, run.import);
-		const graphed = waitForSectionCall(page, "build_graph");
-		await page.getByRole("button", { name: "Approve & Build Graph" }).click();
-		expect((await graphed).ok()).toBe(true);
-		await expect(page.getByRole("button", { name: "Publish", exact: true })).toBeEnabled();
-		const imp = await waitForImport(api, run.import, "Graphed", 60_000);
-		expect(imp.error).toBeFalsy();
-	});
-
-	test("S-08 publish to a new space", { tag: ["@smoke", "@publish"] }, async ({ page, api }) => {
-		test.setTimeout(QUEUE_TIMEOUT + 300_000);
-		await openTree(page, run.import);
+	test("S-07 publish the wiki", { tag: ["@smoke", "@publish"] }, async ({ page, api }) => {
+		test.setTimeout(QUEUE_TIMEOUT);
+		const blocking = (await api.call("wikify.api.review.get_review", { import_name: run.import }))
+			.summary.blocks;
+		await page.goto(`/wikify/import/${run.import}/wiki`);
 		await page.getByRole("button", { name: "Publish", exact: true }).click();
 		const dialog = page.getByRole("dialog");
-		await expect(dialog.getByText("Publish wiki")).toBeVisible();
-		await dialog.getByRole("radio", { name: "New space" }).click();
-		await dialog.getByLabel("Space name").fill(NAME);
-		await dialog.getByLabel("Route").fill(SPACE_ROUTE);
-		await dialog.getByRole("button", { name: "Generate wiki" }).click();
+		await dialog
+			.getByRole("button", { name: blocking ? "Publish anyway" : "Publish", exact: true })
+			.click();
 		await expect(dialog).toBeHidden();
 
-		const imp = await waitForImport(api, run.import, "Completed", QUEUE_TIMEOUT);
+		const imp = await waitForImport(api, run.import, "Published", 60_000);
 		expect(imp.error).toBeFalsy();
-		const space = (await api.getList("Wiki Space", { filters: { route: SPACE_ROUTE } }))[0]?.name;
-		expect(imp.wiki_space).toBe(space);
+		expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);
+		expect((await wikiPages(api, run.wikiSpace)).every((row) => row.is_published === 1)).toBe(true);
+		await expect(page.getByRole("banner").getByText("Published", { exact: true })).toBeVisible();
 
-		const documents = await api.getList("Wiki Document", {
-			filters: { route: ["like", `${SPACE_ROUTE}/%`] },
-			fields: ["name", "title", "route"],
-		});
-		const sections = await sectionRows(api, run.sourceDocument);
-		const included = sections.filter((row) => row.include_in_wiki);
-		expect(documents).toHaveLength(included.length + 1);
-		expect(sections.find((row) => row.name === run.excluded)!.wiki_document).toBeFalsy();
-
-		const wikiDocument = sections.find((row) => row.name === run.renamed)!.wiki_document;
-		const leaf = documents.find((row) => row.name === wikiDocument)!;
-		await page.goto(`/${leaf.route}`);
+		const route = await api.getValue("Wiki Document", run.page, "route");
+		await page.goto(`/${route}`);
 		await expect(
-			page.getByRole("main").getByRole("heading", { level: 1, name: run.renamedTitle }),
+			page.getByRole("main").getByRole("heading", { level: 1, name: run.pageTitle }),
 		).toBeVisible();
 	});
-
-	test(
-		"S-09 Ask a question scoped to the project",
-		{ tag: ["@smoke", "@ask", "@llm"] },
-		async ({ page, api, fixture }) => {
-			test.setTimeout(QUEUE_TIMEOUT + 300_000);
-			await waitFor(
-				() => api.call("wikify.api.rag.index_status", { project: run.project }),
-				(status) => status.documents === 1,
-				{ timeout: QUEUE_TIMEOUT, interval: 5_000, label: `${run.project} indexed` },
-			);
-			const topic = fixture.source.outline.children[1].title;
-			const question = `${NAME} What does the document say about "${topic}"?`;
-
-			await page.goto("/wikify/ask");
-			await page.getByRole("combobox").click();
-			await page.getByRole("option", { name: NAME, exact: true }).click();
-			await expect(page.getByRole("combobox")).toHaveText(NAME);
-			const composer = page.getByPlaceholder("Ask a question of this wiki…");
-			await composer.fill(question);
-			await composer.press("Enter");
-
-			await expect(page).toHaveURL(/\/wikify\/ask\/ASK-[\d-]+$/, { timeout: 300_000 });
-			const session = decodeURIComponent(page.url().split("/").pop()!);
-			expect(await api.getValue("Wikify Ask Session", session, "project")).toBe(run.project);
-			const [answer] = await api.getList("Wikify Ask Message", {
-				filters: { session, role: "answer" },
-				fields: ["refused", "citations"],
-			});
-			expect(answer.refused).toBe(0);
-			const citations: Row[] = JSON.parse(answer.citations || "[]");
-			expect(citations.length).toBeGreaterThan(0);
-			for (const citation of citations) {
-				expect(citation.wikify_import).toBe(run.import);
-				expect(citation.source_document).toBe(run.sourceDocument);
-			}
-			const sources = page
-				.getByRole("article")
-				.getByRole("button", { name: new RegExp(`^${citations.length} sources? · 1 document$`) });
-			await expect(sources).toBeVisible();
-		},
-	);
 });

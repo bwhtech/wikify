@@ -1,10 +1,11 @@
 <script setup>
 import { ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, useDoc } from "frappe-ui";
+import { Button, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import ImportList from "@/pages/ImportList.vue";
 import NewImportDialog from "@/components/NewImportDialog.vue";
+import ProjectSettingsDialog from "@/components/ProjectSettingsDialog.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { setProject } from "@/data/agentContext";
@@ -36,13 +37,16 @@ watch(
 const route = useRoute();
 const router = useRouter();
 const showNewImport = ref(false);
+const showSettings = ref(false);
 
+// The palette and old links open these dialogs through ?upload=1 / ?settings=1.
 watch(
-	() => route.query.upload,
-	(upload) => {
-		if (!upload) return;
-		showNewImport.value = true;
-		const { upload: _, ...query } = route.query;
+	() => [route.query.upload, route.query.settings],
+	([upload, settings]) => {
+		if (!upload && !settings) return;
+		if (upload) showNewImport.value = true;
+		if (settings) showSettings.value = true;
+		const { upload: _upload, settings: _settings, ...query } = route.query;
 		router.replace({ query });
 	},
 	{ immediate: true }
@@ -65,40 +69,32 @@ watch(
 						project.doc?.project_name || name
 					}}</span>
 				</nav>
-				<Badge
-					v-if="project.doc?.is_default"
-					label="Default"
-					theme="gray"
-					variant="subtle"
-					size="sm"
-					class="shrink-0"
-				/>
 			</div>
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
-					<Button
-						variant="subtle"
-						v-bind="actionButtonProps(isMobile, 'lucide-waypoints', 'Graph')"
-						:route="{ name: 'ProjectGraph', params: { name } }"
-					/>
-					<Button
-						variant="ghost"
-						icon="lucide-settings"
-						aria-label="Project settings"
-						:route="{ name: 'ProjectSettings', params: { name } }"
-					/>
 					<Button
 						variant="solid"
 						theme="gray"
 						v-bind="actionButtonProps(isMobile, 'lucide-plus', 'New Document')"
 						@click="showNewImport = true"
 					/>
+					<Button
+						variant="ghost"
+						icon="lucide-settings"
+						label="Project settings"
+						@click="showSettings = true"
+					/>
 				</div>
 			</template>
 		</AppPageHeader>
 
-		<ImportList :project="name" @new-import="showNewImport = true" />
+		<ImportList :project="name" />
 
 		<NewImportDialog v-model:open="showNewImport" :project="name" />
+		<ProjectSettingsDialog
+			v-model:open="showSettings"
+			:name="name"
+			@saved="project.reload()"
+		/>
 	</div>
 </template>

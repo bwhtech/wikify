@@ -1,0 +1,73 @@
+# Copyright (c) 2026, BWH and contributors
+# For license information, please see license.txt
+from unittest.mock import MagicMock, patch
+
+import requests
+from frappe.tests.utils import FrappeTestCase
+
+from wikify.engine import llm
+
+
+def response(status, body=None, reason="Not Found"):
+	resp = MagicMock(ok=status < 400, status_code=status, reason=reason)
+	resp.json.side_effect = (lambda: body) if body is not None else ValueError
+	return resp
+
+
+class TestChatCompletionErrors(FrappeTestCase):
+	def call(self, resp):
+		with (
+			patch("wikify.engine.llm.settings.openrouter_key", return_value="key"),
+			patch("wikify.engine.llm.claude_cli.is_enabled", return_value=False),
+			patch("wikify.engine.llm.requests.post", return_value=resp),
+			patch("wikify.engine.llm.time.sleep"),
+			self.assertRaises(requests.HTTPError) as caught,
+		):
+			llm.chat_completion("gone/model", [{"role": "user", "content": "hi"}])
+		return str(caught.exception)
+
+	def test_error_names_the_model_and_the_provider_message(self):
+		body = {"error": {"message": "No endpoints found for gone/model.", "code": 404}}
+		self.assertEqual(
+			self.call(response(404, body)), "gone/model failed with 404: No endpoints found for gone/model."
+		)
+
+	def test_error_without_a_json_body_uses_the_reason(self):
+		self.assertEqual(
+			self.call(response(502, reason="Bad Gateway")), "gone/model failed with 502: Bad Gateway"
+		)
+
+
+class TestChatCompletionRetries(FrappeTestCase):
+	def call(self, *outcomes):
+		post = MagicMock(side_effect=outcomes)
+		with (
+			patch("wikify.engine.llm.settings.openrouter_key", return_value="key"),
+			patch("wikify.engine.llm.claude_cli.is_enabled", return_value=False),
+			patch("wikify.engine.llm.requests.post", post),
+			patch("wikify.engine.llm.time.sleep") as sleep,
+		):
+			try:
+				result = llm.chat_completion("m/model", [{"role": "user", "content": "hi"}])
+			except requests.RequestException as error:
+				result = error
+		return result, post.call_count, [c.args[0] for c in sleep.call_args_list]
+
+	def test_network_blip_is_retried_with_backoff(self):
+		ok = response(200, {"choices": [{"message": {"content": "hi"}}], "usage": {}})
+		result, calls, sleeps = self.call(
+			requests.ConnectionError("Failed to resolve 'openrouter.ai'"), requests.ReadTimeout(), ok
+		)
+		self.assertEqual(result["choices"][0]["message"]["content"], "hi")
+		self.assertEqual(calls, 3)
+		self.assertEqual(sleeps, [2.0, 4.0])
+
+	def test_rate_limit_and_server_errors_are_retried_then_raised(self):
+		result, calls, _ = self.call(*[response(429, reason="Too Many Requests")] * 3, response(503))
+		self.assertIsInstance(result, requests.HTTPError)
+		self.assertEqual(calls, llm.RETRIES + 1)
+
+	def test_client_error_is_not_retried(self):
+		result, calls, sleeps = self.call(response(404))
+		self.assertIsInstance(result, requests.HTTPError)
+		self.assertEqual((calls, sleeps), (1, []))

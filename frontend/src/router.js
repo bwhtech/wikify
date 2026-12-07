@@ -9,20 +9,21 @@ import {
 
 const routes = [
 	{
-		path: "/dashboard",
-		name: "Dashboard",
-		component: () => import("@/pages/Dashboard.vue"),
+		path: "/",
+		redirect: "/projects",
 	},
 	{
-		path: "/",
+		path: "/projects",
 		name: "Projects",
 		component: () => import("@/pages/ProjectList.vue"),
 	},
 	{
 		path: "/project/:name/settings",
-		name: "ProjectSettings",
-		component: () => import("@/components/ProjectSettings.vue"),
-		props: true,
+		redirect: (to) => ({
+			name: "ProjectDetail",
+			params: { name: to.params.name },
+			query: { settings: 1 },
+		}),
 	},
 	{
 		path: "/project/:name/graph",
@@ -43,32 +44,28 @@ const routes = [
 		component: () => import("@/pages/ImportGraph.vue"),
 		props: true,
 	},
-	{
-		// The Wiki tab used to be its own route; old links land on the merged tab.
-		path: "/import/:name/wiki",
+	...Object.entries({
+		overview: "wiki",
+		review: "wiki",
+		pdf: "wiki",
+		pages: "wiki",
+		tree: "wiki",
+		logs: "activity",
+	}).map(([old, tab]) => ({
+		path: `/import/:name/${old}`,
 		redirect: (to) => ({
 			name: "ImportDetail",
-			params: { name: to.params.name, tab: "tree" },
-			query: to.query,
+			params: { name: to.params.name, tab },
+			query: spotQuery(to.query),
 		}),
-	},
+	})),
 	{
 		path: "/import/:name/:tab?",
 		name: "ImportDetail",
 		component: () => import("@/pages/ImportDetail.vue"),
 		props: true,
-	},
-	{
-		// The conversation id rides in the path so a refresh, a bookmark or a pasted link
-		// reopens the thread rather than dropping it.
-		path: "/ask/:conversationId?",
-		name: "AskWiki",
-		component: () => import("@/pages/AskWiki.vue"),
-	},
-	{
-		path: "/explore",
-		name: "Explore",
-		component: () => import("@/pages/ExploreGlobal.vue"),
+		beforeEnter: (to) =>
+			to.query.item ? { ...to, query: spotQuery(to.query), replace: true } : true,
 	},
 	// No component: the page the dialog was opened over stays mounted behind it.
 	{ path: "/settings", redirect: `/settings/${DEFAULT_SETTINGS_TAB}` },
@@ -81,7 +78,17 @@ const routes = [
 				replace: true,
 			},
 	},
+	{
+		path: "/:pathMatch(.*)*",
+		name: "NotFound",
+		component: () => import("@/pages/NotFound.vue"),
+	},
 ];
+
+// ponytail: ?item= is the 0.7 name for ?spot=; drop the alias after 0.8.
+function spotQuery({ item, ...query }) {
+	return item ? { ...query, spot: item } : query;
+}
 
 // __FRONTEND_ROUTE__ is injected by the frappe-ui vite plugin (= '/wikify').
 const router = createRouter({

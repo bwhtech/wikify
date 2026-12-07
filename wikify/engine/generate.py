@@ -16,7 +16,8 @@ The job is idempotent: each Source Section tracks its `wiki_document`, so regene
 **updates** existing pages, **creates** newly-included ones, and **deletes** sections
 now excluded or removed from the tree — never blind-duplicates. Run order:
 
-  resolve/create space → ensure per-document root group → sweep stale pages →
+  resolve/create space → pick the root group (the space's own root when the document
+  has the space to itself, else a per-document folder) → sweep stale pages →
   pass 1 (structure) → pass 2 (link rewrite) → status Wiki-Generated.
 """
 
@@ -51,15 +52,15 @@ def _upsert_wiki_document(
 	"""Create or update a Wiki Document, returning the saved doc.
 
 	`route`/`slug` are set explicitly (the wiki controller only auto-derives them when
-	empty), so renames and reparents recompute deterministically. `is_published=1` keeps
-	the page visible in the sidebar."""
+	empty), so renames and reparents recompute deterministically. Pages start as an
+	unpublished draft; `publish_wiki` makes them visible."""
 	if existing and frappe.db.exists("Wiki Document", existing):
 		doc = frappe.get_doc("Wiki Document", existing)
 	else:
 		doc = frappe.new_doc("Wiki Document")
 	doc.title = title
 	doc.is_group = 1 if is_group else 0
-	doc.is_published = 1
+	doc.is_published = 0
 	doc.parent_wiki_document = parent
 	doc.content = content
 	doc.slug = slug
@@ -83,7 +84,7 @@ def _resolve_or_create_space(wiki_space: str | None, new_space: dict | None):
 	space = frappe.new_doc("Wiki Space")
 	space.space_name = new_space["space_name"]
 	space.route = new_space["route"].strip().strip("/")
-	space.is_published = 1
+	space.is_published = 0
 	space.insert(ignore_permissions=True)
 	return space
 
@@ -121,6 +122,7 @@ class _WikiGenerator:
 	):
 		self.sd = frappe.get_doc("Source Document", source_document)
 		self.space = _resolve_or_create_space(wiki_space, new_space)
+		self.owns_space = not wiki_space or self.sd.wiki_root_group == self.space.root_group
 		self.progress_cb = progress_cb
 		self.stage_cb = stage_cb
 		self.sections = store.get_sections_for_wiki(source_document)
@@ -152,9 +154,13 @@ class _WikiGenerator:
 			self.stage_cb(label)
 
 	def _ensure_root_group(self) -> None:
+		if self.owns_space:
+			self.root_group = frappe.get_doc("Wiki Document", self.space.root_group)
+			self.route_prefix = self.space.route
+			return
 		route, slug = bounded_route(self.space.route, self.sd.title, self.sd.name)
 		self.root_group = _upsert_wiki_document(
-			self.sd.wiki_root_group,
+			self.sd.wiki_root_group if self.sd.wiki_space == self.space.name else None,
 			title=self.sd.title,
 			content="",
 			is_group=True,
@@ -162,6 +168,7 @@ class _WikiGenerator:
 			route=route,
 			slug=slug,
 		)
+		self.route_prefix = self.root_group.route
 
 	def _sweep_stale(self) -> None:
 		"""Delete leftover pages BEFORE building (so renamed/recreated routes don't collide).
@@ -174,13 +181,13 @@ class _WikiGenerator:
 			kept |= set(
 				frappe.get_all(
 					"Wiki Document",
-					filters={"route": contents_route(self.root_group.route, self.sd.name)[0], "is_group": 0},
+					filters={"route": contents_route(self.route_prefix, self.sd.name)[0], "is_group": 0},
 					pluck="name",
 				)
 			)
 		kept |= {s["wiki_document"] for s in self.included if s["wiki_document"]}
 		overview_routes = [
-			overview_route(self.root_group.route, s["name"])[0] for s in self.included if has_own_body(s)
+			overview_route(self.route_prefix, s["name"])[0] for s in self.included if has_own_body(s)
 		]
 		if overview_routes:
 			kept |= set(
@@ -230,7 +237,7 @@ class _WikiGenerator:
 		total = len(self.included)
 		for i, s in enumerate(self.included):
 			parent_name = self._parent_for(s)
-			route, slug = bounded_route(self.root_group.route, s["title"], s["name"])
+			route, slug = bounded_route(self.route_prefix, s["title"], s["name"])
 			order = sort_counter.get(parent_name, 0)
 			sort_counter[parent_name] = order + 1
 			content = self._content_for(s)
@@ -259,7 +266,7 @@ class _WikiGenerator:
 	def _add_overview(self, section: dict, group) -> None:
 		"""The live wiki redirects a group to its first page, so a group's own text would
 		never be shown; it goes on an Overview page sorted first instead."""
-		route, slug = overview_route(self.root_group.route, section["name"])
+		route, slug = overview_route(self.route_prefix, section["name"])
 		existing = frappe.db.get_value("Wiki Document", {"route": route, "is_group": 0}, "name")
 		doc = _upsert_wiki_document(
 			existing,
@@ -320,11 +327,12 @@ class _WikiGenerator:
 			lines.append(
 				f"{'  ' * depth[s['name']]}- [{s['title']}](/{self.wiki_route[s['name']]}) — {pages}\n"
 			)
-		route, slug = contents_route(self.root_group.route, self.sd.name)
+		route, slug = contents_route(self.route_prefix, self.sd.name)
 		doc = _upsert_wiki_document(
 			frappe.db.get_value("Wiki Document", {"route": route, "is_group": 0}, "name"),
 			title=CONTENTS_TITLE,
-			content=f"# {CONTENTS_TITLE}\n\n" + "".join(lines),
+			# The page title already says Contents, so the body is only the list.
+			content="".join(lines),
 			is_group=False,
 			parent=self.root_group.name,
 			route=route,
@@ -386,93 +394,37 @@ def generate_wiki(
 	).run()
 
 
-def sync_section(section_name: str) -> dict:
-	"""Push ONE section's current content into its existing Wiki Document (0.3 Slice 19).
+def publish_wiki(wiki_space: str) -> int:
+	"""Publish a draft Wiki Space and every page under it. Returns the page count."""
+	space = frappe.get_doc("Wiki Space", wiki_space)
+	names = get_descendants_of("Wiki Document", space.root_group, ignore_permissions=True)
+	for name in names:
+		doc = frappe.get_doc("Wiki Document", name)
+		if not doc.is_published:
+			doc.is_published = 1
+			doc.save(ignore_permissions=True)
+	space.is_published = 1
+	space.save(ignore_permissions=True)
+	return len(names)
 
-	Content-only: title/route/parent/sort order stay owned by full generation's
-	sweep-and-rebuild. Mirrors `_WikiGenerator` for a single node — `_content_for`,
-	the empty-group Contents rollup, and the pass-2 page-ref rewrite, all resolved
-	against the routes recorded on each section's `wiki_document`.
 
-	Returns `{synced: bool, reason?, chars?, links?, route?}` — `synced=False` with
-	`reason="no_wiki_document"` when the section has never been generated, or
-	`reason="needs_regenerate"` when an included child lacks a wiki page (a structural
-	change only full regeneration can project).
-	"""
-	sec = frappe.db.get_value(
-		"Source Section",
-		section_name,
-		["source_document", "title", "is_group", "markdown", "include_in_wiki", "wiki_document"],
-		as_dict=True,
+def link_page_refs(source_document: str, content: str, current_route: str | None) -> str:
+	"""Turn "page N" mentions into links to the wiki page covering N, as generation does."""
+	sections = [
+		s for s in store.get_sections_for_wiki(source_document) if s["include_in_wiki"] and s["wiki_document"]
+	]
+	routes = dict(
+		frappe.get_all(
+			"Wiki Document",
+			filters={"name": ["in", [s["wiki_document"] for s in sections] or [""]]},
+			fields=["name", "route"],
+			as_list=True,
+		)
 	)
-	if not sec:
-		frappe.throw(f"Section {section_name} not found.")
-	if not sec.wiki_document or not frappe.db.exists("Wiki Document", sec.wiki_document):
-		return {"synced": False, "reason": "no_wiki_document"}
-	if not sec.include_in_wiki:
-		return {"synced": False, "reason": "excluded"}
-
-	sections = store.get_sections_for_wiki(sec.source_document)
-	included = [s for s in sections if s["include_in_wiki"]]
-	routes = {
-		s["name"]: frappe.db.get_value("Wiki Document", s["wiki_document"], "route")
-		for s in included
-		if s["wiki_document"]
-	}
-
-	content = _WikiGenerator._content_for(
-		{"markdown": sec.markdown, "is_group": sec.is_group, "title": sec.title}
-	)
-	if not content and sec.is_group:
-		kids = [s for s in included if s["parent_source_section"] == section_name]
-		if any(k["name"] not in routes for k in kids):
-			return {"synced": False, "reason": "needs_regenerate"}
-		if kids:
-			content = "## Contents\n\n" + "".join(f"- [{k['title']}](/{routes[k['name']]})\n" for k in kids)
-
-	routed = [s for s in included if s["name"] in routes]
 
 	def route_for_page(n: int) -> str | None:
-		best = smallest_covering(routed, n)
-		return routes[best["name"]] if best else None
+		best = smallest_covering(sections, n)
+		return routes.get(best["wiki_document"]) if best else None
 
-	target, own_route = sec.wiki_document, routes.get(section_name)
-	if has_own_body(sec):
-		own_route = overview_route(own_route.rpartition("/")[0], section_name)[0]
-		target = frappe.db.get_value("Wiki Document", {"route": own_route, "is_group": 0}, "name")
-		if not target:
-			return {"synced": False, "reason": "needs_regenerate"}
-	page_count = frappe.db.get_value("Source Document", sec.source_document, "page_count")
-	content, links = rewrite_page_refs(content, page_count or 10**9, route_for_page, current_route=own_route)
-
-	frappe.db.set_value("Wiki Document", target, "content", content, update_modified=False)
-	return {"synced": True, "chars": len(content), "links": links, "route": own_route}
-
-
-def preview_wiki(source_document: str) -> dict:
-	"""Projected wiki structure without writes — the included Source Section tree as a
-	nested list, plus counts. Drives the Wiki tab's pre-generation preview."""
-	sections = store.get_sections_for_wiki(source_document)
-	included = [s for s in sections if s["include_in_wiki"]]
-	# Ship a count, not the raw issue JSON — the Wiki tab badges on it (0.6 Slice 31).
-	for s in included:
-		s["lint_count"] = store.lint_count(s.pop("lint_issues", None))
-	by_name = {s["name"]: {**s, "children": []} for s in included}
-	roots: list[dict] = []
-	for s in included:
-		node = by_name[s["name"]]
-		parent = s["parent_source_section"]
-		# Attach to nearest included ancestor; else it's a root.
-		anc = by_name.get(parent)
-		if anc is None and parent:
-			cur = next((x for x in sections if x["name"] == parent), None)
-			while cur is not None and cur["name"] not in by_name:
-				cur = next((x for x in sections if x["name"] == cur["parent_source_section"]), None)
-			anc = by_name.get(cur["name"]) if cur else None
-		(anc["children"] if anc else roots).append(node)
-	return {
-		"tree": roots,
-		"pages": sum(1 for s in included if not s["is_group"]),
-		"groups": sum(1 for s in included if s["is_group"]),
-		"excluded": sum(1 for s in sections if not s["include_in_wiki"]),
-	}
+	page_count = frappe.db.get_value("Source Document", source_document, "page_count")
+	return rewrite_page_refs(content, page_count or 10**9, route_for_page, current_route=current_route)[0]

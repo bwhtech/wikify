@@ -36,7 +36,7 @@ class TestDeleteDocument(FrappeTestCase):
 				"doctype": "Wikify Import",
 				"import_title": "Delete Test",
 				"pdf": "/files/none.pdf",
-				"status": "Review",
+				"status": "In Review",
 				"project": self.project.name,
 				"source_document": self.source_document.name,
 			}
@@ -93,7 +93,7 @@ class TestDeleteDocument(FrappeTestCase):
 		self.assertEqual(frappe.db.get_value("Wikify Project", self.project.name, "import_count"), 0)
 
 	def test_a_running_import_cannot_be_deleted(self):
-		self.wikify_import.db_set("status", "Parsing")
+		self.wikify_import.db_set("status", "Processing")
 
 		with self.assertRaises(frappe.ValidationError):
 			frappe.delete_doc("Wikify Import", self.wikify_import.name)

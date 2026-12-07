@@ -4,18 +4,29 @@ import frappe
 
 MIN_QUERY_LENGTH = 2
 IMPORT_LIMIT = 20
-CONVERSATION_LIMIT = 10
+RECENT_DOCTYPES = {"project": "Wikify Project", "import": "Wikify Import"}
 
 
 @frappe.whitelist()
 def search(query: str) -> dict:
 	query = query.strip()
 	if len(query) < MIN_QUERY_LENGTH:
-		return {"imports": [], "conversations": []}
+		return {"imports": []}
 	return {
 		"imports": find("Wikify Import", query, ["project", "status"], IMPORT_LIMIT),
-		"conversations": find("Wikify Ask Session", query, ["project"], CONVERSATION_LIMIT),
 	}
+
+
+@frappe.whitelist()
+def existing_recents(recents: list[dict]) -> list[str]:
+	keys = []
+	for kind, doctype in RECENT_DOCTYPES.items():
+		names = [entry.get("name") for entry in recents if entry.get("kind") == kind]
+		if not names or not frappe.has_permission(doctype, "read"):
+			continue
+		found = set(frappe.get_list(doctype, filters={"name": ["in", names]}, pluck="name"))
+		keys += [f"{kind}:{name}" for name in names if name in found]
+	return keys
 
 
 def find(doctype: str, query: str, extra_fields: list[str], limit: int) -> list[dict]:

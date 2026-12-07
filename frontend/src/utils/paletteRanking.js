@@ -25,7 +25,6 @@ function emptyQueryItems(group) {
 }
 
 function rankGroup(text, group, contextProject) {
-	if (group.unranked) return group.items;
 	const threshold = group.long ? LONG_THRESHOLD : SHORT_THRESHOLD;
 	return fuzzysort
 		.go(text, group.items, { key: "search", threshold })

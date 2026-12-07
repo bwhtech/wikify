@@ -5,8 +5,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from wikify.api import palette
 from wikify.api import projects as projects_api
-from wikify.rag import history
-from wikify.tests.test_ask_history import make_result, make_user
+from wikify.tests.test_ask_history import make_user
 
 OTHER_USER = "palette-other@example.com"
 
@@ -47,23 +46,30 @@ class TestPaletteSearch(FrappeTestCase):
 
 	def test_short_query_returns_nothing(self):
 		make_import(f"X {self.tag}", self.project)
-		self.assertEqual(palette.search(" x "), {"imports": [], "conversations": []})
+		self.assertEqual(palette.search(" x "), {"imports": []})
 
 	def test_imports_hidden_without_read_permission(self):
 		make_import(f"Restricted {self.tag}", self.project)
 		frappe.set_user(make_user(OTHER_USER))
 		self.assertEqual(self.names(self.tag, "imports"), [])
 
-	def test_conversation_matches_on_title(self):
-		session = history.record_turn(None, f"Which roles exist {self.tag}?", make_result())
-		self.assertIn(session, self.names(self.tag, "conversations"))
 
-	def test_conversation_hidden_from_another_user(self):
-		session = history.record_turn(None, f"Private question {self.tag}", make_result())
-		frappe.set_user(make_user(OTHER_USER))
-		self.assertNotIn(session, self.names(self.tag, "conversations"))
+class TestExistingRecents(FrappeTestCase):
+	def setUp(self):
+		self.tag = frappe.generate_hash(length=6)
+		self.project = projects_api.create_project(f"Recents {self.tag}")
+		self.addCleanup(frappe.set_user, "Administrator")
 
-	def test_conversation_shown_to_its_owner(self):
+	def test_drops_deleted_and_keeps_existing(self):
+		imp = make_import(f"Kept {self.tag}", self.project)
+		recents = [
+			{"kind": "import", "name": imp},
+			{"kind": "project", "name": self.project},
+			{"kind": "project", "name": f"deleted-{self.tag}"},
+			{"kind": "import", "name": f"deleted-{self.tag}"},
+		]
+		self.assertEqual(palette.existing_recents(recents), [f"project:{self.project}", f"import:{imp}"])
+
+	def test_hides_entries_without_read_permission(self):
 		frappe.set_user(make_user(OTHER_USER))
-		session = history.record_turn(None, f"My own question {self.tag}", make_result())
-		self.assertIn(session, self.names(self.tag, "conversations"))
+		self.assertEqual(palette.existing_recents([{"kind": "project", "name": self.project}]), [])

@@ -6,8 +6,9 @@ import frappe
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import add_to_date, now_datetime
 
+from wikify.api import imports as imports_api
 from wikify.jobs import stalled
-from wikify.seed import seed_uncategorized_project
+from wikify.tests._projects import get_or_create_project
 
 
 class TestStalledImports(FrappeTestCase):
@@ -19,7 +20,7 @@ class TestStalledImports(FrappeTestCase):
 			{
 				"doctype": "Wikify Import",
 				"import_title": "Stalled Test Import",
-				"project": seed_uncategorized_project(),
+				"project": get_or_create_project("Test Project"),
 				"pdf": "/private/files/x.pdf",
 				"source_document": source_document.name,
 				"status": status,
@@ -43,34 +44,65 @@ class TestStalledImports(FrappeTestCase):
 			stalled.fail_stalled_imports()
 
 	def test_an_import_with_no_live_job_is_marked_failed(self):
-		name = self.make_import("Parsing", 30)
+		name = self.make_import("Processing", 30)
 
 		self.fail_stalled_imports(job_is_enqueued=False)
 
 		status, error = frappe.db.get_value("Wikify Import", name, ["status", "error"])
 		self.assertEqual(status, "Failed")
-		self.assertIn("Click Remediate to retry", error)
+		self.assertEqual(error, stalled.STALLED_ERROR)
 		self.assertTrue(frappe.db.exists("Import Log Entry", {"import": name, "level": "error"}))
 
+	def test_a_stalled_import_with_a_draft_wiki_returns_to_review(self):
+		name = self.make_import("Processing", 30)
+		frappe.db.set_value("Wikify Import", name, "wiki_space", "any-space", update_modified=False)
+
+		self.fail_stalled_imports(job_is_enqueued=False)
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "In Review")
+
 	def test_an_import_with_a_live_job_is_left_running(self):
-		name = self.make_import("Remediating", 30)
+		name = self.make_import("Processing", 30)
 
 		self.fail_stalled_imports(job_is_enqueued=True)
 
-		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Remediating")
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Processing")
 		self.assertFalse(frappe.db.get_value("Wikify Import", name, "error"))
 
 	def test_a_recently_updated_import_is_left_running(self):
-		name = self.make_import("Parsing", 1)
+		name = self.make_import("Processing", 1)
 
 		self.fail_stalled_imports(job_is_enqueued=False)
 
-		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Parsing")
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Processing")
 		self.assertFalse(frappe.db.get_value("Wikify Import", name, "error"))
 
 	def test_an_import_in_review_is_left_alone(self):
-		name = self.make_import("Review", 30)
+		name = self.make_import("In Review", 30)
 
 		self.fail_stalled_imports(job_is_enqueued=False)
 
-		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Review")
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "In Review")
+
+	def check_stalled(self, name: str, job_is_enqueued: bool) -> bool:
+		with (
+			patch.object(stalled, "is_job_enqueued", return_value=job_is_enqueued),
+			patch("frappe.db.commit"),
+			patch.object(frappe, "publish_realtime"),
+		):
+			return imports_api.check_stalled(name)
+
+	def test_opening_a_stuck_import_marks_it_failed(self):
+		name = self.make_import("Processing", 30)
+
+		self.assertTrue(self.check_stalled(name, job_is_enqueued=False))
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Failed")
+
+	def test_opening_a_waiting_or_fresh_import_changes_nothing(self):
+		waiting = self.make_import("Processing", 30)
+		fresh = self.make_import("Processing", 1)
+
+		self.assertFalse(self.check_stalled(waiting, job_is_enqueued=True))
+		self.assertFalse(self.check_stalled(fresh, job_is_enqueued=False))
+		self.assertEqual(frappe.db.get_value("Wikify Import", waiting, "status"), "Processing")
+		self.assertEqual(frappe.db.get_value("Wikify Import", fresh, "status"), "Processing")

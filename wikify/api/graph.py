@@ -11,7 +11,15 @@ def _document_graph(source_document: str) -> tuple[list[dict], list[dict]]:
 	sections = frappe.get_all(
 		"Source Section",
 		filters={"source_document": source_document},
-		fields=["name", "title", "section_type", "parent_source_section", "page_start", "page_end"],
+		fields=[
+			"name",
+			"title",
+			"section_type",
+			"parent_source_section",
+			"page_start",
+			"page_end",
+			"wiki_document",
+		],
 		order_by="lft asc",
 	)
 
@@ -52,6 +60,7 @@ def _document_graph(source_document: str) -> tuple[list[dict], list[dict]]:
 				"kind": "section",
 				"label": s.title,
 				"section_type": s.section_type,
+				"wiki_document": s.wiki_document,
 				"doc": source_document,
 				"page_start": s.page_start,
 				"page_end": s.page_end,

@@ -109,7 +109,19 @@ def get_pages(source_document: str) -> list[dict]:
 	return frappe.get_all(
 		"Source Page",
 		filters={"source_document": source_document},
-		fields=["name", "page_no", "kind", "baseline_markdown", "verdict", "composite", "image"],
+		fields=[
+			"name",
+			"page_no",
+			"kind",
+			"baseline_markdown",
+			"verdict",
+			"composite",
+			"image",
+			"canonical_markdown",
+			"canonical_composite",
+			"canonical_source",
+			"remediation_notes",
+		],
 		order_by="page_no asc",
 	)
 
@@ -142,6 +154,25 @@ def set_canonical(page_name: str, markdown: str, composite: float | None, source
 		values["verdict"] = get_verdict(composite)
 	frappe.db.set_value("Source Page", page_name, values)
 	invalidate_page(page_name)
+
+
+def set_remediation_adopted(page_name: str, adopted: bool) -> None:
+	frappe.db.set_value("Source Page", page_name, "remediation_adopted", 1 if adopted else 0)
+
+
+def set_page_preview(
+	page_name: str, markdown: str, composite: float | None, notes: str | None, instruction: str
+) -> None:
+	frappe.db.set_value(
+		"Source Page",
+		page_name,
+		{
+			"preview_markdown": markdown,
+			"preview_composite": composite,
+			"preview_notes": notes,
+			"preview_instruction": instruction or None,
+		},
+	)
 
 
 def set_canonical_mean(source_document: str, mean: float | None) -> None:
@@ -288,6 +319,12 @@ def get_section_taxonomy() -> list[str]:
 	return frappe.get_all("Section Type", pluck="type_name", order_by="is_other asc, creation asc")
 
 
+def count_top_sections(source_document: str) -> int:
+	return frappe.db.count(
+		"Source Section", {"source_document": source_document, "parent_source_section": ("is", "not set")}
+	)
+
+
 def get_sections_to_classify(source_document: str) -> list[dict]:
 	return frappe.get_all(
 		"Source Section",
@@ -298,7 +335,15 @@ def get_sections_to_classify(source_document: str) -> list[dict]:
 
 
 def set_section_type(name: str, section_type: str | None) -> None:
-	frappe.db.set_value("Source Section", name, "section_type", section_type, update_modified=False)
+	set_section_types({name: section_type})
+
+
+def set_section_types(types: dict[str, str | None]) -> None:
+	from wikify.rag import events
+
+	for name, section_type in types.items():
+		frappe.db.set_value("Source Section", name, "section_type", section_type, update_modified=False)
+	events.section_content_changed(list(types))
 
 
 def resolve_parent_indexes(sections) -> list[int | None]:
@@ -421,3 +466,156 @@ def replace_references(
 		doc = frappe.new_doc("Section Reference")
 		doc.update(row)
 		doc.insert(ignore_permissions=True)
+
+
+REVIEW_PAGE_FIELDS = [
+	"name",
+	"page_no",
+	"kind",
+	"image",
+	"composite",
+	"canonical_composite",
+	"canonical_source",
+	"canonical_markdown",
+	"baseline_markdown",
+	"notes",
+	"text_recall",
+	"extra_ratio",
+	"table_score",
+	"judge_score",
+	"remediation_method",
+	"remediation_markdown",
+	"remediation_composite",
+	"remediation_notes",
+	"remediation_adopted",
+	"preview_markdown",
+	"preview_composite",
+	"preview_notes",
+	"preview_instruction",
+]
+
+
+def get_review_pages(source_document: str) -> list[dict]:
+	return frappe.get_all(
+		"Source Page",
+		filters={"source_document": source_document},
+		fields=REVIEW_PAGE_FIELDS,
+		order_by="page_no asc",
+	)
+
+
+def get_review_sections(source_document: str) -> list[dict]:
+	"""Sections with `wiki_document` and `content` set to the wiki page showing their text."""
+	sections = frappe.get_all(
+		"Source Section",
+		filters={"source_document": source_document},
+		fields=[
+			"name",
+			"source_document",
+			"title",
+			"page_start",
+			"page_end",
+			"is_group",
+			"include_in_wiki",
+			"section_type",
+			"markdown",
+			"wiki_document",
+		],
+		order_by="lft asc",
+	)
+	pages = wiki_content_pages(sections)
+	docs = frappe.get_all(
+		"Wiki Document",
+		filters={"name": ["in", list(pages.values()) or [""]]},
+		fields=["name", "content"],
+	)
+	content = {d.name: d.content or "" for d in docs}
+	for section in sections:
+		page = pages.get(section.name)
+		section.wiki_document = page if page in content else None
+		section.content = content.get(page, "")
+	return sections
+
+
+def wiki_content_pages(sections: list[dict]) -> dict[str, str]:
+	"""Section name to the Wiki Document that shows its text. A group with its own body
+	shows it on an Overview child page, whose route ends in the section name."""
+	own_body = {
+		s.wiki_document: s.name
+		for s in sections
+		if s.wiki_document and s.is_group and (s.markdown or "").strip()
+	}
+	overviews = frappe.get_all(
+		"Wiki Document",
+		filters={"parent_wiki_document": ["in", list(own_body) or [""]], "is_group": 0},
+		fields=["name", "parent_wiki_document", "route"],
+	)
+	pages = {s.name: s.wiki_document for s in sections if s.wiki_document}
+	for doc in overviews:
+		section = own_body[doc.parent_wiki_document]
+		if doc.route.endswith(f"-{section}"):
+			pages[section] = doc.name
+	return pages
+
+
+def set_wiki_content(wiki_document: str, content: str) -> str:
+	"""Write the page and return the content as stored. A full save, so the Wiki app
+	drops its rendered-content cache for the page."""
+	doc = frappe.get_doc("Wiki Document", wiki_document)
+	doc.content = content
+	doc.save(ignore_permissions=True)
+	return doc.content
+
+
+def get_other_section_type() -> str | None:
+	return frappe.db.get_value("Section Type", {"is_other": 1}, "name")
+
+
+def get_review_decisions(source_document: str) -> list[dict]:
+	return frappe.get_all(
+		"Wikify Review Decision",
+		filters={"source_document": source_document},
+		fields=[
+			"name",
+			"issue_id",
+			"issue_code",
+			"issue_title",
+			"target_doctype",
+			"target_name",
+			"fingerprint",
+			"action",
+			"suggestion",
+			"instruction",
+			"outcome",
+			"wiki_document",
+			"content_after",
+			"owner",
+			"creation",
+		],
+		order_by="creation desc",
+	)
+
+
+def add_review_decision(source_document: str, issue: dict, action: str, **values) -> str:
+	decision = frappe.get_doc(
+		{
+			"doctype": "Wikify Review Decision",
+			"source_document": source_document,
+			"issue_id": issue["id"],
+			"issue_code": issue["code"],
+			"issue_title": issue["title"],
+			"target_doctype": issue["target"]["doctype"],
+			"target_name": issue["target"]["name"],
+			"fingerprint": issue["fingerprint"],
+			"action": action,
+			**values,
+		}
+	).insert(ignore_permissions=True)
+	return decision.name
+
+
+def reopen_decisions(source_document: str, issue_id: str) -> None:
+	"""Drop "fine as is" and unpin applied fixes; the applied ones stay as history."""
+	filters = {"source_document": source_document, "issue_id": issue_id}
+	frappe.db.delete("Wikify Review Decision", {**filters, "action": "accepted"})
+	frappe.db.set_value("Wikify Review Decision", {**filters, "action": "applied"}, "fingerprint", "")

@@ -3,8 +3,8 @@
 // context chips (the removable ✕ chips, like Claude's file mentions).
 //
 // Slots are cumulative but mutually consistent: setting a broader scope clears the narrower
-// ones (a new project drops the old document/page/section), and page ⇄ section are
-// exclusive (you're on either the Pages or the Tree tab). `defaultAttachments` projects the
+// ones (a new project drops the old document/page/wiki page), and a PDF page and a wiki
+// page are exclusive. `defaultAttachments` projects the
 // set slots into the `[{type, name, label}]` shape `api.agent.run` expects.
 import { computed, reactive } from "vue";
 
@@ -12,7 +12,7 @@ const state = reactive({
 	project: null, // { name, label }
 	document: null, // { name, label }
 	page: null, // { name, label }
-	section: null, // { name, label }
+	wikiPage: null, // { name, label }
 });
 
 export const agentContext = state;
@@ -21,23 +21,23 @@ export function setProject(project) {
 	state.project = project || null;
 	state.document = null;
 	state.page = null;
-	state.section = null;
+	state.wikiPage = null;
 }
 
 export function setDocument(document, project = null) {
 	state.document = document || null;
 	state.project = project || null;
 	state.page = null;
-	state.section = null;
+	state.wikiPage = null;
 }
 
 export function setPage(page) {
 	state.page = page || null;
-	state.section = null;
+	state.wikiPage = null;
 }
 
-export function setSection(section) {
-	state.section = section || null;
+export function setWikiPage(wikiPage) {
+	state.wikiPage = wikiPage || null;
 	state.page = null;
 }
 
@@ -45,7 +45,7 @@ export function clear() {
 	state.project = null;
 	state.document = null;
 	state.page = null;
-	state.section = null;
+	state.wikiPage = null;
 }
 
 // The default context chips, broadest → narrowest. The panel seeds its editable chip row
@@ -57,21 +57,14 @@ export const defaultAttachments = computed(() => {
 	if (state.document)
 		out.push({ type: "document", name: state.document.name, label: state.document.label });
 	if (state.page) out.push({ type: "page", name: state.page.name, label: state.page.label });
-	if (state.section)
-		out.push({
-			type: "section",
-			name: state.section.name,
-			label: state.section.label,
-			// Which surface the section was attached from ("wiki" = Wiki tab preview) —
-			// the backend frames the context block accordingly (0.6 Slice 29).
-			...(state.section.view ? { view: state.section.view } : {}),
-		});
+	if (state.wikiPage)
+		out.push({ type: "wiki_page", name: state.wikiPage.name, label: state.wikiPage.label });
 	return out;
 });
 
 // The session scope implied by the most specific attached thing.
 export const defaultScope = computed(() => {
-	if (state.section) return "section";
+	if (state.wikiPage) return "section";
 	if (state.page) return "page";
 	if (state.document) return "document";
 	if (state.project) return "project";

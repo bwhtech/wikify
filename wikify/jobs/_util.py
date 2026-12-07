@@ -2,7 +2,7 @@
 
 Two channels (see 03-backend-plan):
 - `wikify_import_progress` — coarse percent + stage label (drives <Progress>).
-- `wikify_import_log` — one Import Log Entry per line (streams the Overview log).
+- `wikify_import_log` — one Import Log Entry per line (streams the Activity tab).
 """
 
 from __future__ import annotations
@@ -52,14 +52,25 @@ def publish_progress(
 	frappe.publish_realtime("wikify_import_progress", payload)
 
 
+def start_run() -> str:
+	"""Group the log lines of this job into one run on the Activity tab."""
+	frappe.flags.wikify_run = frappe.generate_hash(length=10)
+	return frappe.flags.wikify_run
+
+
 def log(
 	import_name: str,
 	level: str,
 	stage: str,
 	message: str,
 	meta: dict | None = None,
+	event: str | None = None,
 ) -> None:
-	"""Append an Import Log Entry and stream it live."""
+	"""Append an Import Log Entry and stream it live. `event` is the stable key the
+	Activity tab folds on. The message is kept for the raw log."""
+	meta = {**(meta or {}), "event": event}
+	if frappe.flags.wikify_run:
+		meta["run"] = frappe.flags.wikify_run
 	seq = frappe.db.count("Import Log Entry", {"import": import_name})
 	entry = frappe.get_doc(
 		{
@@ -69,7 +80,7 @@ def log(
 			"level": level,
 			"stage": stage,
 			"message": message,
-			"meta": json.dumps(meta) if meta else None,
+			"details": json.dumps(meta),
 		}
 	)
 	entry.insert(ignore_permissions=True)
@@ -85,6 +96,47 @@ def log(
 			"level": level,
 			"stage": stage,
 			"message": message,
-			"meta": meta,
+			"details": meta,
 		},
 	)
+
+
+ENGINE_EVENTS = {
+	"sections.done": ("parse", lambda meta: f"Built {meta['sections']} sections"),
+	"classify.section": ("classify", lambda meta: f"{meta['title']} → {meta['section_type']}"),
+	"classify.done": (
+		"classify",
+		lambda meta: f"Classified {meta['sections']} sections: "
+		+ ", ".join(f"{name}: {count}" for name, count in sorted(meta["by_type"].items())),
+	),
+}
+
+
+def log_remediated_page(
+	import_name, page_no, total, method, adopted, base_c, new_c, metrics, vision_failed
+) -> None:
+	"""The `page_cb` of `remediate_pdf`."""
+	cost = sum(m["cost"] for m in metrics if m.get("cost")) or None
+	delta = round((new_c or 0) - (base_c or 0), 3)
+	verb = "adopted" if adopted else "kept baseline"
+	meta = {
+		"page_no": page_no,
+		"total": total,
+		"method": method,
+		"adopted": adopted,
+		"before": base_c,
+		"after": new_c,
+		"delta": delta,
+		"vision_failed": vision_failed,
+	}
+	suffix = f" — {method} {verb} ({base_c}→{new_c}, Δ{delta:+.3f})"
+	if cost:
+		meta["cost"] = cost
+		suffix += f" (${cost:.4f})"
+	log(import_name, "info", "remediate", f"Page {page_no}{suffix}", meta, "remediate.page")
+
+
+def log_engine_event(import_name: str, event: str, meta: dict) -> None:
+	"""The `event_cb` the engine's section tail calls."""
+	stage, message = ENGINE_EVENTS[event]
+	log(import_name, "info", stage, message(meta), meta=meta, event=event)

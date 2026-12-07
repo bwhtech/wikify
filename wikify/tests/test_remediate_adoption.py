@@ -2,9 +2,18 @@
 # For license information, please see license.txt
 from __future__ import annotations
 
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
-from wikify.engine.remediate import content_chars, pick_winner, repair_broken_image_tags, with_page_crop
+from wikify.engine import llm
+from wikify.engine.remediate import (
+	content_chars,
+	in_order,
+	pick_winner,
+	repair_broken_image_tags,
+	with_page_crop,
+)
 from wikify.engine.verify import PageScore
 
 
@@ -104,3 +113,40 @@ class TestRepairBrokenImageTags(unittest.TestCase):
 
 	def test_no_tags_means_no_change(self):
 		self.assertEqual(repair_broken_image_tags(GOOD_MARKDOWN, "/files/p.png"), GOOD_MARKDOWN)
+
+
+class TestConcurrentReads(unittest.TestCase):
+	def test_results_come_back_in_page_order_with_bounded_lookahead(self):
+		started = []
+
+		def slow_then_fast(page):
+			time.sleep(0.05 if page == 1 else 0)
+			return page * 10
+
+		with ThreadPoolExecutor(max_workers=3) as pool:
+
+			def start(page):
+				started.append(page)
+				return page, pool.submit(slow_then_fast, page)
+
+			results = []
+			for page, value in in_order((start(page) for page in range(1, 8)), depth=3):
+				results.append((page, value))
+				self.assertLessEqual(len(started) - len(results), 3)
+
+		self.assertEqual(results, [(page, page * 10) for page in range(1, 8)])
+
+	def test_metrics_are_kept_per_thread(self):
+		llm.reset_metrics()
+		llm.record_metrics("main", "m", 1, {})
+
+		def other_thread():
+			llm.reset_metrics()
+			llm.record_metrics("pool", "m", 1, {})
+			return llm.get_metrics()
+
+		with ThreadPoolExecutor(max_workers=1) as pool:
+			pool_metrics = pool.submit(other_thread).result()
+
+		self.assertEqual([m["label"] for m in pool_metrics], ["pool"])
+		self.assertEqual([m["label"] for m in llm.get_metrics()], ["main"])

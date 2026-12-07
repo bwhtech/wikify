@@ -14,15 +14,15 @@ from wikify.agent.loop import AgentRunner, cancel_key, request_cancel
 from wikify.agent.tools.read import (
 	_list_section_types,
 	_read_page,
-	_read_section,
-	_read_tree,
 	_search_sections,
 	read_history,
 )
+from wikify.agent.tools.wiki import _read_wiki_tree
 from wikify.api import agent as agent_api
-from wikify.engine import store
+from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.tests import _cleanup
+from wikify.tests.test_ask_history import make_project
 
 
 def _sec(title, level, path, p_start, p_end):
@@ -80,17 +80,35 @@ class TestAgent(FrappeTestCase):
 				_sec("2. Beta", 1, ["2. Beta"], 3, 3),
 			],
 		)
+		self.project = make_project("Agent Test")
+		self.addCleanup(_cleanup.delete_project, self.project)
+		frappe.get_doc(
+			{
+				"doctype": "Wikify Import",
+				"import_title": "Agent Test",
+				"project": self.project,
+				"pdf": "/files/agent.pdf",
+				"status": "In Review",
+				"source_document": self.sd.name,
+			}
+		).insert(ignore_permissions=True)
+		space = generate_wiki(
+			self.sd.name,
+			new_space={"space_name": "Agent Test", "route": "agent-test-" + frappe.generate_hash(length=8)},
+		)["space"]
+		self.addCleanup(_cleanup.delete_wiki_space, space)
+		frappe.db.set_value("Wikify Import", {"source_document": self.sd.name}, "wiki_space", space)
 
-	def test_read_tree_renders_hierarchy(self):
+	def test_read_wiki_tree_renders_hierarchy(self):
 		ctx = Ctx(session="x", user="Administrator", source_document=self.sd.name)
-		out = _read_tree(ctx, {})
+		out = _read_wiki_tree(ctx, {})
 		self.assertIn("1. Alpha", out)
 		self.assertIn("  1.1 Alpha-One".strip(), out)
 		self.assertIn("[p.1-2]", out)
 
-	def test_read_tree_without_document_asks(self):
+	def test_read_wiki_tree_without_document_asks(self):
 		ctx = Ctx(session="x", user="Administrator")
-		out = _read_tree(ctx, {})
+		out = _read_wiki_tree(ctx, {})
 		self.assertIn("No document", out)
 
 	def _make_session(self):
@@ -105,7 +123,7 @@ class TestAgent(FrappeTestCase):
 		sess = self._make_session()
 		fake = FakeLLM(
 			[
-				[_tool_chunk(0, "call_1", "read_tree", "{}")],
+				[_tool_chunk(0, "call_1", "read_wiki_tree", "{}")],
 				[_text_chunk("The tree has "), _text_chunk("Alpha and Beta.")],
 			]
 		)
@@ -121,8 +139,8 @@ class TestAgent(FrappeTestCase):
 		roles = [m.role for m in msgs]
 		self.assertEqual(roles, ["user", "assistant", "tool", "assistant"])
 
-		self.assertIn("read_tree", msgs[1].tool_calls)
-		self.assertEqual(msgs[2].tool_name, "read_tree")
+		self.assertIn("read_wiki_tree", msgs[1].tool_calls)
+		self.assertEqual(msgs[2].tool_name, "read_wiki_tree")
 		self.assertIn("Alpha", msgs[2].content)
 		self.assertEqual(msgs[3].content, "The tree has Alpha and Beta.")
 		self.assertEqual(msgs[3].status, "done")
@@ -133,11 +151,11 @@ class TestAgent(FrappeTestCase):
 
 	def test_loop_clears_old_tool_results_within_a_turn(self):
 		sess = self._make_session()
-		tree = _read_tree(Ctx(session=sess.name, user="Administrator", source_document=self.sd.name), {})
+		tree = _read_wiki_tree(Ctx(session=sess.name, user="Administrator", source_document=self.sd.name), {})
 		fake = FakeLLM(
 			[
-				[_tool_chunk(0, "call_1", "read_tree", "{}")],
-				[_tool_chunk(0, "call_2", "read_tree", "{}")],
+				[_tool_chunk(0, "call_1", "read_wiki_tree", "{}")],
+				[_tool_chunk(0, "call_2", "read_wiki_tree", "{}")],
 				[_text_chunk("Done.")],
 			]
 		)
@@ -188,13 +206,13 @@ class TestAgent(FrappeTestCase):
 		sess = self._make_session()
 
 		def tool_round_then_cancel():
-			yield _tool_chunk(0, "call_1", "read_tree", "{}")
+			yield _tool_chunk(0, "call_1", "read_wiki_tree", "{}")
 			with patch.dict(frappe.local.cache):
 				request_cancel(sess.name)
 
 		fake = FakeLLM(
 			[tool_round_then_cancel()]
-			+ [[_tool_chunk(0, f"call_{i}", "read_tree", "{}")] for i in range(2, 30)]
+			+ [[_tool_chunk(0, f"call_{i}", "read_wiki_tree", "{}")] for i in range(2, 30)]
 		)
 		with patch("wikify.agent.llm.complete_with_tools", fake):
 			AgentRunner(sess.name, "Administrator").run()
@@ -222,12 +240,6 @@ class TestAgent(FrappeTestCase):
 		return frappe.get_all(
 			"Source Section", filters={"source_document": self.sd.name}, order_by="lft asc", limit=1
 		)[0].name
-
-	def test_read_section_returns_body_and_meta(self):
-		name = self._first_section()
-		out = _read_section(Ctx(session="x", user="Administrator"), {"name": name})
-		self.assertIn("1. Alpha", out)
-		self.assertIn("body of 1. Alpha", out)
 
 	def test_read_page_uses_attached_document(self):
 		frappe.get_doc(
@@ -268,7 +280,7 @@ class TestAgent(FrappeTestCase):
 
 	def test_explicit_bad_document_falls_back_to_attached(self):
 		ctx = Ctx(session="x", user="Administrator", source_document=self.sd.name)
-		out = _read_tree(ctx, {"source_document": f"Agent Test ({self.sd.name})"})
+		out = _read_wiki_tree(ctx, {"source_document": f"Agent Test ({self.sd.name})"})
 		self.assertIn("1. Alpha", out)
 
 	def test_resolve_document_attachment_sets_scope_and_block(self):
@@ -276,18 +288,13 @@ class TestAgent(FrappeTestCase):
 		self.assertEqual(resolved.source_document, self.sd.name)
 		self.assertIn("1. Alpha", resolved.block)
 
-	def test_resolve_section_attachment_pins_its_document(self):
-		name = self._first_section()
-		resolved = resolve_attachments([{"type": "section", "name": name}])
+	def test_resolve_wiki_page_attachment_pins_its_document(self):
+		page = frappe.db.get_value(
+			"Source Section", {"title": "2. Beta", "source_document": self.sd.name}, "wiki_document"
+		)
+		resolved = resolve_attachments([{"type": "wiki_page", "name": page}])
 		self.assertEqual(resolved.source_document, self.sd.name)
-		self.assertIn("body of 1. Alpha", resolved.block)
-
-	def test_resolve_wiki_view_section_adds_framing_line(self):
-		name = self._first_section()
-		wiki = resolve_attachments([{"type": "section", "name": name, "view": "wiki"}])
-		self.assertIn("rendered wiki page", wiki.block)
-		plain = resolve_attachments([{"type": "section", "name": name}])
-		self.assertNotIn("rendered wiki page", plain.block)
+		self.assertIn("body of 2. Beta", resolved.block)
 
 	def test_resolve_project_attachment_injects_context_prompt(self):
 		proj = frappe.get_doc(

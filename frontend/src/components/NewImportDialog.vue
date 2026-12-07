@@ -1,19 +1,16 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { Dialog, FormControl, Button, ErrorMessage, toast, useList } from "frappe-ui";
+import { Dialog, FormControl, Button, ErrorMessage, toast } from "frappe-ui";
 import { usePdfUpload } from "@/composables/usePdfUpload";
 import UploadQueue from "@/components/UploadQueue.vue";
 
 const open = defineModel("open", { type: Boolean, default: false });
-// When launched from a project, that project is preset; globally it falls back to the
-// seeded "Uncategorized" default.
 const props = defineProps({
-	project: { type: String, default: "" },
+	project: { type: String, required: true },
 });
 
 const router = useRouter();
-const project = ref(props.project);
 const fileInput = ref(null);
 const dragging = ref(false);
 
@@ -38,27 +35,6 @@ const canStart = computed(
 	() => !busy.value && uploaded.value.length > 0 && (!single.value || !!rows.value[0].title)
 );
 
-// Project picker options — pinned default first (server orders is_default desc).
-const projects = useList({
-	doctype: "Wikify Project",
-	fields: ["name", "project_name", "is_default"],
-	orderBy: "is_default desc, project_name asc",
-	limit: 100,
-});
-const projectOptions = computed(() =>
-	(projects.data || []).map((p) => ({ label: p.project_name, value: p.name }))
-);
-
-// Default the picker: the prop's project, else the seeded default once options load.
-watch(
-	[() => open.value, projectOptions],
-	([isOpen, opts]) => {
-		if (!isOpen || project.value) return;
-		project.value = props.project || opts.find((o) => o)?.value || "";
-	},
-	{ immediate: true }
-);
-
 /** Queue the picked/dropped files and start uploading right away. */
 function take(fileList) {
 	if (!addFiles(fileList)) return;
@@ -78,25 +54,24 @@ function onDrop(e) {
 
 async function submit() {
 	const wasSingle = single.value;
-	const names = await start(project.value || undefined);
+	const names = await start(props.project);
 	if (!names.length) return;
 	open.value = false;
-	reset();
+	resetQueue();
 	if (wasSingle) {
 		router.push({ name: "ImportDetail", params: { name: names[0] } });
 	} else {
 		toast.success(`${names.length} documents queued`);
 	}
 }
-
-function reset() {
-	resetQueue();
-	project.value = props.project;
-}
 </script>
 
 <template>
-	<Dialog v-model:open="open" :title="single ? 'New Document' : 'New Documents'" @close="reset">
+	<Dialog
+		v-model:open="open"
+		:title="rows.length > 1 ? 'New Documents' : 'New Document'"
+		@close="resetQueue"
+	>
 		<template #default>
 			<div class="space-y-4">
 				<div>
@@ -127,9 +102,7 @@ function reset() {
 							:disabled="busy"
 							@click="fileInput?.click()"
 						/>
-						<p class="text-xs text-ink-gray-5">
-							or drop them here — one document each
-						</p>
+						<p class="text-xs text-ink-gray-5">or drop the files here</p>
 					</div>
 				</div>
 
@@ -139,13 +112,6 @@ function reset() {
 					:removable="!busy"
 					@remove="removeRow"
 					@retry="upload()"
-				/>
-
-				<FormControl
-					v-model="project"
-					label="Project"
-					type="select"
-					:options="projectOptions"
 				/>
 
 				<FormControl
@@ -164,7 +130,7 @@ function reset() {
 			<Button
 				variant="solid"
 				theme="gray"
-				:label="rows.length > 1 ? `Start (${uploaded.length})` : 'Start'"
+				:label="rows.length > 1 ? `Upload (${uploaded.length})` : 'Upload'"
 				:loading="starting"
 				:disabled="!canStart"
 				@click="submit"

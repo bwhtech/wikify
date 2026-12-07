@@ -169,6 +169,42 @@ class TestRemediatePipeline(FrappeTestCase):
 		self.assertTrue(page.remediation_adopted)
 		self.assertIn("vlm failed", page.remediation_notes or "")
 
+	def test_retry_of_failed_pages_records_candidates_without_adopting(self):
+		sd, path = self._parse()
+		down = RuntimeError("Failed to resolve 'openrouter.ai'")
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.clean_markdown", side_effect=down),
+			patch("wikify.engine.remediate.vlm.parse_page_image", side_effect=down),
+		):
+			remediate_pdf(sd, path, scope="all")
+		fields = ["name", "canonical_markdown", "canonical_source", "remediation_notes"]
+		before = frappe.get_all("Source Page", {"source_document": sd}, fields, order_by="page_no")
+		self.assertTrue(all("vlm failed" in page.remediation_notes for page in before))
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.clean_markdown", side_effect=lambda md, **kw: md),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID),
+		):
+			result = remediate_pdf(sd, path, scope="failed", adopt=False)
+
+		self.assertEqual(result["targets"], len(before))
+		after = frappe.get_all(
+			"Source Page",
+			{"source_document": sd},
+			[*fields, "remediation_method", "remediation_adopted"],
+			order_by="page_no",
+		)
+		for old, new in zip(before, after, strict=True):
+			self.assertEqual(
+				(new.canonical_markdown, new.canonical_source), (old.canonical_markdown, old.canonical_source)
+			)
+			self.assertNotIn("vlm failed", new.remediation_notes or "")
+			self.assertFalse(new.remediation_adopted)
+
 	def test_cost_accumulates_on_page_and_document(self):
 		sd, _ = self._parse()
 		page = frappe.db.get_value("Source Page", {"source_document": sd, "page_no": 1}, "name")
@@ -211,3 +247,84 @@ class TestRemediatePipeline(FrappeTestCase):
 		self.assertEqual(pages[1].canonical_source, "baseline")
 		self.assertEqual(pages[3].remediation_method, "vlm")
 		self.assertEqual(pages[3].canonical_source, "vlm")
+
+	def test_flagged_run_keeps_versions_adopted_by_an_earlier_run(self):
+		sd, path = self._parse()
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch(
+				"wikify.engine.remediate.clean_markdown",
+				side_effect=lambda md, model=None, project_context="", instruction="": md,
+			),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID),
+		):
+			remediate_pdf(sd, path, scope="all")
+			adopted = frappe.db.get_value(
+				"Source Page",
+				{"source_document": sd, "page_no": 1},
+				["canonical_source", "canonical_markdown", "canonical_composite"],
+				as_dict=True,
+			)
+			self.assertEqual(adopted.canonical_source, "cleanup")
+			remediate_pdf(sd, path, scope="flagged")
+
+		after = frappe.db.get_value(
+			"Source Page",
+			{"source_document": sd, "page_no": 1},
+			["canonical_source", "canonical_markdown", "canonical_composite"],
+			as_dict=True,
+		)
+		self.assertEqual(after, adopted)
+
+	def test_reparse_without_adopt_keeps_canonical_and_stores_a_preview(self):
+		from wikify.engine.reparse import reparse_page
+
+		sd, path = self._parse()
+		page = frappe.db.get_value("Source Page", {"source_document": sd, "page_no": 3}, "name")
+		before = frappe.db.get_value(
+			"Source Page",
+			page,
+			["canonical_markdown", "canonical_source", "remediation_markdown"],
+			as_dict=True,
+		)
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID),
+		):
+			result = reparse_page(sd, path, 3, instruction="Drop the footer", adopt=False)
+
+		after = frappe.db.get_value(
+			"Source Page",
+			page,
+			[
+				"canonical_markdown",
+				"canonical_source",
+				"remediation_markdown",
+				"preview_markdown",
+				"preview_composite",
+				"preview_instruction",
+			],
+			as_dict=True,
+		)
+		self.assertEqual(
+			(after.canonical_markdown, after.canonical_source, after.remediation_markdown),
+			(before.canonical_markdown, before.canonical_source, before.remediation_markdown),
+		)
+		self.assertIn("MERMAID_OK", after.preview_markdown)
+		self.assertEqual(after.preview_composite, result["composite"])
+		self.assertEqual(after.preview_instruction, "Drop the footer")
+
+
+class TestRemediateTargets(FrappeTestCase):
+	def test_failed_scope_picks_only_pages_still_on_a_failed_first_parse(self):
+		from wikify.engine.remediate import is_target
+
+		def page(notes, source):
+			return {"remediation_notes": notes, "canonical_source": source, "verdict": "review"}
+
+		self.assertTrue(is_target(page("vlm failed: 400", "baseline"), "failed"))
+		self.assertFalse(is_target(page("vlm failed: 400", "cleanup"), "failed"))
+		self.assertFalse(is_target(page("low text recall", "baseline"), "failed"))
+		self.assertFalse(is_target(page(None, None), "failed"))

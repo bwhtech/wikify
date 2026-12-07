@@ -1,7 +1,9 @@
 /* Presentation for the blocks `renderMermaidIn` swaps into a preview. Lives with the
    util so MarkdownPreview and WikiPreview share one definition instead of two copies. */
 
+/* Mermaid sizes labels without the app's letter-spacing, so inheriting it clips them. */
 .mermaid-figure {
+	letter-spacing: normal;
 	display: flex;
 	justify-content: center;
 	overflow-x: auto;

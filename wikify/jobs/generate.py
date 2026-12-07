@@ -1,93 +1,66 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import frappe
-from frappe.utils import now_datetime
 
 from wikify.engine import generate_wiki
-from wikify.jobs._util import log, publish_progress
-
-# Every commit makes the wiki app snapshot the whole space, so committing per page is quadratic.
-PERSIST_PROGRESS_EVERY = 50
+from wikify.engine.loader.wiki import slugify
+from wikify.jobs._util import log, publish_progress, start_run
 
 
-class GenerationStopped(Exception):
-	pass
+def free_space_route(title: str) -> str:
+	base = slugify(title)[:100].strip("-") or "wiki"
+	route, n = base, 1
+	while frappe.db.exists("Wiki Space", {"route": route}):
+		n += 1
+		route = f"{base}-{n}"
+	return route
 
 
-def job_id(import_name: str) -> str:
-	return f"wikify_generate_wiki:{import_name}"
+def build_draft(imp, stage_cb: Callable[[str], None] | None = None) -> dict:
+	if imp.wiki_space:
+		target = {"wiki_space": imp.wiki_space}
+	else:
+		target = {"new_space": {"space_name": imp.import_title, "route": free_space_route(imp.import_title)}}
+	result = generate_wiki(imp.source_document, stage_cb=stage_cb, **target)
+	imp.db_set("wiki_space", result["space"])
+	log(
+		imp.name,
+		"info",
+		"generate",
+		f"Draft wiki built: {result['pages']} pages, {result['groups']} groups, "
+		f"{result['links']} page refs linked",
+		meta={
+			"space": result["space"],
+			"space_route": result["space_route"],
+			"pages": result["pages"],
+			"groups": result["groups"],
+		},
+		event="build.done",
+	)
+	return result
 
 
-def stop_key(import_name: str) -> str:
-	return f"wikify_generate_stop:{import_name}"
-
-
-def run(
-	import_name: str,
-	wiki_space: str | None = None,
-	new_space: dict | None = None,
-) -> None:
+def run(import_name: str) -> None:
 	imp = frappe.get_doc("Wikify Import", import_name)
+	start_run()
 	try:
-		imp.db_set("status", "Generating Wiki")
-		publish_progress(import_name, 0, "Generating wiki", status="Generating Wiki")
-		log(import_name, "info", "generate", f"Generating wiki for {imp.import_title}")
-
-		def raise_if_stopped() -> None:
-			if frappe.cache().get_value(stop_key(import_name)):
-				raise GenerationStopped
-
-		def progress_cb(done: int, total: int) -> None:
-			raise_if_stopped()
-			percent = (done / total * 100) if total else 100
-			publish_progress(
-				import_name,
-				percent,
-				f"Writing wiki page {done}/{total}",
-				persist=done % PERSIST_PROGRESS_EVERY == 0 or done == total,
-			)
-
-		def stage_cb(label: str) -> None:
-			raise_if_stopped()
-			publish_progress(import_name, 100, label)
-
-		result = generate_wiki(
-			imp.source_document,
-			wiki_space=wiki_space,
-			new_space=new_space,
-			progress_cb=progress_cb,
-			stage_cb=stage_cb,
-		)
-
-		raise_if_stopped()
-		imp.db_set("wiki_space", result["space"])
+		publish_progress(import_name, 100, "Building wiki", status="Processing")
+		build_draft(imp, stage_cb=lambda label: publish_progress(import_name, 100, label))
 		imp.db_set("error", None)
-		imp.db_set("status", "Completed")
-		imp.db_set("completed_at", now_datetime())
-		publish_progress(import_name, 100, "Wiki generated", status="Completed")
+		publish_progress(import_name, 100, "Ready for review", status="In Review")
+	except Exception as error:
+		imp.db_set("error", frappe.get_traceback())
+		frappe.db.commit()
 		log(
 			import_name,
-			"info",
+			"error",
 			"generate",
-			f"Done — {result['pages']} pages, {result['groups']} groups, "
-			f"{result['deleted']} removed, {result['links']} page-refs linked "
-			f"→ /{result['space_route']}",
-			meta={"space": result["space"], "space_route": result["space_route"]},
+			"Building the wiki failed. See the error on the import.",
+			meta={"error": str(error) or type(error).__name__},
+			event="build.error",
 		)
-		# nosemgrep
-		frappe.publish_realtime(
-			"wikify_wiki_done",
-			{"import": import_name, "space": result["space"], "space_route": result["space_route"]},
-		)
-	except GenerationStopped:
-		frappe.cache().delete_value(stop_key(import_name))
-		progress = frappe.db.get_value("Wikify Import", import_name, "stage_progress")
-		publish_progress(import_name, progress, "Wiki generation stopped", status="Stopped")
-	except Exception:
-		error = frappe.get_traceback()
-		imp.db_set("status", "Graphed")
-		imp.db_set("error", error)
-		frappe.db.commit()
-		log(import_name, "error", "generate", "Wiki generation failed — see error on the import")
-		publish_progress(import_name, 100, "Wiki generation failed", status="Graphed")
+		status = "In Review" if imp.wiki_space else "Failed"
+		publish_progress(import_name, 100, "Building the wiki failed", status=status)
 		raise

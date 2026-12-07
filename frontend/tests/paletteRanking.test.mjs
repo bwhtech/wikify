@@ -16,7 +16,10 @@ const item = (key, search, extra = {}) => ({
 const groups = () => [
   {
     id: "goto",
-    items: [item("goto:projects", "Projects"), item("goto:ask", "Ask")],
+    items: [
+      item("goto:projects", "Projects"),
+      item("goto:settings", "Settings"),
+    ],
   },
   {
     id: "projects",
@@ -25,10 +28,9 @@ const groups = () => [
   },
   { id: "imports", long: true, items: [] },
   {
-    id: "ask",
-    unranked: true,
+    id: "matches",
     onlyWithQuery: true,
-    items: [item("ask", "Ask")],
+    items: [item("m:beta", "Beta Notes")],
   },
 ];
 
@@ -37,7 +39,7 @@ const keys = (ranked) => flattenGroups(ranked).map((i) => i.key);
 test("empty query shows every group's starters and drops query-only groups", () => {
   assert.deepEqual(keys(rankGroups("", groups())), [
     "goto:projects",
-    "goto:ask",
+    "goto:settings",
     "p:a",
   ]);
 });
@@ -49,8 +51,8 @@ test("empty groups are dropped", () => {
   );
 });
 
-test("query ranks within groups and keeps unranked rows", () => {
-  assert.deepEqual(keys(rankGroups("beta", groups())), ["p:b", "ask"]);
+test("query ranks within groups and shows query-only groups", () => {
+  assert.deepEqual(keys(rankGroups("beta", groups())), ["p:b", "m:beta"]);
 });
 
 test("rows that no longer match the query drop out", () => {

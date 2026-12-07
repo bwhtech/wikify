@@ -6,7 +6,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.api import sections as sections_api
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.verify.harness import PageScore
@@ -268,6 +267,7 @@ class TestSectionInvalidation(FrappeTestCase):
 	def tearDown(self):
 		frappe.cache().delete_value(events.pending_key(self.project.name))
 		_cleanup._delete_document_rows(self.source_document.name)
+		frappe.delete_doc("Wikify Project", self.project.name, force=True, ignore_permissions=True)
 		# nosemgrep
 		frappe.db.commit()
 
@@ -286,17 +286,9 @@ class TestSectionInvalidation(FrappeTestCase):
 	def test_retagging_a_section_reindexes_it(self):
 		section = self.section_named("2. Beta")
 		with invalidation_live(), patch("wikify.rag.index.upsert_sections") as upsert:
-			sections_api.set_section_type(section, None)
+			store.set_section_type(section, None)
 
 		upsert.assert_called_once_with([section])
-
-	def test_a_rename_rebuilds_the_project_because_it_moves_every_hierarchy_path(self):
-		section = self.section_named("1. Alpha")
-		with invalidation_live(), patch("frappe.enqueue") as enqueue:
-			sections_api.rename_section(section, "1. Alpha (revised)")
-
-		self.assertEqual(enqueue.call_args.args[0], "wikify.rag.events.rebuild_pending_project")
-		self.assertEqual(enqueue.call_args.kwargs["project"], self.project.name)
 
 	def test_a_bulk_pass_that_rebuilds_the_tree_itself_reindexes_nothing_per_section(self):
 		section = self.section_named("1. Alpha")

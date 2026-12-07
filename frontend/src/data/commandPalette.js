@@ -17,4 +17,12 @@ export function recordRecent(entry) {
 	recents.value = next;
 }
 
+export function keepRecents(keys) {
+	if (!sessionUser.value) return;
+	const next = recents.value.filter((entry) => keys.includes(entry.key));
+	if (next.length === recents.value.length) return;
+	writeRecents(window.localStorage, sessionUser.value, next);
+	recents.value = next;
+}
+
 export const paletteOpen = ref(false);

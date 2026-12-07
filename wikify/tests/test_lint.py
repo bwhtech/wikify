@@ -15,7 +15,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.api import sections as api
 from wikify.engine import store
 from wikify.engine.lint import (
 	escape_fill_in_blanks,
@@ -243,18 +242,6 @@ class TestLintFunnel(FrappeTestCase):
 		doc.save(ignore_permissions=True)
 		self.assertEqual(self._issues("2. Beta"), ["unclosed_fence"])
 
-	def test_split_lints_both_halves(self):
-		gamma = self._row("3. Gamma")
-		api.split_section(gamma.name, "Split Here")
-		self.assertEqual(self._issues("3. Gamma"), [])
-		self.assertEqual(self._issues("Split Here"), ["lone_pipe_row"])
-
-	def test_merge_lints_survivor(self):
-		alpha, beta = self._row("1. Alpha"), self._row("2. Beta")
-		api.merge_sections([beta.name, alpha.name])
-		# Survivor is Beta; merged body still carries Alpha's broken table.
-		self.assertEqual(self._issues("2. Beta"), ["missing_separator"])
-
 	def test_rebuild_from_pages_autofixes_and_lints(self):
 		_add_page(self.sd.name, 1, MISSING_SEPARATOR)
 		alpha = self._row("1. Alpha")
@@ -298,34 +285,22 @@ class TestLintSurfacing(FrappeTestCase):
 			"Source Section", filters={"source_document": self.sd.name, "title": title}, pluck="name"
 		)[0]
 
-	def test_get_tree_ships_lint_count_not_raw_issues(self):
-		roots = api.get_tree(self.sd.name)
-		by_title = {n["title"]: n for n in roots}
-		self.assertEqual(by_title["1. Alpha"]["lint_count"], 1)
-		self.assertEqual(by_title["2. Beta"]["lint_count"], 0)
-		self.assertNotIn("lint_issues", by_title["1. Alpha"])
 
-	def test_preview_wiki_nodes_carry_lint_count(self):
-		from wikify.engine.generate import preview_wiki
+class TestLintFixHelpers(FrappeTestCase):
+	def test_close_fences_only_adds_the_closing_fence(self):
+		from wikify.engine.lint import close_fences
 
-		tree = preview_wiki(self.sd.name)["tree"]
-		by_title = {n["title"]: n for n in tree}
-		self.assertEqual(by_title["1. Alpha"]["lint_count"], 1)
-		self.assertEqual(by_title["2. Beta"]["lint_count"], 0)
+		markdown = "Settings:\n```\nP01 = 50 Hz"
+		fixed = close_fences(markdown)
+		self.assertEqual(fixed, "Settings:\n```\nP01 = 50 Hz\n```")
+		self.assertEqual(close_fences(fixed), fixed)
+		self.assertEqual(lint_markdown(fixed), [])
 
-	def test_render_section_preview_returns_lint_issues(self):
-		from wikify.api.wiki import render_section_preview
+	def test_pad_ragged_rows_pads_short_rows_and_leaves_the_rest(self):
+		from wikify.engine.lint import pad_ragged_rows
 
-		flagged = render_section_preview(self._name("1. Alpha"))
-		self.assertEqual(flagged["lint_issues"][0]["code"], "missing_separator")
-		clean = render_section_preview(self._name("2. Beta"))
-		self.assertEqual(clean["lint_issues"], [])
-
-	def test_agent_context_carries_lint_line_only_when_flagged(self):
-		from wikify.agent.context import resolve_attachments
-
-		flagged = resolve_attachments([{"type": "section", "name": self._name("1. Alpha")}])
-		self.assertIn("Markdown lint:", flagged.block)
-		self.assertIn("table missing separator row (line 1)", flagged.block)
-		clean = resolve_attachments([{"type": "section", "name": self._name("2. Beta")}])
-		self.assertNotIn("Markdown lint:", clean.block)
+		markdown = "| a | b | c |\n|---|---|---|\n| 1 | 2 |\n| 1 | 2 | 3 | 4 |"
+		fixed = pad_ragged_rows(markdown)
+		self.assertEqual(fixed.split("\n")[2], "| 1 | 2 | |")
+		self.assertEqual(fixed.split("\n")[3], "| 1 | 2 | 3 | 4 |")
+		self.assertEqual(pad_ragged_rows(fixed), fixed)

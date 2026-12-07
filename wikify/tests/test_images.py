@@ -267,11 +267,13 @@ class TestFigureRemediation(FrappeTestCase):
 			):
 				remediate_pdf(source_document, str(path), scope="all")
 
+		# Pages are read on worker threads, so the calls arrive in any order.
 		hints = [call.kwargs["figure_hint"] for call in parse_page_image.call_args_list]
-		self.assertEqual([bool(hint) for hint in hints], [False, True, False])
-		self.assertIn("this page has 1 picture(s)", hints[1])
-		self.assertIn("[[FIGURE 1]]", hints[1])
-		self.assertIn("Never turn its bars, lines, axis ticks, legend or data labels into a table", hints[1])
+		(hint,) = [hint for hint in hints if hint]
+		self.assertEqual(len(hints), 3)
+		self.assertIn("this page has 1 picture(s)", hint)
+		self.assertIn("[[FIGURE 1]]", hint)
+		self.assertIn("Never turn its bars, lines, axis ticks, legend or data labels into a table", hint)
 
 		page = frappe.db.get_value(
 			"Source Page",

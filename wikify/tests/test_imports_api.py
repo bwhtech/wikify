@@ -9,7 +9,6 @@ from frappe.tests.utils import FrappeTestCase
 
 from wikify.api import imports as imports_api
 from wikify.jobs._util import import_job_id
-from wikify.seed import seed_uncategorized_project
 
 
 def make_file(file_name: str) -> str:
@@ -32,6 +31,11 @@ def _files(n: int) -> list[dict]:
 
 class TestImportsApi(FrappeTestCase):
 	def setUp(self):
+		# retry() and publish() write a log line, which commits; without this each run left its
+		# imports behind, stuck in Processing.
+		commit = patch("frappe.db.commit")
+		commit.start()
+		self.addCleanup(commit.stop)
 		self.project = frappe.get_doc(
 			{
 				"doctype": "Wikify Project",
@@ -50,7 +54,7 @@ class TestImportsApi(FrappeTestCase):
 			self.assertEqual(imp.import_title, f"Doc {i}")
 			self.assertEqual(imp.pdf, files[i]["file_url"])
 			self.assertEqual(imp.project, self.project.name)
-			self.assertEqual(imp.status, "Queued")
+			self.assertEqual(imp.status, "Processing")
 
 		self.assertEqual(enqueue.call_count, 3)
 		for i, call in enumerate(enqueue.call_args_list):
@@ -65,12 +69,16 @@ class TestImportsApi(FrappeTestCase):
 		count = frappe.db.get_value("Wikify Project", self.project.name, "import_count")
 		self.assertEqual(count, 3)
 
-	def test_defaults_to_the_uncategorized_project(self):
-		default = seed_uncategorized_project()
+	def test_import_gets_a_webp_thumbnail_of_page_one(self):
 		with patch.object(frappe, "enqueue"):
-			names = imports_api.start_imports(_files(2))
-		for name in names:
-			self.assertEqual(frappe.db.get_value("Wikify Import", name, "project"), default)
+			[name] = imports_api.start_imports(_files(1), project=self.project.name)
+		thumbnail = frappe.db.get_value("Wikify Import", name, "thumbnail")
+		content = frappe.get_doc("File", {"file_url": thumbnail}).get_content()
+		self.assertEqual(content[8:12], b"WEBP")
+
+	def test_project_is_required(self):
+		with patch.object(frappe, "enqueue"), self.assertRaises(frappe.ValidationError):
+			imports_api.start_imports(_files(1), project="")
 
 	def test_json_string_payload_parses(self):
 		with patch.object(frappe, "enqueue"):
@@ -154,14 +162,12 @@ class TestImportsApi(FrappeTestCase):
 		finally:
 			frappe.set_user("Administrator")
 
-	def make_import(self, status: str, with_source_document: bool = True) -> str:
-		source_document = None
-		if with_source_document:
-			source_document = (
-				frappe.get_doc({"doctype": "Source Document", "title": "Retry Test"})
-				.insert(ignore_permissions=True)
-				.name
-			)
+	def make_import(self, status: str) -> str:
+		source_document = (
+			frappe.get_doc({"doctype": "Source Document", "title": "Retry Test"})
+			.insert(ignore_permissions=True)
+			.name
+		)
 		return (
 			frappe.get_doc(
 				{
@@ -178,43 +184,37 @@ class TestImportsApi(FrappeTestCase):
 			.name
 		)
 
-	def test_remediation_retries_a_failed_import(self):
+	def test_retry_parses_a_failed_import_again_from_scratch(self):
 		name = self.make_import("Failed")
+		old_document = frappe.db.get_value("Wikify Import", name, "source_document")
 
 		with (
 			patch.object(imports_api, "is_job_enqueued", return_value=False),
 			patch.object(frappe, "enqueue") as enqueue,
 		):
-			imports_api.trigger_remediation(name, scope="all")
+			imports_api.retry(name)
 
-		status, error = frappe.db.get_value("Wikify Import", name, ["status", "error"])
-		self.assertEqual(status, "Remediating")
-		self.assertFalse(error)
-		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.remediate.run")
+		status, error, document, started_at = frappe.db.get_value(
+			"Wikify Import", name, ["status", "error", "source_document", "started_at"]
+		)
+		self.assertEqual((status, error, document, started_at), ("Processing", None, None, None))
+		self.assertFalse(frappe.db.exists("Source Document", old_document))
+		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.parse.run")
 		self.assertEqual(enqueue.call_args.kwargs["job_id"], import_job_id(name))
-		self.assertEqual(enqueue.call_args.kwargs["timeout"], 6 * 60 * 60)
 
-	def test_remediation_rejects_a_failed_import_without_a_document(self):
-		name = self.make_import("Failed", with_source_document=False)
-
-		with patch.object(frappe, "enqueue") as enqueue, self.assertRaises(frappe.ValidationError):
-			imports_api.trigger_remediation(name)
-
-		enqueue.assert_not_called()
-
-	def test_remediation_rejects_an_import_that_is_not_in_review_or_failed(self):
-		for status in ("Parsing", "Remediating", "Graphed", "Completed"):
+	def test_retry_is_only_for_a_failed_import(self):
+		for status in ("Processing", "In Review", "Published"):
 			name = self.make_import(status)
 			with (
 				patch.object(imports_api, "is_job_enqueued", return_value=False),
 				patch.object(frappe, "enqueue") as enqueue,
 				self.assertRaises(frappe.ValidationError),
 			):
-				imports_api.trigger_remediation(name)
+				imports_api.retry(name)
 			enqueue.assert_not_called()
 			self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), status)
 
-	def test_remediation_refuses_while_the_import_job_is_running(self):
+	def test_retry_refuses_while_the_import_job_is_running(self):
 		name = self.make_import("Failed")
 
 		with (
@@ -222,7 +222,6 @@ class TestImportsApi(FrappeTestCase):
 			patch.object(frappe, "enqueue") as enqueue,
 			self.assertRaises(frappe.ValidationError),
 		):
-			imports_api.trigger_remediation(name)
+			imports_api.retry(name)
 
 		enqueue.assert_not_called()
-		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Failed")

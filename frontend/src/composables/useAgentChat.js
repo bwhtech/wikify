@@ -10,7 +10,7 @@ import { defaultAttachments } from "@/data/agentContext";
 const THINKING_ID = "__thinking__";
 
 function scopeOf(attachments) {
-	if (attachments.some((a) => a.type === "section")) return "section";
+	if (attachments.some((a) => a.type === "wiki_page")) return "section";
 	if (attachments.some((a) => a.type === "page")) return "page";
 	if (attachments.some((a) => a.type === "document")) return "document";
 	if (attachments.some((a) => a.type === "project")) return "project";

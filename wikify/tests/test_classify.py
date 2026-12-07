@@ -9,9 +9,11 @@ to `other`, and the Explore APIs (`type_summary` / `sections_by_type`) return th
 counts + cross-document grouping the headline screen consumes.
 """
 
+import json
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests.utils import FrappeTestCase
 
 from wikify.api import explore
@@ -32,13 +34,27 @@ def _sec(title, level, path, p_start, p_end):
 
 
 # Deterministic stand-in for the LLM classifier: route by a keyword in the title.
-def _fake_classify(title, content, taxonomy, project_context=""):
+def _fake_label(title):
 	lowered = title.lower()
 	if "nurse" in lowered or "role" in lowered:
 		return "staff_roles_and_responsibilities"
 	if "emergency" in lowered:
 		return "emergency_procedures"
 	return "other"
+
+
+def _fake_classify(sections, taxonomy, project_context=""):
+	return [_fake_label(section["title"]) for section in sections]
+
+
+def _types_response(types):
+	return {"choices": [{"message": {"content": json.dumps({"types": types})}}]}
+
+
+def _http_error(status):
+	response = requests.Response()
+	response.status_code = status
+	return requests.HTTPError(f"{status}", response=response)
 
 
 class TestClassify(FrappeTestCase):
@@ -73,7 +89,7 @@ class TestClassify(FrappeTestCase):
 		self.assertTrue(frappe.db.get_value("Section Type", "other", "is_other"))
 
 	def test_classify_writes_section_type_and_counts(self):
-		with patch.object(classify, "classify_section", side_effect=_fake_classify):
+		with patch.object(classify, "classify_sections", side_effect=_fake_classify):
 			result = classify.classify_document(self.sd.name)
 
 		self.assertEqual(result["sections"], 4)
@@ -88,7 +104,7 @@ class TestClassify(FrappeTestCase):
 
 	def test_classify_progress_callback_streams_each_section(self):
 		seen = []
-		with patch.object(classify, "classify_section", side_effect=_fake_classify):
+		with patch.object(classify, "classify_sections", side_effect=_fake_classify):
 			classify.classify_document(
 				self.sd.name, progress_cb=lambda d, t, title, st: seen.append((d, t, st))
 			)
@@ -96,58 +112,68 @@ class TestClassify(FrappeTestCase):
 		self.assertEqual(seen[-1][0], 4)  # done counts up to total
 		self.assertEqual(seen[-1][1], 4)
 
-	def test_no_key_falls_back_to_other(self):
-		# With no OpenRouter key, classify_section never calls out — returns "other".
-		with patch.object(classifier.llm, "has_openrouter", return_value=False):
-			label = classifier.classify_section(
-				"1. Staff Roles", "body", ["staff_roles_and_responsibilities"]
+	def _classify(self, chat_completion, sections=None):
+		with (
+			patch.object(classifier.llm, "has_openrouter", return_value=True),
+			patch.object(classifier.llm, "chat_completion", side_effect=chat_completion),
+			patch.object(classifier.settings, "get", return_value="x/model"),
+		):
+			return classifier.classify_sections(
+				sections or [{"title": "T", "markdown": "c"}], ["clinical_protocols"]
 			)
-		self.assertEqual(label, "other")
 
-	def test_transient_failure_retries_then_succeeds(self):
-		# A rate-limit blip must not be recorded as "other" — retry, then take the label.
-		good = {"choices": [{"message": {"content": '{"type": "clinical_protocols"}'}}]}
+	def test_no_key_falls_back_to_other(self):
+		# With no OpenRouter key, classify_sections never calls out: every section is "other".
+		with patch.object(classifier.llm, "has_openrouter", return_value=False):
+			labels = classifier.classify_sections(
+				[{"title": "1. Staff Roles", "markdown": "body"}] * 2, ["staff_roles_and_responsibilities"]
+			)
+		self.assertEqual(labels, ["other", "other"])
+
+	def test_batch_maps_labels_back_in_order(self):
+		sections = [{"title": f"S{n}", "markdown": "c"} for n in range(3)]
+		response = _types_response({"1": "clinical_protocols", "3": "made_up_label"})
+		labels = self._classify(lambda *a, **k: response, sections)
+		# A missing or off-taxonomy label is coerced to "other".
+		self.assertEqual(labels, ["clinical_protocols", "other", "other"])
+
+	def test_malformed_reply_is_asked_again(self):
+		replies = iter(
+			[
+				{"choices": [{"message": {"content": "not json"}}]},
+				_types_response({"1": "clinical_protocols"}),
+			]
+		)
+		self.assertEqual(self._classify(lambda *a, **k: next(replies)), ["clinical_protocols"])
+
+	def test_failed_call_raises_instead_of_recording_other(self):
 		calls = {"n": 0}
 
-		def flaky(*a, **k):
+		def gone(*a, **k):
 			calls["n"] += 1
-			if calls["n"] == 1:
-				raise RuntimeError("429 rate limited")
-			return good
+			raise _http_error(404)
+
+		with self.assertRaises(requests.HTTPError):
+			self._classify(gone)
+		self.assertEqual(calls["n"], 1)
+
+	def test_classify_document_batches_calls(self):
+		calls = []
+
+		def fake(sections, taxonomy, project_context=""):
+			calls.append(len(sections))
+			return _fake_classify(sections, taxonomy)
 
 		with (
-			patch.object(classifier.llm, "has_openrouter", return_value=True),
-			patch.object(classifier.llm, "chat_completion", side_effect=flaky),
-			patch.object(classifier.settings, "get", return_value="x/model"),
-			patch.object(classifier.time, "sleep", return_value=None),
+			patch.object(classify, "BATCH_SIZE", 3),
+			patch.object(classify, "classify_sections", side_effect=fake),
 		):
-			label = classifier.classify_section("T", "c", ["clinical_protocols"])
-		self.assertEqual(label, "clinical_protocols")
-		self.assertEqual(calls["n"], 2)  # failed once, retried once
-
-	def test_persistent_failure_falls_back_to_other(self):
-		with (
-			patch.object(classifier.llm, "has_openrouter", return_value=True),
-			patch.object(classifier.llm, "chat_completion", side_effect=RuntimeError("boom")),
-			patch.object(classifier.settings, "get", return_value="x/model"),
-			patch.object(classifier.time, "sleep", return_value=None),
-		):
-			label = classifier.classify_section("T", "c", ["clinical_protocols"])
-		self.assertEqual(label, "other")
-
-	def test_classify_rejects_off_taxonomy_label(self):
-		# A model returning a label not in the taxonomy is coerced to "other".
-		resp = {"choices": [{"message": {"content": '{"type": "made_up_label"}'}}]}
-		with (
-			patch.object(classifier.llm, "has_openrouter", return_value=True),
-			patch.object(classifier.llm, "chat_completion", return_value=resp),
-			patch.object(classifier.settings, "get", return_value="x/model"),
-		):
-			label = classifier.classify_section("T", "c", ["clinical_protocols"])
-		self.assertEqual(label, "other")
+			result = classify.classify_document(self.sd.name)
+		self.assertEqual(calls, [3, 1])
+		self.assertEqual(result["sections"], 4)
 
 	def test_type_summary_counts_and_untagged(self):
-		with patch.object(classify, "classify_section", side_effect=_fake_classify):
+		with patch.object(classify, "classify_sections", side_effect=_fake_classify):
 			classify.classify_document(self.sd.name)
 
 		summary = {t["type_name"]: t for t in explore.type_summary(self.sd.name)}
@@ -174,7 +200,7 @@ class TestClassify(FrappeTestCase):
 		)
 		store.replace_sections(sd2.name, [_sec("1. Roles", 1, ["1. Roles"], 1, 1)])
 
-		with patch.object(classify, "classify_section", side_effect=_fake_classify):
+		with patch.object(classify, "classify_sections", side_effect=_fake_classify):
 			classify.classify_document(self.sd.name)
 			classify.classify_document(sd2.name)
 

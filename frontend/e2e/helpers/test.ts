@@ -11,6 +11,7 @@ export type FixtureOutline = { root: OutlineEntry | null; children: OutlineEntry
 export type ImportFixture = {
 	import: string;
 	sourceDocument: string;
+	wikiSpace: string;
 	title: string;
 	outline: FixtureOutline;
 };

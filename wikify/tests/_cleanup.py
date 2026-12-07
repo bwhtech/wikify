@@ -5,6 +5,8 @@ from __future__ import annotations
 import frappe
 from frappe.utils.nestedset import get_descendants_of
 
+from wikify.wikify.doctype.wikify_import.wikify_import import update_import_count
+
 
 def _finalized(delete_fn) -> None:
 	frappe.db.rollback()
@@ -18,18 +20,25 @@ def delete_document(sd_name: str) -> None:
 
 
 def _delete_document_rows(sd_name: str) -> None:
-	imports = frappe.get_all("Wikify Import", filters={"source_document": sd_name}, pluck="name")
+	imports = frappe.get_all(
+		"Wikify Import", filters={"source_document": sd_name}, fields=["name", "project"]
+	)
+	projects = {row.project for row in imports}
+	imports = [row.name for row in imports]
 	if imports:
 		frappe.db.delete("Import Log Entry", {"import": ("in", imports)})
 		frappe.db.delete(
 			"File", {"attached_to_doctype": "Wikify Import", "attached_to_name": ("in", imports)}
 		)
 		frappe.db.delete("Wikify Import", {"name": ("in", imports)})
+		for project in projects:
+			update_import_count(project)
 	pages = frappe.get_all("Source Page", filters={"source_document": sd_name}, pluck="name")
 	if pages:
 		frappe.db.delete("File", {"attached_to_doctype": "Source Page", "attached_to_name": ("in", pages)})
 		frappe.db.delete("Source Page", {"name": ("in", pages)})
 	frappe.db.delete("Section Reference", {"source_document": sd_name})
+	frappe.db.delete("Wikify Review Decision", {"source_document": sd_name})
 	frappe.db.delete("Source Section", {"source_document": sd_name})
 	frappe.db.delete("Source Document", {"name": sd_name})
 
@@ -62,6 +71,19 @@ def _delete_session_rows(session_name: str) -> None:
 
 def delete_session(session_name: str) -> None:
 	_finalized(lambda: _delete_session_rows(session_name))
+
+
+def delete_import(name: str) -> None:
+	_finalized(lambda: _delete_import_rows(name))
+
+
+def _delete_import_rows(name: str) -> None:
+	frappe.db.delete("Import Log Entry", {"import": name})
+	frappe.db.delete("Wikify Import", {"name": name})
+
+
+def delete_file(name: str) -> None:
+	_finalized(lambda: frappe.delete_doc("File", name, force=True))
 
 
 def delete_project(name: str) -> None:

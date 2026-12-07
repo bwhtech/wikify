@@ -8,9 +8,11 @@ import {
 	ErrorMessage,
 	FormControl,
 	Skeleton,
+	TextInput,
 	useCall,
 	useList,
 } from "frappe-ui";
+import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
@@ -22,17 +24,17 @@ const isMobile = useIsMobile();
 // Global landing — the agent opens with no default attachment here.
 onMounted(clearAgentContext);
 
-// The Projects landing screen — cards via useList (default "Uncategorized" pinned first
-// through the is_default ordering). import_count is denormalized on the doctype.
+const search = ref("");
+
 const projects = useList({
 	doctype: "Wikify Project",
-	fields: ["name", "project_name", "description", "status", "is_default", "import_count"],
-	orderBy: "is_default desc, project_name asc",
+	fields: ["name", "project_name", "status", "import_count"],
+	filters: () => (search.value ? { project_name: ["like", `%${search.value}%`] } : {}),
+	orderBy: "project_name asc",
 	limit: 100,
+	refetch: true,
 });
 
-// Archived projects are hidden by default; toggle reveals them (the seeded "Uncategorized"
-// default is never archivable, so it always shows).
 const showArchived = ref(false);
 const visibleProjects = computed(() =>
 	(projects.data || []).filter((p) => showArchived.value || p.status !== "Archived")
@@ -79,9 +81,8 @@ function resetNew() {
 	createProject.reset();
 }
 
-function openProject(name) {
-	router.push({ name: "ProjectDetail", params: { name } });
-}
+// A row of identical bars reads as a progress bar; cycling widths gives it a ragged edge.
+const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 </script>
 
 <template>
@@ -114,26 +115,22 @@ function openProject(name) {
 		</AppPageHeader>
 
 		<div class="body-container pt-5 pb-40">
-			<!-- Loading skeleton (first load only — reloads keep the cards) -->
-			<div
-				v-if="projects.loading && !projects.data"
-				class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
-			>
-				<div
-					v-for="i in 6"
-					:key="i"
-					class="flex flex-col gap-2 rounded-md border border-outline-gray-1 p-4"
-				>
-					<div class="flex items-center gap-2">
-						<Skeleton class="size-4 rounded" />
-						<Skeleton class="h-4 w-32 rounded" />
-					</div>
-					<Skeleton class="h-4 w-44 rounded" />
-					<Skeleton class="mt-2 h-3 w-24 rounded" />
-				</div>
+			<div class="mb-3 flex justify-end">
+				<TextInput v-model="search" class="w-56" placeholder="Search projects">
+					<template #prefix>
+						<span class="lucide-search size-4" aria-hidden="true" />
+					</template>
+				</TextInput>
 			</div>
 
-			<!-- Empty state -->
+			<div
+				v-if="!projects.loading && visibleProjects.length === 0 && search"
+				class="flex flex-col items-center justify-center gap-3 py-16 text-center"
+			>
+				<p class="text-base text-ink-gray-7">No projects match that search</p>
+				<p class="text-sm text-ink-gray-5">Try a different name.</p>
+			</div>
+
 			<div
 				v-else-if="!projects.loading && visibleProjects.length === 0"
 				class="flex flex-col items-center justify-center gap-3 py-16 text-center"
@@ -142,73 +139,68 @@ function openProject(name) {
 					<span class="lucide-folder size-6" aria-hidden="true" />
 				</div>
 				<p class="text-base text-ink-gray-7">No projects yet</p>
-				<p class="text-sm text-ink-gray-5">Create a project, then upload PDFs into it.</p>
-				<Button
-					variant="solid"
-					theme="gray"
-					icon-left="lucide-plus"
-					label="New Project"
-					class="mt-2"
-					@click="showNew = true"
-				/>
 			</div>
 
-			<!-- Cards -->
-			<div v-else class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-				<button
-					v-for="p in visibleProjects"
-					:key="p.name"
-					class="flex flex-col gap-2 rounded-md border border-outline-gray-1 p-4 text-left hover:bg-surface-gray-2"
-					@click="openProject(p.name)"
-				>
-					<div class="flex items-center gap-2">
-						<span
-							class="lucide-folder size-4 shrink-0 text-ink-gray-5"
-							aria-hidden="true"
-						/>
-						<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">{{
-							p.project_name
-						}}</span>
-						<Badge
-							v-if="p.is_default"
-							label="Default"
-							theme="gray"
-							variant="subtle"
-							size="sm"
-						/>
-						<Badge
-							v-else-if="p.status === 'Archived'"
-							label="Archived"
-							theme="orange"
-							variant="subtle"
-							size="sm"
-						/>
-					</div>
-					<p class="line-clamp-2 min-h-[2.5rem] text-sm text-ink-gray-5">
-						{{ p.description || "No description" }}
-					</p>
-					<p class="text-sm text-ink-gray-6">
-						{{ p.import_count || 0 }} document{{ p.import_count === 1 ? "" : "s" }}
-					</p>
-				</button>
-			</div>
+			<List
+				v-else
+				class="list-row-px-3"
+				:row-height="44"
+				:columns="['minmax(0,1fr)', '7rem']"
+			>
+				<ListHeader>
+					<ListHeaderCell>Project</ListHeaderCell>
+					<ListHeaderCell class="justify-end">Documents</ListHeaderCell>
+				</ListHeader>
+				<template v-if="projects.loading && !projects.data">
+					<ListRow v-for="row in 5" :key="row" aria-hidden="true">
+						<ListCell>
+							<Skeleton
+								class="h-3.5 rounded"
+								:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
+							/>
+						</ListCell>
+						<ListCell class="justify-end">
+							<Skeleton class="h-3.5 w-8 rounded" />
+						</ListCell>
+					</ListRow>
+				</template>
+				<ListRows v-else :items="visibleProjects" row-key="name" v-slot="{ item }">
+					<ListRow :to="{ name: 'ProjectDetail', params: { name: item.name } }">
+						<ListCell>
+							<div class="flex min-w-0 items-center gap-2.5">
+								<span
+									class="lucide-folder size-4 shrink-0 text-ink-gray-5"
+									aria-hidden="true"
+								/>
+								<div class="flex min-w-0 items-center gap-2">
+									<p class="truncate text-base text-ink-gray-8">
+										{{ item.project_name }}
+									</p>
+									<Badge
+										v-if="item.status === 'Archived'"
+										label="Archived"
+										theme="orange"
+										variant="subtle"
+										size="sm"
+									/>
+								</div>
+							</div>
+						</ListCell>
+						<ListCell class="justify-end">
+							<span class="text-base tabular-nums text-ink-gray-7">
+								{{ item.import_count || 0 }}
+							</span>
+						</ListCell>
+					</ListRow>
+				</ListRows>
+			</List>
 		</div>
 
 		<Dialog v-model:open="showNew" title="New Project" @close="resetNew">
 			<template #default>
 				<div class="space-y-4">
-					<FormControl
-						v-model="newName"
-						label="Project name"
-						type="text"
-						placeholder="e.g. Nephrology Manuals"
-					/>
-					<FormControl
-						v-model="newDescription"
-						label="Description"
-						type="textarea"
-						placeholder="Short blurb shown on the project card (optional)"
-					/>
+					<FormControl v-model="newName" label="Project name" type="text" required />
+					<FormControl v-model="newDescription" label="Description" type="textarea" />
 					<ErrorMessage :message="createProject.error?.message" />
 				</div>
 			</template>

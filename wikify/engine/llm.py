@@ -8,24 +8,30 @@ import requests
 from wikify.engine import claude_cli, settings
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+RETRIES = 3
+BACKOFF_SECONDS = 2.0
 
 
 def has_openrouter() -> bool:
 	return claude_cli.is_enabled() or bool(settings.openrouter_key())
 
 
-_metrics_lock = threading.Lock()
-_metrics: list[dict] = []
+# Per thread, so pages read concurrently each see only their own calls.
+_local = threading.local()
+
+
+def metrics() -> list[dict]:
+	if not hasattr(_local, "metrics"):
+		_local.metrics = []
+	return _local.metrics
 
 
 def reset_metrics() -> None:
-	with _metrics_lock:
-		_metrics.clear()
+	metrics().clear()
 
 
 def get_metrics() -> list[dict]:
-	with _metrics_lock:
-		return list(_metrics)
+	return list(metrics())
 
 
 def chat_completion(
@@ -63,6 +69,16 @@ def chat_completion(
 	if provider:
 		body["provider"] = provider
 
+	for attempt in range(RETRIES + 1):
+		try:
+			return post(key, body, label, timeout)
+		except requests.RequestException as error:
+			if attempt == RETRIES or not is_transient(error):
+				raise
+			time.sleep(BACKOFF_SECONDS * 2**attempt)
+
+
+def post(key: str, body: dict, label: str, timeout: int) -> dict:
 	t0 = time.monotonic()
 	resp = requests.post(
 		f"{OPENROUTER_BASE_URL}/chat/completions",
@@ -71,22 +87,37 @@ def chat_completion(
 		timeout=timeout,
 	)
 	dt = time.monotonic() - t0
-	resp.raise_for_status()
+	if not resp.ok:
+		raise requests.HTTPError(
+			f"{body['model']} failed with {resp.status_code}: {error_message(resp)}", response=resp
+		)
 	data = resp.json()
 
-	record_metrics(label, model, dt, data.get("usage") or {})
+	record_metrics(label, body["model"], dt, data.get("usage") or {})
 	return data
 
 
+def is_transient(error: requests.RequestException) -> bool:
+	"""Network failures, timeouts, rate limits and server errors are worth another try."""
+	response = getattr(error, "response", None)
+	return response is None or response.status_code == 429 or response.status_code >= 500
+
+
+def error_message(resp) -> str:
+	try:
+		return resp.json()["error"]["message"]
+	except (ValueError, KeyError, TypeError):
+		return resp.reason or "no details"
+
+
 def record_metrics(label: str, model: str, seconds: float, usage: dict) -> None:
-	with _metrics_lock:
-		_metrics.append(
-			{
-				"label": label,
-				"model": model,
-				"seconds": round(seconds, 3),
-				"prompt_tokens": usage.get("prompt_tokens"),
-				"completion_tokens": usage.get("completion_tokens"),
-				"cost": usage.get("cost"),
-			}
-		)
+	metrics().append(
+		{
+			"label": label,
+			"model": model,
+			"seconds": round(seconds, 3),
+			"prompt_tokens": usage.get("prompt_tokens"),
+			"completion_tokens": usage.get("completion_tokens"),
+			"cost": usage.get("cost"),
+		}
+	)

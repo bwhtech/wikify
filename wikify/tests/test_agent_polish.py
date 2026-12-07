@@ -137,18 +137,18 @@ class TestAgentPolish(FrappeTestCase):
 
 	def test_real_tool_call_skips_the_guard(self):
 		"""When a mutating tool actually runs, a past-tense claim is not second-guessed."""
-		sess = self._running_session(prompt="Rename Alpha to Alpha Prime.")
-		name = frappe.get_all("Source Section", filters={"source_document": self.sd.name}, limit=1)[0].name
+		sess = self._running_session(prompt="Add a Consent Forms type.")
+		self.addCleanup(_cleanup.delete_section_type, "zz_consent_forms")
 		fake = FakeLLM(
 			[
-				[_tool_chunk(0, "c1", "rename_section", f'{{"name": "{name}", "title": "Alpha Prime"}}')],
-				[_text_chunk("I've renamed it to Alpha Prime.")],  # backed by the tool → no correction
+				[_tool_chunk(0, "c1", "create_section_type", '{"type_name": "zz_consent_forms"}')],
+				[_text_chunk("I've created the type.")],  # backed by the tool → no correction
 			]
 		)
 		with patch("wikify.agent.llm.complete_with_tools", fake):
 			AgentRunner(sess.name, "Administrator").run()
 		self.assertEqual(len(fake.calls), 2)
-		self.assertEqual(frappe.db.get_value("Source Section", name, "title"), "Alpha Prime")
+		self.assertTrue(frappe.db.exists("Section Type", "zz_consent_forms"))
 
 	# --- prompt-cache markers ------------------------------------------------------------
 

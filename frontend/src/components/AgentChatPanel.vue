@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { Button, dialog, Dropdown, Spinner, Textarea } from "frappe-ui";
 import MarkdownPreview from "@/components/MarkdownPreview.vue";
 import { useAgentChat } from "@/composables/useAgentChat";
+import { agentPanel } from "@/data/agentPanel";
 
 const props = defineProps({
 	open: { type: Boolean, default: false },
@@ -25,7 +26,7 @@ function startResize(e) {
 	window.addEventListener("pointerup", endResize);
 }
 function onResize(e) {
-	if (resizeFrom) width.value = clampWidth(resizeFrom.width + e.clientX - resizeFrom.x);
+	if (resizeFrom) width.value = clampWidth(resizeFrom.width - e.clientX + resizeFrom.x);
 }
 function endResize() {
 	if (resizeFrom) localStorage.setItem(WIDTH_KEY, String(width.value));
@@ -38,6 +39,34 @@ onBeforeUnmount(endResize);
 const chat = useAgentChat();
 const { messages, prompt, isRunning, errorText, attachments, sessionId, model, models } = chat;
 
+const composer = ref(null);
+const COMPOSER_MAX_HEIGHT = 192;
+
+// Grow with wrapped lines too, so a long draft reads from the top without scrolling.
+function fitComposer() {
+	const el = composer.value?.el;
+	if (!el) return;
+	el.style.height = "auto";
+	const border = el.offsetHeight - el.clientHeight;
+	el.style.height = `${Math.min(el.scrollHeight + border, COMPOSER_MAX_HEIGHT)}px`;
+}
+watch(prompt, () => nextTick(fitComposer));
+
+// A draft starts a new chat scoped to the current chips, unless a turn is still running.
+watch(
+	() => agentPanel.draft,
+	async (draft) => {
+		if (draft == null) return;
+		if (!isRunning.value) chat.newSession();
+		prompt.value = draft;
+		agentPanel.draft = null;
+		await nextTick();
+		composer.value?.el?.focus({ preventScroll: true });
+		fitComposer();
+	},
+	{ immediate: true }
+);
+
 const TOOL_STATUS_LABEL = {
 	running: "running…",
 	needs_confirmation: "needs confirmation",
@@ -48,7 +77,7 @@ const CHIP_ICON = {
 	project: "lucide-folder",
 	document: "lucide-file-text",
 	page: "lucide-file",
-	section: "lucide-list-tree",
+	wiki_page: "lucide-book-open",
 };
 
 const shortModel = (m) => (m || "").split("/").pop() || "Default";
@@ -131,14 +160,14 @@ function onKeydown(e) {
 		class="flex flex-col bg-surface-base"
 		:class="
 			props.docked
-				? 'relative h-full shrink-0 border-r border-outline-gray-1'
+				? 'relative h-full shrink-0 border-l border-outline-gray-1'
 				: 'fixed inset-0 z-40'
 		"
 		:style="props.docked ? { width: `${width}px` } : {}"
 	>
 		<div
 			v-if="props.docked"
-			class="absolute inset-y-0 -right-1 z-10 w-2 cursor-col-resize"
+			class="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize"
 			role="separator"
 			aria-orientation="vertical"
 			aria-label="Resize assistant"
@@ -246,6 +275,7 @@ function onKeydown(e) {
 							variant="solid"
 							theme="red"
 							label="Run it"
+							:disabled="isRunning"
 							@click="chat.approveTool(m)"
 						/>
 						<Button variant="outline" label="Cancel" @click="chat.dismissConfirm(m)" />
@@ -348,10 +378,11 @@ function onKeydown(e) {
 			</div>
 			<div class="flex items-end gap-2">
 				<Textarea
+					ref="composer"
 					v-model="prompt"
 					:rows="1"
 					placeholder="Ask the assistant…"
-					class="max-h-32 flex-1 resize-none"
+					class="flex-1 resize-none"
 					@keydown="onKeydown"
 				/>
 				<Button
