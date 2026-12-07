@@ -73,6 +73,15 @@ def delete_session(session_name: str) -> None:
 	_finalized(lambda: _delete_session_rows(session_name))
 
 
+def delete_import(name: str) -> None:
+	_finalized(lambda: _delete_import_rows(name))
+
+
+def _delete_import_rows(name: str) -> None:
+	frappe.db.delete("Import Log Entry", {"import": name})
+	frappe.db.delete("Wikify Import", {"name": name})
+
+
 def delete_project(name: str) -> None:
 	_finalized(lambda: frappe.db.delete("Wikify Project", {"name": name}))
 

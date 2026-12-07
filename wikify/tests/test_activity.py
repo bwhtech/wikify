@@ -301,8 +301,7 @@ class TestActivityApi(FrappeTestCase):
 		self.addCleanup(_cleanup.delete_project, self.project)
 		self.imp = make_import("Activity doc", self.project)
 		self.addCleanup(frappe.flags.pop, "wikify_run", None)
-		self.addCleanup(frappe.db.delete, "Wikify Import", {"name": self.imp})
-		self.addCleanup(frappe.db.delete, "Import Log Entry", {"import": self.imp})
+		self.addCleanup(_cleanup.delete_import, self.imp)
 		self.addCleanup(frappe.set_user, "Administrator")
 
 	def test_log_lines_carry_their_event_and_run(self):
