@@ -114,13 +114,13 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertEqual(res["groups"], 1)
 
 		docs = self._by_title(res["root_group"])
-		root = docs["Gen Test"]
-		self.assertEqual(root.is_group, 1)
-		self.assertEqual(root.route, f"{self._space_route}/{slugify('Gen Test')}-{self.sd.name}")
+		self.assertNotIn("Gen Test", docs)
+		root = frappe.db.get_value("Wiki Space", res["space"], "root_group")
+		self.assertEqual(res["root_group"], root)
 
 		intro = docs["1. Intro"]
 		self.assertEqual(intro.is_group, 1)
-		self.assertEqual(intro.parent_wiki_document, root.name)
+		self.assertEqual(intro.parent_wiki_document, root)
 
 		purpose, scope = docs["1.1 Purpose"], docs["1.2 Scope"]
 		self.assertEqual(purpose.is_group, 0)
@@ -129,9 +129,37 @@ class TestWikiGenerate(FrappeTestCase):
 		scope_section = frappe.db.get_value(
 			"Source Section", {"title": "1.2 Scope", "source_document": self.sd.name}, "name"
 		)
-		self.assertEqual(scope.route, f"{root.route}/{slugify('1.2 Scope')}-{scope_section}")
-		self.assertEqual(docs["2. Appendix"].parent_wiki_document, root.name)
+		self.assertEqual(scope.route, f"{self._space_route}/{slugify('1.2 Scope')}-{scope_section}")
+		self.assertEqual(docs["2. Appendix"].parent_wiki_document, root)
 		self.assertFalse(any(d.is_published for d in docs.values()))
+
+	def test_a_shared_space_gets_a_folder_per_document(self):
+		space = frappe.get_doc(
+			{"doctype": "Wiki Space", "space_name": "Shared", "route": self._space_route}
+		).insert(ignore_permissions=True)
+		self._spaces.add(space.name)
+
+		res = self._generate(wiki_space=space.name)
+		generate_wiki(self.sd.name, wiki_space=space.name)
+
+		folder = frappe.get_doc("Wiki Document", res["root_group"])
+		self.assertEqual((folder.title, folder.parent_wiki_document), ("Gen Test", space.root_group))
+		self.assertEqual(
+			frappe.get_all("Wiki Document", filters={"parent_wiki_document": space.root_group}, pluck="name"),
+			[folder.name],
+		)
+
+	def test_moving_to_a_shared_space_leaves_the_old_space_root_alone(self):
+		own = self._generate()
+		shared = frappe.get_doc(
+			{"doctype": "Wiki Space", "space_name": "Shared", "route": self._space_route + "-shared"}
+		).insert(ignore_permissions=True)
+		self._spaces.add(shared.name)
+
+		res = self._generate(wiki_space=shared.name)
+
+		self.assertNotEqual(res["root_group"], own["root_group"])
+		self.assertIsNone(frappe.db.get_value("Wiki Document", own["root_group"], "parent_wiki_document"))
 
 	def test_back_links_and_space_persisted(self):
 		res = self._generate()
@@ -246,7 +274,7 @@ class TestWikiGenerate(FrappeTestCase):
 		self.assertIn(f"- [1. Intro](/{docs['1. Intro'].route}) — pp. 1-3", contents.content)
 		self.assertNotIn("# Contents", contents.content)
 		self.assertIn(f"  - [1.2 Scope](/{docs['1.2 Scope'].route}) — p. 2", contents.content)
-		self.assertEqual(get_landing_page_for_route(docs["Gen Test"].route)["route"], contents.route)
+		self.assertEqual(get_landing_page_for_route(res["space_route"])["route"], contents.route)
 
 		generate_wiki(self.sd.name, wiki_space=res["space"])
 		self.assertEqual(self._by_title(res["root_group"])["Contents"].name, contents.name)

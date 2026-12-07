@@ -16,7 +16,8 @@ The job is idempotent: each Source Section tracks its `wiki_document`, so regene
 **updates** existing pages, **creates** newly-included ones, and **deletes** sections
 now excluded or removed from the tree — never blind-duplicates. Run order:
 
-  resolve/create space → ensure per-document root group → sweep stale pages →
+  resolve/create space → pick the root group (the space's own root when the document
+  has the space to itself, else a per-document folder) → sweep stale pages →
   pass 1 (structure) → pass 2 (link rewrite) → status Wiki-Generated.
 """
 
@@ -121,6 +122,7 @@ class _WikiGenerator:
 	):
 		self.sd = frappe.get_doc("Source Document", source_document)
 		self.space = _resolve_or_create_space(wiki_space, new_space)
+		self.owns_space = not wiki_space or self.sd.wiki_root_group == self.space.root_group
 		self.progress_cb = progress_cb
 		self.stage_cb = stage_cb
 		self.sections = store.get_sections_for_wiki(source_document)
@@ -152,9 +154,13 @@ class _WikiGenerator:
 			self.stage_cb(label)
 
 	def _ensure_root_group(self) -> None:
+		if self.owns_space:
+			self.root_group = frappe.get_doc("Wiki Document", self.space.root_group)
+			self.route_prefix = self.space.route
+			return
 		route, slug = bounded_route(self.space.route, self.sd.title, self.sd.name)
 		self.root_group = _upsert_wiki_document(
-			self.sd.wiki_root_group,
+			self.sd.wiki_root_group if self.sd.wiki_space == self.space.name else None,
 			title=self.sd.title,
 			content="",
 			is_group=True,
@@ -162,6 +168,7 @@ class _WikiGenerator:
 			route=route,
 			slug=slug,
 		)
+		self.route_prefix = self.root_group.route
 
 	def _sweep_stale(self) -> None:
 		"""Delete leftover pages BEFORE building (so renamed/recreated routes don't collide).
@@ -174,13 +181,13 @@ class _WikiGenerator:
 			kept |= set(
 				frappe.get_all(
 					"Wiki Document",
-					filters={"route": contents_route(self.root_group.route, self.sd.name)[0], "is_group": 0},
+					filters={"route": contents_route(self.route_prefix, self.sd.name)[0], "is_group": 0},
 					pluck="name",
 				)
 			)
 		kept |= {s["wiki_document"] for s in self.included if s["wiki_document"]}
 		overview_routes = [
-			overview_route(self.root_group.route, s["name"])[0] for s in self.included if has_own_body(s)
+			overview_route(self.route_prefix, s["name"])[0] for s in self.included if has_own_body(s)
 		]
 		if overview_routes:
 			kept |= set(
@@ -230,7 +237,7 @@ class _WikiGenerator:
 		total = len(self.included)
 		for i, s in enumerate(self.included):
 			parent_name = self._parent_for(s)
-			route, slug = bounded_route(self.root_group.route, s["title"], s["name"])
+			route, slug = bounded_route(self.route_prefix, s["title"], s["name"])
 			order = sort_counter.get(parent_name, 0)
 			sort_counter[parent_name] = order + 1
 			content = self._content_for(s)
@@ -259,7 +266,7 @@ class _WikiGenerator:
 	def _add_overview(self, section: dict, group) -> None:
 		"""The live wiki redirects a group to its first page, so a group's own text would
 		never be shown; it goes on an Overview page sorted first instead."""
-		route, slug = overview_route(self.root_group.route, section["name"])
+		route, slug = overview_route(self.route_prefix, section["name"])
 		existing = frappe.db.get_value("Wiki Document", {"route": route, "is_group": 0}, "name")
 		doc = _upsert_wiki_document(
 			existing,
@@ -320,7 +327,7 @@ class _WikiGenerator:
 			lines.append(
 				f"{'  ' * depth[s['name']]}- [{s['title']}](/{self.wiki_route[s['name']]}) — {pages}\n"
 			)
-		route, slug = contents_route(self.root_group.route, self.sd.name)
+		route, slug = contents_route(self.route_prefix, self.sd.name)
 		doc = _upsert_wiki_document(
 			frappe.db.get_value("Wiki Document", {"route": route, "is_group": 0}, "name"),
 			title=CONTENTS_TITLE,
