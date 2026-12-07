@@ -6,12 +6,21 @@ draft wiki and land the Import in `In Review`. Streams progress and log lines.
 
 from __future__ import annotations
 
+from functools import partial
+
 import frappe
 from frappe.utils import now_datetime
 
 from wikify.engine import llm, parse_pdf, remediate_pdf
 from wikify.engine.sectionize import rebuild_and_classify
-from wikify.jobs._util import log, log_engine_event, project_context, publish_progress, start_run
+from wikify.jobs._util import (
+	log,
+	log_engine_event,
+	log_remediated_page,
+	project_context,
+	publish_progress,
+	start_run,
+)
 from wikify.jobs.generate import build_draft
 
 
@@ -105,33 +114,13 @@ def run(import_name: str) -> None:  # noqa: C901
 					import_name, (done / total * 100) if total else 100, f"Improving page {done}/{total}"
 				)
 
-			def rem_page_cb(page_no, total, method, adopted, base_c, new_c, metrics, vision_failed) -> None:
-				cost = sum(m["cost"] for m in metrics if m.get("cost")) or None
-				delta = round((new_c or 0) - (base_c or 0), 3)
-				verb = "adopted" if adopted else "kept baseline"
-				meta = {
-					"page_no": page_no,
-					"total": total,
-					"method": method,
-					"adopted": adopted,
-					"before": base_c,
-					"after": new_c,
-					"delta": delta,
-					"vision_failed": vision_failed,
-				}
-				suffix = f" — {method} {verb} ({base_c}→{new_c}, Δ{delta:+.3f})"
-				if cost:
-					meta["cost"] = cost
-					suffix += f" (${cost:.4f})"
-				log(import_name, "info", "remediate", f"Page {page_no}{suffix}", meta, "remediate.page")
-
 			result = remediate_pdf(
 				source_document,
 				pdf_path,
 				scope="all",
 				project_context=context,
 				progress_cb=rem_progress_cb,
-				page_cb=rem_page_cb,
+				page_cb=partial(log_remediated_page, import_name),
 				stage_cb=stage_cb,
 				event_cb=event_cb,
 			)

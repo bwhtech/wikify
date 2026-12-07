@@ -20,6 +20,7 @@ SKIPPED = {"parse.context", "import.retry"}
 KIND_OF_EVENT = {
 	"parse.start": "import",
 	"classify.start": "classify",
+	"vision.start": "vision",
 	"build.done": "build",
 	"build.error": "build",
 	"review.fix_all": "fix_all",
@@ -133,12 +134,14 @@ def find_run(runs: list[Run], by_id: dict[str, Run], row: dict) -> Run:
 
 def run_state(run: Run, ctx: Context, latest_job: bool, latest_of_kind: bool) -> str:
 	"""`running`, `failed` or `done`."""
-	if run.has("import.error", "build.error", "classify.error"):
+	if run.has("import.error", "build.error", "classify.error", "vision.error"):
 		return "failed"
 	if run.kind in ("import", "build") and latest_job and ctx.status == "Processing":
 		return "running"
 	fresh = ctx.now - to_datetime(run.entries[-1]["creation"]) < STALE_AFTER
 	if run.kind == "classify" and latest_of_kind and not run.has("classify.done") and fresh:
+		return "running"
+	if run.kind == "vision" and latest_of_kind and not run.has("vision.done") and fresh:
 		return "running"
 	if run.kind == "fix_all" and latest_of_kind and ctx.fixing:
 		return "running"
@@ -152,6 +155,7 @@ def run_title(run: Run, imports: int) -> str:
 		return "Assistant edits" if len(run.entries) > 1 else "Assistant edit"
 	return {
 		"classify": "Sorted sections again",
+		"vision": "Ran the vision pass again",
 		"build": "Built the wiki again",
 		"fix_all": "Ran Auto-fix",
 		"review": "Reviewed spots",
@@ -334,7 +338,11 @@ def build_stage(run: Run) -> dict:
 def sequence(run: Run, stages: list[dict], state: str, retry: bool = False) -> list[dict]:
 	"""Steps up to the first unfinished stage are done. That one is running or failed,
 	and the rest wait. A run that just stopped drops the stages it never reached."""
-	error = (run.last("import.error", "build.error", "classify.error") or {}).get("meta", {}).get("error")
+	error = (
+		(run.last("import.error", "build.error", "classify.error", "vision.error") or {})
+		.get("meta", {})
+		.get("error")
+	)
 	steps = []
 	start = run.entries[0]["creation"]
 	current = next((index for index, stage in enumerate(stages) if not stage["finished"]), None)
@@ -397,6 +405,29 @@ def sequence(run: Run, stages: list[dict], state: str, retry: bool = False) -> l
 
 def classify_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	return sequence(run, [sort_stage(run, ctx)], state)
+
+
+def vision_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	start = run.first("vision.start")
+	pages = run.all("remediate.page")
+	done = (run.first("vision.done") or {}).get("meta", {})
+	total = start["meta"].get("pages") if start else None
+	failed = done.get("failed", sum(1 for page in pages if page.get("vision_failed")))
+	stage = {
+		"key": "vision",
+		"icon": "improve",
+		"titles": (
+			f"Read {plural(len(pages) - failed, 'page')} again",
+			"Reading pages again",
+			"Read the pages again",
+			"Could not read the pages again",
+		),
+		"finished": run.has("vision.done"),
+		"end": last_time(run, "vision.done", "remediate.page"),
+		"progress": {"done": len(pages), "total": total} if total else None,
+		"note": vision_note(failed) if failed else None,
+	}
+	return sequence(run, [stage], state)
 
 
 def build_steps(run: Run, ctx: Context, state: str) -> list[dict]:
@@ -518,6 +549,7 @@ def legacy_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 KINDS = {
 	"import": import_steps,
 	"classify": classify_steps,
+	"vision": vision_steps,
 	"build": build_steps,
 	"fix_all": fix_all_steps,
 	"review": review_steps,

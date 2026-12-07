@@ -117,7 +117,6 @@ class TestClassify(FrappeTestCase):
 			patch.object(classifier.llm, "has_openrouter", return_value=True),
 			patch.object(classifier.llm, "chat_completion", side_effect=chat_completion),
 			patch.object(classifier.settings, "get", return_value="x/model"),
-			patch.object(classifier.time, "sleep", return_value=None),
 		):
 			return classifier.classify_sections(
 				sections or [{"title": "T", "markdown": "c"}], ["clinical_protocols"]
@@ -138,32 +137,16 @@ class TestClassify(FrappeTestCase):
 		# A missing or off-taxonomy label is coerced to "other".
 		self.assertEqual(labels, ["clinical_protocols", "other", "other"])
 
-	def test_transient_failure_retries_then_succeeds(self):
-		# A rate-limit blip must not be recorded as "other": retry, then take the label.
-		calls = {"n": 0}
+	def test_malformed_reply_is_asked_again(self):
+		replies = iter(
+			[
+				{"choices": [{"message": {"content": "not json"}}]},
+				_types_response({"1": "clinical_protocols"}),
+			]
+		)
+		self.assertEqual(self._classify(lambda *a, **k: next(replies)), ["clinical_protocols"])
 
-		def flaky(*a, **k):
-			calls["n"] += 1
-			if calls["n"] == 1:
-				raise _http_error(429)
-			return _types_response({"1": "clinical_protocols"})
-
-		self.assertEqual(self._classify(flaky), ["clinical_protocols"])
-		self.assertEqual(calls["n"], 2)
-
-	def test_persistent_failure_raises(self):
-		calls = {"n": 0}
-
-		def down(*a, **k):
-			calls["n"] += 1
-			raise _http_error(503)
-
-		with self.assertRaises(requests.HTTPError):
-			self._classify(down)
-		self.assertEqual(calls["n"], classifier.RETRIES + 1)
-
-	def test_permanent_failure_raises_without_retry(self):
-		# A retired model (404) never recovers, so retrying only wastes minutes.
+	def test_failed_call_raises_instead_of_recording_other(self):
 		calls = {"n": 0}
 
 		def gone(*a, **k):

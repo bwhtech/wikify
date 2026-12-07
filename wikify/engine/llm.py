@@ -8,6 +8,8 @@ import requests
 from wikify.engine import claude_cli, settings
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+RETRIES = 3
+BACKOFF_SECONDS = 2.0
 
 
 def has_openrouter() -> bool:
@@ -67,6 +69,16 @@ def chat_completion(
 	if provider:
 		body["provider"] = provider
 
+	for attempt in range(RETRIES + 1):
+		try:
+			return post(key, body, label, timeout)
+		except requests.RequestException as error:
+			if attempt == RETRIES or not is_transient(error):
+				raise
+			time.sleep(BACKOFF_SECONDS * 2**attempt)
+
+
+def post(key: str, body: dict, label: str, timeout: int) -> dict:
 	t0 = time.monotonic()
 	resp = requests.post(
 		f"{OPENROUTER_BASE_URL}/chat/completions",
@@ -77,12 +89,18 @@ def chat_completion(
 	dt = time.monotonic() - t0
 	if not resp.ok:
 		raise requests.HTTPError(
-			f"{model} failed with {resp.status_code}: {error_message(resp)}", response=resp
+			f"{body['model']} failed with {resp.status_code}: {error_message(resp)}", response=resp
 		)
 	data = resp.json()
 
-	record_metrics(label, model, dt, data.get("usage") or {})
+	record_metrics(label, body["model"], dt, data.get("usage") or {})
 	return data
+
+
+def is_transient(error: requests.RequestException) -> bool:
+	"""Network failures, timeouts, rate limits and server errors are worth another try."""
+	response = getattr(error, "response", None)
+	return response is None or response.status_code == 429 or response.status_code >= 500
 
 
 def error_message(resp) -> str:

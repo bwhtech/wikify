@@ -22,7 +22,7 @@ def suggestions_for(issue: dict, row: dict | None, section: dict | None, taxonom
 		"page_image_only": page_suggestions,
 		"section_lint": lambda issue, row, section: lint_suggestions(issue, section),
 		"section_other_type": lambda issue, row, section: type_suggestions(taxonomy),
-		"doc_vision_failed": lambda issue, row, section: [],
+		"doc_vision_failed": lambda issue, row, section: [retry_vision()] if llm.has_openrouter() else [],
 		"doc_unclassified": lambda issue, row, section: [reclassify()],
 	}[issue["code"]]
 	found = builder(issue, row, section)
@@ -167,6 +167,16 @@ def reclassify() -> dict:
 		"reclassify",
 		"Classify all sections",
 		"Runs the classifier over every section. Progress shows on the import.",
+		recommended=True,
+	)
+
+
+def retry_vision() -> dict:
+	return suggestion(
+		"retry_vision",
+		"Run the vision pass again on these pages",
+		"Reads each failed page again in the background. The wiki does not change. A page that "
+		"still scores low shows up here with the new version to use.",
 		recommended=True,
 	)
 

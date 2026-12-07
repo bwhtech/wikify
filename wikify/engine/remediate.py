@@ -135,7 +135,11 @@ def remediate_pdf(  # noqa: C901
 	page_cb: Callable[..., None] | None = None,
 	stage_cb: Callable[[str], None] | None = None,
 	event_cb: Callable[[str, dict], None] | None = None,
+	adopt: bool = True,
 ) -> dict:
+	"""Re-read the pages in `scope`. With `adopt=False` each result is only recorded as the
+	page's remediation candidate, so the canonical text, the sections and the wiki stay as
+	they are and review offers the new version."""
 	if not llm.has_openrouter():
 		raise RuntimeError("OpenRouter key not set — remediation needs cloud models.")
 
@@ -239,7 +243,7 @@ def remediate_pdf(  # noqa: C901
 			)
 			if record:
 				method, new_md, new_ps, _ = record
-				adopted = winner is not None
+				adopted = adopt and winner is not None
 				notes = "; ".join([*(new_ps.notes or []), *errors]) or None
 				store.set_remediation(p["name"], method, new_md, new_ps, adopted, notes)
 				new_composite = new_ps.composite

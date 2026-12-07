@@ -9,16 +9,14 @@ batches, one call per batch, so a 200-section manual takes about ten calls, not 
 from __future__ import annotations
 
 import json
-import time
 
 from wikify.engine import llm, settings
 from wikify.engine.loader.context import context_block
 
 # A dropped call must not be recorded as "other" (that conflates a real verdict with a
-# lost call and tanks Explore quality), so transient failures retry and anything left
-# over raises. Only a label the model really gave, or an off-taxonomy one, becomes "other".
-RETRIES = 3
-BACKOFF_SECONDS = 2.0
+# lost call and tanks Explore quality). `llm` retries network failures; a malformed reply
+# is asked again here, and anything left over raises.
+MALFORMED_RETRIES = 2
 CONTENT_CHARS = 1500
 
 
@@ -46,16 +44,16 @@ def classify_sections(sections: list[dict], taxonomy: list[str], project_context
 
 
 def request_types(prompt: str) -> dict:
-	for attempt in range(RETRIES + 1):
+	for attempt in range(MALFORMED_RETRIES + 1):
+		response = llm.chat_completion(
+			settings.get("classifier_model"),
+			[{"role": "user", "content": prompt}],
+			label="classify",
+			response_format={"type": "json_object"},
+			max_tokens=4096,
+			timeout=300,
+		)
 		try:
-			response = llm.chat_completion(
-				settings.get("classifier_model"),
-				[{"role": "user", "content": prompt}],
-				label="classify",
-				response_format={"type": "json_object"},
-				max_tokens=4096,
-				timeout=300,
-			)
 			types = json.loads(response["choices"][0]["message"]["content"] or "{}").get("types")
 			if isinstance(types, str):
 				# The Claude CLI backend's open object schema returns nested values JSON-encoded.
@@ -63,13 +61,6 @@ def request_types(prompt: str) -> dict:
 			if not isinstance(types, dict):
 				raise ValueError(f"classifier returned no types: {types!r}")
 			return types
-		except Exception as error:
-			if attempt == RETRIES or not is_transient(error):
+		except ValueError:
+			if attempt == MALFORMED_RETRIES:
 				raise
-			time.sleep(BACKOFF_SECONDS * (attempt + 1))
-
-
-def is_transient(error: Exception) -> bool:
-	"""Rate limits, server errors, timeouts and malformed replies are worth a retry."""
-	response = getattr(error, "response", None)
-	return response is None or response.status_code == 429 or response.status_code >= 500

@@ -5,11 +5,15 @@ streams `wikify_review_fix_all`."""
 
 from __future__ import annotations
 
+from functools import partial
+
 import frappe
+from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.engine import store
+from wikify.engine.remediate import is_target, remediate_pdf
 from wikify.engine.reparse import reparse_page
-from wikify.jobs._util import log, project_context, start_run
+from wikify.jobs._util import log, log_remediated_page, project_context, start_run
 
 PREVIEW_TIMEOUT = 10 * 60
 
@@ -156,3 +160,71 @@ def fix_one(imp, issue_id: str) -> bool:
 			raise ValueError("The new reading did not give a version to use.")
 	actions.apply_and_record(queue, found, option["id"])
 	return True
+
+
+VISION_TIMEOUT = 60 * 60
+
+
+def vision_job_id(import_name: str) -> str:
+	return f"review-vision:{import_name}"
+
+
+def enqueue_vision(import_name: str) -> None:
+	job_id = vision_job_id(import_name)
+	if not is_job_enqueued(job_id):
+		frappe.enqueue(
+			"wikify.jobs.review.retry_vision",
+			queue="long",
+			timeout=VISION_TIMEOUT,
+			job_id=job_id,
+			import_name=import_name,
+		)
+
+
+def retry_vision(import_name: str) -> None:
+	"""Run the vision pass again on the pages where it failed. Each new reading waits in
+	review, so the wiki and the edits made to it stay as they are."""
+	imp = frappe.get_doc("Wikify Import", import_name)
+	start_run()
+	try:
+		pdf_path = store.get_import_pdf_path(imp.source_document)
+		if not pdf_path:
+			raise ValueError("The source PDF of this import is missing.")
+		total = sum(is_target(page, "failed") for page in store.get_pages(imp.source_document))
+		log(
+			import_name,
+			"info",
+			"remediate",
+			f"Reading {total} pages again with the vision model",
+			meta={"pages": total},
+			event="vision.start",
+		)
+		result = remediate_pdf(
+			imp.source_document,
+			pdf_path,
+			scope="failed",
+			project_context=project_context(imp),
+			page_cb=partial(log_remediated_page, import_name),
+			adopt=False,
+		)
+		failed = sum(is_target(page, "failed") for page in store.get_pages(imp.source_document))
+		log(
+			import_name,
+			"info",
+			"remediate",
+			f"Read {result['targets'] - failed} of {result['targets']} pages again, ${result['cost']:.4f}",
+			meta={"pages": result["targets"], "failed": failed, "cost": result["cost"]},
+			event="vision.done",
+		)
+		frappe.publish_realtime("wikify_vision_done", {"import": import_name})
+	except Exception as error:
+		log(
+			import_name,
+			"error",
+			"remediate",
+			"Reading the pages again failed, see error logs",
+			meta={"error": str(error) or type(error).__name__},
+			event="vision.error",
+		)
+		frappe.publish_realtime("wikify_vision_done", {"import": import_name, "error": True})
+		raise

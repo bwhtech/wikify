@@ -169,6 +169,42 @@ class TestRemediatePipeline(FrappeTestCase):
 		self.assertTrue(page.remediation_adopted)
 		self.assertIn("vlm failed", page.remediation_notes or "")
 
+	def test_retry_of_failed_pages_records_candidates_without_adopting(self):
+		sd, path = self._parse()
+		down = RuntimeError("Failed to resolve 'openrouter.ai'")
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.clean_markdown", side_effect=down),
+			patch("wikify.engine.remediate.vlm.parse_page_image", side_effect=down),
+		):
+			remediate_pdf(sd, path, scope="all")
+		fields = ["name", "canonical_markdown", "canonical_source", "remediation_notes"]
+		before = frappe.get_all("Source Page", {"source_document": sd}, fields, order_by="page_no")
+		self.assertTrue(all("vlm failed" in page.remediation_notes for page in before))
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.clean_markdown", side_effect=lambda md, **kw: md),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID),
+		):
+			result = remediate_pdf(sd, path, scope="failed", adopt=False)
+
+		self.assertEqual(result["targets"], len(before))
+		after = frappe.get_all(
+			"Source Page",
+			{"source_document": sd},
+			[*fields, "remediation_method", "remediation_adopted"],
+			order_by="page_no",
+		)
+		for old, new in zip(before, after, strict=True):
+			self.assertEqual(
+				(new.canonical_markdown, new.canonical_source), (old.canonical_markdown, old.canonical_source)
+			)
+			self.assertNotIn("vlm failed", new.remediation_notes or "")
+			self.assertFalse(new.remediation_adopted)
+
 	def test_cost_accumulates_on_page_and_document(self):
 		sd, _ = self._parse()
 		page = frappe.db.get_value("Source Page", {"source_document": sd, "page_no": 1}, "name")

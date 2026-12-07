@@ -112,6 +112,30 @@ ENGINE_EVENTS = {
 }
 
 
+def log_remediated_page(
+	import_name, page_no, total, method, adopted, base_c, new_c, metrics, vision_failed
+) -> None:
+	"""The `page_cb` of `remediate_pdf`."""
+	cost = sum(m["cost"] for m in metrics if m.get("cost")) or None
+	delta = round((new_c or 0) - (base_c or 0), 3)
+	verb = "adopted" if adopted else "kept baseline"
+	meta = {
+		"page_no": page_no,
+		"total": total,
+		"method": method,
+		"adopted": adopted,
+		"before": base_c,
+		"after": new_c,
+		"delta": delta,
+		"vision_failed": vision_failed,
+	}
+	suffix = f" — {method} {verb} ({base_c}→{new_c}, Δ{delta:+.3f})"
+	if cost:
+		meta["cost"] = cost
+		suffix += f" (${cost:.4f})"
+	log(import_name, "info", "remediate", f"Page {page_no}{suffix}", meta, "remediate.page")
+
+
 def log_engine_event(import_name: str, event: str, meta: dict) -> None:
 	"""The `event_cb` the engine's section tail calls."""
 	stage, message = ENGINE_EVENTS[event]

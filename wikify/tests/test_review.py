@@ -91,6 +91,14 @@ class TestReviewRules(FrappeTestCase):
 		self.assertIn("400 Bad Request", issues[0]["reason"])
 		self.assertEqual((issues[0]["pages"], issues[0]["first_page"]), ([], 1))
 
+	def test_document_vision_failure_offers_a_retry(self):
+		from wikify.engine.review.suggestions import suggestions_for
+
+		(found,) = detect([page(n, remediation_notes="vlm failed: timeout") for n in range(1, 13)])
+		with patch("wikify.engine.review.suggestions.llm.has_openrouter", return_value=True):
+			(retry,) = suggestions_for(found, None, None, [])
+		self.assertEqual((retry["id"], retry["recommended"]), ("retry_vision", True))
+
 	def test_few_vision_failures_stay_per_page(self):
 		pages = [page(n) for n in range(1, 21)]
 		pages[4] = page(5, remediation_notes="vlm failed: timeout")

@@ -104,9 +104,17 @@ def reclassify(queue, issue: dict, value: str) -> dict:
 	return {"outcome": "Queued classification for every section"}
 
 
-BACKGROUND = {"reclassify"}
+def retry_vision(queue, issue: dict, value: str) -> dict:
+	from wikify.jobs import review
+
+	review.enqueue_vision(queue.import_name)
+	return {"outcome": "Queued the vision pass for the failed pages"}
+
+
+BACKGROUND = {"reclassify", "retry_vision"}
 
 ACTIONS = {
 	"set_type": set_type,
 	"reclassify": reclassify,
+	"retry_vision": retry_vision,
 }
