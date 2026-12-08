@@ -318,11 +318,6 @@ function readTreeOpen() {
 								class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5"
 							>
 								<span v-if="pageRange">{{ pageRange }}</span>
-								<Badge
-									v-if="page.data.section_type"
-									:label="page.data.section_type"
-									variant="subtle"
-								/>
 								<Button
 									class="ml-auto"
 									variant="ghost"

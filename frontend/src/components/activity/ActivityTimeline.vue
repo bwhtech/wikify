@@ -13,7 +13,6 @@ const ICONS = {
 	read: "lucide-scan-text",
 	improve: "lucide-wand-sparkles",
 	sections: "lucide-list-tree",
-	sort: "lucide-tags",
 	build: "lucide-book-open",
 	fix_all: "lucide-wand-sparkles",
 	fixed: "lucide-check",

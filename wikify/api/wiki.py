@@ -17,9 +17,6 @@ def render_wiki_page(wiki_document: str) -> dict:
 		"title": doc.title,
 		"route": doc.route,
 		"html": render_markdown(doc.content or ""),
-		"section_type": section
-		and section.section_type
-		and frappe.db.get_value("Section Type", section.section_type, "label"),
 		"page_start": section and section.page_start,
 		"page_end": section and section.page_end,
 	}
@@ -28,7 +25,7 @@ def render_wiki_page(wiki_document: str) -> dict:
 def _section_shown_on(doc) -> dict | None:
 	"""The Source Section whose text the page shows. A group's own text sits on an
 	Overview child page, whose route ends in the section name."""
-	fields = ["name", "section_type", "page_start", "page_end"]
+	fields = ["name", "page_start", "page_end"]
 	section = frappe.db.get_value("Source Section", {"wiki_document": doc.name}, fields, as_dict=True)
 	if section or doc.is_group or not doc.parent_wiki_document:
 		return section

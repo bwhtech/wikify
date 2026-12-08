@@ -35,7 +35,6 @@ SECTION_ROW = {
 	"name": "SEC-1",
 	"source_document": "DOC-1",
 	"title": "AMT and surcharge",
-	"section_type": None,
 	"hierarchy_path": "Basic Concepts > Surcharge",
 	"page_start": 10,
 	"page_end": 11,

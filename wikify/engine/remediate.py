@@ -11,7 +11,7 @@ import frappe
 from wikify.engine import diagrams, images, llm, pdf_utils, regions, settings, store
 from wikify.engine.loader.cleanup_llm import clean_markdown
 from wikify.engine.parsers import vlm
-from wikify.engine.sectionize import rebuild_and_classify
+from wikify.engine.sectionize import rebuild_sections
 from wikify.engine.verify import deterministic as det
 from wikify.engine.verify import score_page
 from wikify.rag import events
@@ -290,7 +290,7 @@ def remediate_pdf(  # noqa: C901
 	store.set_canonical_mean(source_document, canonical_mean)
 
 	llm.reset_metrics()
-	n_sections = rebuild_and_classify(
+	n_sections = rebuild_sections(
 		source_document, pdf_path, stage_cb, project_context=project_context, event_cb=event_cb
 	)
 	doc_cost += store.cost_of(llm.get_metrics())

@@ -90,10 +90,6 @@ def delete_project(name: str) -> None:
 	_finalized(lambda: frappe.db.delete("Wikify Project", {"name": name}))
 
 
-def delete_section_type(type_name: str) -> None:
-	_finalized(lambda: frappe.db.delete("Section Type", {"name": type_name}))
-
-
 def register_session_sweep(testcase) -> None:
 	before = set(frappe.get_all("Wikify Agent Session", pluck="name"))
 

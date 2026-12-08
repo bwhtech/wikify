@@ -21,7 +21,6 @@ from collections.abc import Callable
 import frappe
 
 from wikify.engine import images, llm, store
-from wikify.engine.classify import classify_document
 from wikify.engine.lint import repair_markdown
 from wikify.engine.loader.cleanup import clean_pages
 from wikify.engine.loader.page_plan import plan_pages
@@ -48,46 +47,20 @@ def sectionize_document(source_document: str, pdf_path: str, project_context: st
 	return store.replace_sections(source_document, sections)
 
 
-def rebuild_and_classify(
+def rebuild_sections(
 	source_document: str,
 	pdf_path: str,
 	stage_cb: Callable[[str], None] | None = None,
 	project_context: str = "",
 	event_cb: Callable[[str, dict], None] | None = None,
 ) -> int:
-	"""Rebuild the section tree, then classify each fresh section. Returns the count.
-
-	Shared tail of the parse and remediate passes (the rebuild assigns new section
-	names, so types are always re-derived). `stage_cb` streams the two post-page-loop
-	phase labels so the progress bar doesn't look pinned at the last page.
-	`project_context` steers the eager classify (blank = v0.1 behavior). `event_cb(event,
-	meta)` reports `sections.done`, `classify.section` and `classify.done` for the log.
-	"""
+	"""Rebuild the section tree. Returns the count. Shared tail of the parse and remediate
+	passes. `event_cb(event, meta)` reports `sections.done` for the log."""
 	if stage_cb:
 		stage_cb("Building section tree")
 	count = sectionize_document(source_document, pdf_path, project_context)
 	if event_cb:
 		event_cb("sections.done", {"sections": count, "top_level": store.count_top_sections(source_document)})
-	if stage_cb:
-		stage_cb("Classifying sections")
-
-	def progress_cb(done: int, total: int, title: str, section_type: str) -> None:
-		if stage_cb:
-			stage_cb(f"Classifying sections ({done}/{total})")
-		if event_cb:
-			event_cb(
-				"classify.section",
-				{"title": title, "section_type": section_type, "done": done, "total": total},
-			)
-
-	try:
-		result = classify_document(source_document, progress_cb=progress_cb, project_context=project_context)
-	except Exception:
-		# Untyped sections raise the "Sections have no type yet" review spot, whose fix retries.
-		frappe.log_error(title="Wikify classification failed")
-		return count
-	if event_cb:
-		event_cb("classify.done", result)
 	return count
 
 

@@ -7,7 +7,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.engine import classify, finalize_document, parse_pdf
+from wikify.engine import finalize_document, parse_pdf
 from wikify.tests.test_parse_pipeline import _make_sample_pdf
 
 _BANNER = "## **PROCEDURE MANUAL - SAMPLE**"
@@ -19,10 +19,7 @@ class TestFinalizePersistsFurnitureRemoval(FrappeTestCase):
 	def _parse_with_furniture(self) -> tuple[str, str, list[dict]]:
 		path = Path(tempfile.mkdtemp()) / "sample.pdf"
 		_make_sample_pdf(str(path))
-		with patch.object(
-			classify, "classify_sections", side_effect=lambda sections, *a, **k: ["other"] * len(sections)
-		):
-			sd = parse_pdf(str(path), title="Finalize Test")
+		sd = parse_pdf(str(path), title="Finalize Test")
 
 		pages = frappe.get_all(
 			"Source Page",
@@ -39,10 +36,7 @@ class TestFinalizePersistsFurnitureRemoval(FrappeTestCase):
 	def test_finalize_strips_and_persists_furniture(self):
 		sd, pdf_path, pages = self._parse_with_furniture()
 
-		with patch.object(
-			classify, "classify_sections", side_effect=lambda sections, *a, **k: ["other"] * len(sections)
-		):
-			result = finalize_document(sd, pdf_path)
+		result = finalize_document(sd, pdf_path)
 
 		self.assertEqual(result["pages_changed"], len(pages))
 		canon = frappe.get_all(
@@ -61,9 +55,6 @@ class TestFinalizePersistsFurnitureRemoval(FrappeTestCase):
 
 	def test_finalize_is_idempotent(self):
 		sd, pdf_path, _ = self._parse_with_furniture()
-		with patch.object(
-			classify, "classify_sections", side_effect=lambda sections, *a, **k: ["other"] * len(sections)
-		):
-			finalize_document(sd, pdf_path)
-			result2 = finalize_document(sd, pdf_path)
+		finalize_document(sd, pdf_path)
+		result2 = finalize_document(sd, pdf_path)
 		self.assertEqual(result2["pages_changed"], 0)

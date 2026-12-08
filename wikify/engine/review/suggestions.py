@@ -14,16 +14,14 @@ USE_LABELS = {
 }
 
 
-def suggestions_for(issue: dict, row: dict | None, section: dict | None, taxonomy: list[str]) -> list[dict]:
+def suggestions_for(issue: dict, row: dict | None, section: dict | None) -> list[dict]:
 	"""`row` is the issue's page or section, `section` the one whose wiki page holds it."""
 	builder = {
 		"page_low_score": page_suggestions,
 		"page_vision_failed": page_suggestions,
 		"page_image_only": page_suggestions,
 		"section_lint": lambda issue, row, section: lint_suggestions(issue, section),
-		"section_other_type": lambda issue, row, section: type_suggestions(taxonomy),
 		"doc_vision_failed": lambda issue, row, section: [retry_vision()] if llm.has_openrouter() else [],
-		"doc_unclassified": lambda issue, row, section: [reclassify()],
 	}[issue["code"]]
 	found = builder(issue, row, section)
 	if found and not any(s["recommended"] for s in found):
@@ -142,32 +140,12 @@ def rebuilt_content(section: dict) -> str | None:
 	return content
 
 
-def type_suggestions(taxonomy: list[str]) -> list[dict]:
-	return [
-		suggestion(
-			"set_type",
-			"Pick a section type",
-			"Sets the type used by Explore and the Pages tab.",
-			options=taxonomy,
-		)
-	]
-
-
 def reparse() -> dict:
 	return suggestion(
 		"reparse",
 		"Re-read the page with the vision model",
 		"Reads the page image again, about 10 to 30 seconds. You see the change before anything is written.",
 		on_request=True,
-	)
-
-
-def reclassify() -> dict:
-	return suggestion(
-		"reclassify",
-		"Classify all sections",
-		"Runs the classifier over every section. Progress shows on the import.",
-		recommended=True,
 	)
 
 
@@ -250,7 +228,6 @@ def suggestion(
 	safe: bool = False,
 	recommended: bool = False,
 	confidence: float | None = None,
-	options: list[str] | None = None,
 	on_request: bool = False,
 	instruction: str | None = None,
 	make=None,
@@ -263,7 +240,6 @@ def suggestion(
 		"safe": safe,
 		"recommended": recommended,
 		"confidence": confidence,
-		"options": options,
 		"on_request": on_request,
 		"instruction": instruction,
 		"make": make,

@@ -1,6 +1,6 @@
 """Parse job — the walking skeleton's spine (Slice 1b).
 
-Parse, improve, sectionize and classify every page of an Import's PDF, then build the
+Parse, improve and sectionize every page of an Import's PDF, then build the
 draft wiki and land the Import in `In Review`. Streams progress and log lines.
 """
 
@@ -12,7 +12,7 @@ import frappe
 from frappe.utils import now_datetime
 
 from wikify.engine import llm, parse_pdf, remediate_pdf
-from wikify.engine.sectionize import rebuild_and_classify
+from wikify.engine.sectionize import rebuild_sections
 from wikify.jobs._util import (
 	log,
 	log_engine_event,
@@ -50,8 +50,8 @@ def run(import_name: str) -> None:  # noqa: C901
 		def progress_cb(done: int, total: int) -> None:
 			publish_progress(import_name, done / total * 100, f"Parsing page {done}/{total}")
 
-		# Post-page-loop phases (sectionize + classify) keep the bar at 100 but update the
-		# label, so a long classify pass reads as progressing, not stuck on the last page.
+		# The post-page-loop sectionize phase keeps the bar at 100 but updates the label,
+		# so it reads as progressing, not stuck on the last page.
 		def stage_cb(label: str) -> None:
 			publish_progress(import_name, 100, label)
 
@@ -92,7 +92,7 @@ def run(import_name: str) -> None:  # noqa: C901
 		# Auto-remediate EVERY page before the wiki is built (0.4 slice 22 — no flagged-only gate), so
 		# the section tree (and any wiki built from it) come from cleaned, artifact-free
 		# markdown and no "good enough" page dodges the VLM pass. remediate_pdf rebuilds the
-		# tree + classifies over the canonical markdown, standing in for parse's own
+		# tree over the canonical markdown, standing in for parse's own
 		# sectionize pass. Needs cloud models; without a key, build the tree on baseline —
 		# loudly, never silently.
 		page_count_ = frappe.db.count("Source Page", {"source_document": source_document})
@@ -140,9 +140,7 @@ def run(import_name: str) -> None:  # noqa: C901
 				"VLM pass skipped: no OPENROUTER_KEY, pages are baseline-only",
 				event="remediate.skipped",
 			)
-			rebuild_and_classify(
-				source_document, pdf_path, stage_cb, project_context=context, event_cb=event_cb
-			)
+			rebuild_sections(source_document, pdf_path, stage_cb, project_context=context, event_cb=event_cb)
 
 		mean_score, page_count = frappe.db.get_value(
 			"Source Document", source_document, ["mean_score", "page_count"]

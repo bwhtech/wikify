@@ -10,8 +10,8 @@ from wikify.agent.context import Ctx, resolve_attachments
 from wikify.agent.loop import AgentRunner
 from wikify.agent.tools.project import save_project_rule
 from wikify.tests import _cleanup
+from wikify.tests._projects import make_user
 from wikify.tests.test_agent import FakeLLM, _text_chunk, _tool_chunk
-from wikify.tests.test_ask_history import make_user
 
 RULE = "Use the categories Alpha and Beta for future documents."
 OTHER_USER = "project-rule-other@example.com"

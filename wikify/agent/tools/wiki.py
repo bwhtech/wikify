@@ -107,8 +107,7 @@ def render_wiki_tree(source_document: str) -> str:
 			section = sections.get(doc.name)
 			pages = f" [{page_range(section)}]" if page_range(section) else ""
 			kind = " (group)" if doc.is_group else ""
-			stype = f" type {section.section_type}" if section and section.section_type else ""
-			lines.append(f"{'  ' * depth}- {doc.title}{kind}{stype}{pages} `{doc.name}`")
+			lines.append(f"{'  ' * depth}- {doc.title}{kind}{pages} `{doc.name}`")
 			walk(doc.name, depth + 1)
 
 	walk(root, 1)
@@ -138,7 +137,7 @@ def describe_wiki_page(name: str | None) -> str:
 	section = source_document and section_of(source_document, name)
 	meta = [f"Wiki page '{doc.title}' `{name}` at /{doc.route}"]
 	if section:
-		meta.append(f"PDF pages: {page_range(section) or 'none'}. Type: {section.section_type or 'none'}.")
+		meta.append(f"PDF pages: {page_range(section) or 'none'}.")
 	if lint := lint_markdown(doc.content or ""):
 		meta.append("Broken markup: " + "; ".join(f"line {i['line']}: {i['message']}" for i in lint))
 	body = doc.content or "(empty)"
@@ -372,22 +371,6 @@ def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
 	return _("Deleted '{0}'.").format(title)
 
 
-def _set_section_type(ctx: Ctx, args: dict) -> str:
-	name, section_type = args.get("wiki_document"), args.get("section_type")
-	try:
-		imp = import_of_page(name)
-	except Refused as error:
-		return str(error)
-	if section_type and not frappe.db.exists("Section Type", section_type):
-		return _("Unknown section type {0}. Use list_section_types.").format(section_type)
-	section = section_of(imp.source_document, name)
-	if not section:
-		return _("This page was not built from a PDF section, so it has no type.")
-	store.set_section_type(section.name, section_type or None)
-	record(imp, f"Set the type of '{section.title}' to {section_type or 'none'}", name)
-	return _("Tagged '{0}' as {1}.").format(section.title, section_type or "(untagged)")
-
-
 def _wiki_page(description: str = "The wiki page id from read_wiki_tree.") -> dict:
 	return {"type": "string", "description": description}
 
@@ -397,8 +380,8 @@ TOOLS = [
 		name="read_wiki_tree",
 		side="server",
 		description=(  # nosemgrep
-			"Read a document's draft wiki: every page and group with its id, PDF page range and "
-			"section type. Defaults to the attached document."
+			"Read a document's draft wiki: every page and group with its id and PDF page range. "
+			"Defaults to the attached document."
 		),
 		parameters={
 			"type": "object",
@@ -529,18 +512,6 @@ TOOLS = [
 		handler=_delete_wiki_page,
 		confirm=True,
 		confirm_summary=lambda args: "Delete this wiki page. This cannot be undone.",
-		mutates=True,
-	),
-	Tool(
-		name="set_section_type",
-		side="server",
-		description="Set the section type of a wiki page. Use list_section_types for the options; empty clears it.",
-		parameters={
-			"type": "object",
-			"properties": {"wiki_document": _wiki_page(), "section_type": {"type": "string"}},
-			"required": ["wiki_document"],
-		},
-		handler=_set_section_type,
 		mutates=True,
 	),
 ]

@@ -438,7 +438,7 @@ def ask_for_pages(
 	)
 	try:
 		response = llm.chat_completion(
-			settings.get("classifier_model"),
+			settings.get("outline_model"),
 			[{"role": "user", "content": prompt}],
 			label="page_plan",
 			response_format={"type": "json_object"},

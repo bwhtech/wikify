@@ -28,7 +28,6 @@ def get_activity(import_name: str) -> dict:
 		status=imp.status,
 		fixing=is_job_enqueued(fix_all_job_id(import_name)),
 		full_name=get_fullname,
-		type_label=type_labeller(),
 	)
 	return {
 		"stats": stats(imp, entries),
@@ -67,8 +66,3 @@ def stats(imp, entries: list[dict]) -> dict:
 		"finished_at": finished,
 		"running": running,
 	}
-
-
-def type_labeller():
-	labels = dict(frappe.get_all("Section Type", fields=["name", "label"], as_list=True))
-	return lambda slug: labels.get(slug) or activity.sentence(slug or "other")

@@ -10,11 +10,11 @@ from wikify.engine import store
 from wikify.engine.review import assist
 
 
-def apply_and_record(queue, issue: dict, suggestion_id: str, value: str = "") -> dict:
+def apply_and_record(queue, issue: dict, suggestion_id: str) -> dict:
 	"""Apply the fix, store the decision and add a line to Logs."""
 	from wikify.jobs._util import log
 
-	result = apply(queue, issue, suggestion_id, value)
+	result = apply(queue, issue, suggestion_id)
 	result["decision"] = record(queue.source_document, issue, suggestion_id, result)
 	log(
 		queue.import_name,
@@ -32,7 +32,7 @@ def apply_and_record(queue, issue: dict, suggestion_id: str, value: str = "") ->
 	return result
 
 
-def apply(queue, issue: dict, suggestion_id: str, value: str = "") -> dict:
+def apply(queue, issue: dict, suggestion_id: str) -> dict:
 	"""Run one suggestion on a fresh `issue` from `queue`. Returns `{outcome, ...}`."""
 	option = next((s for s in queue.suggestions(issue) if s["id"] == suggestion_id), None)
 	if not option:
@@ -41,7 +41,7 @@ def apply(queue, issue: dict, suggestion_id: str, value: str = "") -> dict:
 		return write(queue, issue, option)
 	if suggestion_id not in ACTIONS:
 		frappe.throw(_("Re-read the page first, then apply the new version."))
-	return ACTIONS[suggestion_id](queue, issue, value)
+	return ACTIONS[suggestion_id](queue, issue)
 
 
 def write(queue, issue: dict, option: dict) -> dict:
@@ -90,31 +90,15 @@ def where(issue: dict) -> str:
 	return target.get("section") or (f"page {target['page_no']}" if target.get("page_no") else "document")
 
 
-def set_type(queue, issue: dict, value: str) -> dict:
-	if value not in queue.taxonomy:
-		frappe.throw(_("Choose one of the section types."))
-	store.set_section_type(issue["target"]["name"], value)
-	return {"outcome": f"Set the type to {value}"}
-
-
-def reclassify(queue, issue: dict, value: str) -> dict:
-	from wikify.jobs import classify
-
-	classify.enqueue(queue.import_name)
-	return {"outcome": "Queued classification for every section"}
-
-
-def retry_vision(queue, issue: dict, value: str) -> dict:
+def retry_vision(queue, issue: dict) -> dict:
 	from wikify.jobs import review
 
 	review.enqueue_vision(queue.import_name)
 	return {"outcome": "Queued the vision pass for the failed pages"}
 
 
-BACKGROUND = {"reclassify", "retry_vision"}
+BACKGROUND = {"retry_vision"}
 
 ACTIONS = {
-	"set_type": set_type,
-	"reclassify": reclassify,
 	"retry_vision": retry_vision,
 }

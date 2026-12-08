@@ -103,12 +103,6 @@ def log(
 
 ENGINE_EVENTS = {
 	"sections.done": ("parse", lambda meta: f"Built {meta['sections']} sections"),
-	"classify.section": ("classify", lambda meta: f"{meta['title']} → {meta['section_type']}"),
-	"classify.done": (
-		"classify",
-		lambda meta: f"Classified {meta['sections']} sections: "
-		+ ", ".join(f"{name}: {count}" for name, count in sorted(meta["by_type"].items())),
-	),
 }
 
 

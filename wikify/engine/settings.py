@@ -24,7 +24,7 @@ DEFAULTS = {
 	"vlm_model": "google/gemini-3-flash-preview",
 	"cleanup_model": "google/gemini-3-flash-preview",
 	"judge_model": "anthropic/claude-sonnet-4.6",
-	"classifier_model": "google/gemini-3-flash-preview",
+	"outline_model": "google/gemini-3-flash-preview",
 	"pass_threshold": 0.90,
 	"escalate_threshold": 0.70,
 	"cleanup_recall_tolerance": 0.12,
@@ -32,7 +32,6 @@ DEFAULTS = {
 	"visual_min_chars": 250,
 	"visual_min_drawings": 40,
 	"remediation_workers": 6,
-	"classify_workers": 8,
 	"judge_all_pages": 0,
 }
 

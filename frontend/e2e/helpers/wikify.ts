@@ -14,7 +14,6 @@ export type SectionRow = {
 	level: number;
 	is_group: number;
 	include_in_wiki: number;
-	section_type: string | null;
 	wiki_document: string | null;
 	page_start: number;
 	page_end: number;
@@ -80,7 +79,6 @@ export async function sectionRows(api: Api, sourceDocument: string): Promise<Sec
 			"level",
 			"is_group",
 			"include_in_wiki",
-			"section_type",
 			"wiki_document",
 			"page_start",
 			"page_end",

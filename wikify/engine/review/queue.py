@@ -22,7 +22,6 @@ class ReviewQueue:
 			self.pages,
 			self.sections,
 			float(settings.get("escalate_threshold")),
-			store.get_other_section_type(),
 		)
 		self._offered: dict[str, list[dict]] = {}
 
@@ -57,7 +56,7 @@ class ReviewQueue:
 
 	def _suggestions(self, found: dict) -> list[dict]:
 		section = self.section_of(found)
-		offered = suggestions_for(found, self.row(found), section, self.taxonomy)
+		offered = suggestions_for(found, self.row(found), section)
 		proposal = section and assist.get_proposal(self.source_document, found["id"], section.content)
 		if proposal:
 			for option in offered:
@@ -68,10 +67,6 @@ class ReviewQueue:
 	@cached_property
 	def open(self) -> list[dict]:
 		return [i for i in self.detected if not self._settled(i)]
-
-	@cached_property
-	def taxonomy(self) -> list[str]:
-		return store.get_section_taxonomy()
 
 	@cached_property
 	def content(self) -> dict[str, str]:
@@ -90,19 +85,12 @@ class ReviewQueue:
 		return [found for found in self.open if self.is_fixable(found)]
 
 	def is_fixable(self, found: dict) -> bool:
-		"""Fix all can run the suggested fix: it edits the wiki, sets a value that needs no
-		choice, or re-reads the page first."""
+		"""Fix all can run the suggested fix: it edits the wiki, runs a background action, or
+		re-reads the page first."""
 		from wikify.engine.review.actions import ACTIONS
 
 		option = self.recommended(found)
-		return bool(
-			option
-			and (
-				option["make"]
-				or option["id"] == "reparse"
-				or (option["id"] in ACTIONS and not option["options"])
-			)
-		)
+		return bool(option and (option["make"] or option["id"] == "reparse" or option["id"] in ACTIONS))
 
 	def recommended(self, found: dict) -> dict | None:
 		return next((s for s in self.suggestions(found) if s["recommended"]), None)

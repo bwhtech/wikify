@@ -28,7 +28,6 @@ def make_bare_hit(title: str, score: float = 0.03) -> search.Hit:
 		document_title="Handbook",
 		title=title,
 		text=f"{title} body text.",
-		section_type=None,
 		hierarchy_path=title,
 		page_start=1,
 		page_end=1,
@@ -39,26 +38,13 @@ def make_bare_hit(title: str, score: float = 0.03) -> search.Hit:
 
 
 RECIPE_SECTIONS = [
-	("Coin recipe", "job_description", "Touch the coin and the score goes up by one point."),
-	("Timer recipe", "job_description", "A countdown variable starts at thirty and drops each second."),
-	("Sprite notes", "compensation", "Costumes and backdrops are swapped from the sprite pane."),
+	("Coin recipe", "Touch the coin and the score goes up by one point."),
+	("Timer recipe", "A countdown variable starts at thirty and drops each second."),
+	("Sprite notes", "Costumes and backdrops are swapped from the sprite pane."),
 ]
 
-GOLD_ROLE_SECTIONS = [
-	("Backend Engineer", "Owns the ingestion service, its queues and its database migrations."),
-	("Frontend Engineer", "Builds the customer dashboard and keeps its accessibility audit green."),
-	("Payroll Administrator", "Runs the monthly payroll cycle and reconciles the statutory filings."),
-	("Falconry Handler", "Feeds the birds, cleans the mews and flies the peregrine at first light."),
-	("Kiln Operator", "Stacks greenware, watches the cone packs and holds the soak at temperature."),
-]
 
-DISTRACTOR_TEMPLATE = (
-	"Job description formatting note {number}. Every job description in this handbook uses the "
-	"same job description template, and each description is reviewed before the job is posted."
-)
-
-
-def make_section(title, section_type, markdown, page=1):
+def make_section(title, markdown, page=1):
 	return Section(
 		title=title,
 		level=1,
@@ -66,15 +52,7 @@ def make_section(title, section_type, markdown, page=1):
 		page_start=page,
 		page_end=page,
 		markdown=markdown,
-		section_type=section_type,
 	)
-
-
-def ensure_section_type(type_name):
-	if not frappe.db.exists("Section Type", type_name):
-		frappe.get_doc({"doctype": "Section Type", "type_name": type_name, "label": type_name}).insert(
-			ignore_permissions=True
-		)
 
 
 class TestRagCore(FrappeTestCase):
@@ -96,9 +74,6 @@ class TestRagCore(FrappeTestCase):
 		if store.TABLE_NAME in database.table_names():
 			database.drop_table(store.TABLE_NAME)
 
-		for type_name in ("job_description", "compensation"):
-			ensure_section_type(type_name)
-
 		suffix = frappe.generate_hash(length=8)
 		self.project = frappe.get_doc(
 			{"doctype": "Wikify Project", "project_name": f"RAG Core Test {suffix}"}
@@ -116,10 +91,7 @@ class TestRagCore(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		engine_store.replace_sections(
 			self.document.name,
-			[
-				make_section(title, section_type, markdown)
-				for title, section_type, markdown in RECIPE_SECTIONS
-			],
+			[make_section(title, markdown) for title, markdown in RECIPE_SECTIONS],
 		)
 
 		self.other_document = frappe.get_doc(
@@ -131,7 +103,7 @@ class TestRagCore(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		engine_store.replace_sections(
 			self.other_document.name,
-			[make_section("Coin recipe elsewhere", "job_description", "The coin scores a point here too.")],
+			[make_section("Coin recipe elsewhere", "The coin scores a point here too.")],
 		)
 
 		index.rebuild_project(self.project.name)
@@ -148,10 +120,7 @@ class TestRagCore(FrappeTestCase):
 		)
 		engine_store.replace_sections(
 			document.name,
-			[
-				make_section(section_title, section_type, markdown)
-				for section_title, section_type, markdown in sections
-			],
+			[make_section(section_title, markdown) for section_title, markdown in sections],
 		)
 		index.rebuild_project(project)
 		return document
@@ -165,10 +134,9 @@ class TestRagCore(FrappeTestCase):
 			built.embed_text.startswith(f"Scratch Coins Worksheet{chunk.CONTEXT_SEPARATOR}Coin recipe\n\n"),
 			built.embed_text,
 		)
-		self.assertEqual(built.text, RECIPE_SECTIONS[0][2])
+		self.assertEqual(built.text, RECIPE_SECTIONS[0][1])
 		self.assertNotIn(chunk.CONTEXT_SEPARATOR, built.text)
 		self.assertEqual(built.project, self.project.name)
-		self.assertEqual(built.section_type, "job_description")
 
 	def test_oversized_section_splits_on_boundaries_with_overlap_and_whole_words(self):
 		paragraph = "the quick brown fox jumps over the lazy dog " * 40
@@ -237,13 +205,13 @@ class TestRagCore(FrappeTestCase):
 		self.assertEqual(chunk.split_markdown("a short body"), ["a short body"])
 		self.assertEqual(chunk.split_markdown("   "), [])
 
-	def test_a_section_with_no_body_is_returned_by_filter_but_never_ranked(self):
+	def test_a_section_with_no_body_is_never_ranked(self):
 		document = self.add_document(
 			"Empty Bodies",
 			self.project.name,
 			[
-				("Concessional tax rates under section 115BAC", "job_description", ""),
-				("Rates of tax", "job_description", "The concessional rate under section 115BAC is 10%."),
+				("Concessional tax rates under section 115BAC", ""),
+				("Rates of tax", "The concessional rate under section 115BAC is 10%."),
 			],
 		)
 		section = frappe.db.get_value(
@@ -258,14 +226,6 @@ class TestRagCore(FrappeTestCase):
 		self.assertTrue(chunks[0].title_only)
 
 		query = "concessional tax rates under section 115BAC"
-		filtered = search.search(
-			query,
-			project=self.project.name,
-			section_type="job_description",
-			mode="filter",
-			allowed_projects=search.ALL_PROJECTS,
-		)
-		self.assertIn("Concessional tax rates under section 115BAC", {hit.title for hit in filtered})
 
 		for mode in ("vector", "fts", "hybrid"):
 			titles = {
@@ -357,73 +317,6 @@ class TestRagCore(FrappeTestCase):
 		self.assertEqual(enqueue.call_args.kwargs["project"], self.project.name)
 		frappe.cache().delete_value(events.pending_key(self.project.name))
 
-	def test_filter_mode_is_exhaustive_and_ignores_limit(self):
-		hits = search.search(
-			"",
-			project=self.project.name,
-			section_type="job_description",
-			mode="filter",
-			limit=1,
-			allowed_projects=search.ALL_PROJECTS,
-		)
-		self.assertEqual({hit.title for hit in hits}, {"Coin recipe", "Timer recipe"})
-
-	def test_naive_vector_under_recalls_the_gold_set_that_filter_mode_returns_whole(self):
-		question = "give me all the job descriptions"
-		roles = self.add_document(
-			"Roles Handbook",
-			self.project.name,
-			[(title, "job_description", markdown) for title, markdown in GOLD_ROLE_SECTIONS],
-		)
-		self.add_document(
-			"Formatting Handbook",
-			self.project.name,
-			[
-				(f"Formatting note {number}", "compensation", DISTRACTOR_TEMPLATE.format(number=number))
-				for number in range(20)
-			],
-		)
-
-		gold = {
-			hit.section
-			for hit in search.search(
-				question,
-				project=self.project.name,
-				source_document=roles.name,
-				section_type="job_description",
-				mode="filter",
-				allowed_projects=search.ALL_PROJECTS,
-			)
-		}
-		self.assertEqual(len(gold), len(GOLD_ROLE_SECTIONS))
-
-		naive = {
-			hit.section
-			for hit in search.search(
-				question,
-				project=self.project.name,
-				mode="vector",
-				limit=len(gold),
-				allowed_projects=search.ALL_PROJECTS,
-			)
-		}
-		self.assertEqual(len(naive), len(gold))
-		missed = gold - naive
-		self.assertTrue(missed, "naive top-k returned the whole gold set — fixture has no distractors")
-
-		exhaustive = {
-			hit.section
-			for hit in search.search(
-				question,
-				project=self.project.name,
-				section_type="job_description",
-				mode="filter",
-				limit=len(gold),
-				allowed_projects=search.ALL_PROJECTS,
-			)
-		}
-		self.assertTrue(gold <= exhaustive)
-
 	def test_similarity_modes_return_hits_with_rank_provenance(self):
 		query = "how does the score go up when touching the coin"
 		scope = {"project": self.project.name, "limit": 3, "allowed_projects": search.ALL_PROJECTS}
@@ -469,7 +362,7 @@ class TestRagCore(FrappeTestCase):
 			"Foreign Coin Manual",
 			self.other_project.name,
 			[
-				(f"Coin note {number}", "job_description", f"The coin scores a point, variation {number}.")
+				(f"Coin note {number}", f"The coin scores a point, variation {number}.")
 				for number in range(crowd)
 			],
 		)
@@ -512,7 +405,7 @@ class TestRagCore(FrappeTestCase):
 		)
 		self.assertEqual(blocked, [])
 
-		self.assertEqual(search.search(query, mode="filter", allowed_projects=[]), [])
+		self.assertEqual(search.search(query, mode="vector", allowed_projects=[]), [])
 
 	def test_search_refuses_to_run_without_an_acl_decision(self):
 		with self.assertRaises(frappe.ValidationError):
@@ -527,21 +420,6 @@ class TestRagCore(FrappeTestCase):
 			self.assertEqual(
 				search.search("anything", mode="hybrid", allowed_projects=search.ALL_PROJECTS), []
 			)
-
-	def test_filter_mode_does_not_pay_for_a_rerank_it_discards(self):
-		with patch.object(rerank, "scores") as scored:
-			hits = search.search(
-				"give me all the job descriptions",
-				project=self.project.name,
-				section_type="job_description",
-				mode="filter",
-				use_reranker=True,
-				allowed_projects=search.ALL_PROJECTS,
-			)
-
-		self.assertTrue(hits)
-		scored.assert_not_called()
-		self.assertTrue(all(hit.rerank_score is None for hit in hits))
 
 	def test_rerank_reorders_and_records_the_score(self):
 		hits = search.search(

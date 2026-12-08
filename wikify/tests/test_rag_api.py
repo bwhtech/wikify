@@ -1,28 +1,19 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
-import threading
-import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-import litellm
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils import now_datetime
 
 from wikify.agent import context as agent_context
 from wikify.agent.registry import build_default_registry
-from wikify.api import explore as api_explore
 from wikify.api import permission
 from wikify.api import rag as api_rag
-from wikify.engine import settings
-from wikify.rag import answer as rag_answer
 from wikify.rag import events as rag_events
 from wikify.rag import index as rag_index
 from wikify.rag import rerank as rag_rerank
-from wikify.rag import router as rag_router
 from wikify.rag import search as rag_search
-from wikify.rag import usage as rag_usage
 from wikify.rag.search import Hit
 
 
@@ -39,7 +30,6 @@ def make_hit(
 		document_title="Handbook",
 		title=title,
 		text=f"{title} body text.",
-		section_type="job_description",
 		hierarchy_path=f"Roles > {title}",
 		page_start=3,
 		page_end=4,
@@ -57,135 +47,6 @@ def make_project(label: str):
 	).insert()
 
 
-def llm_reply(content: str) -> dict:
-	return {"choices": [{"message": {"content": content}}]}
-
-
-class TestRagRouter(FrappeTestCase):
-	def test_falls_back_to_hybrid_without_a_key(self):
-		with patch.object(settings, "openrouter_key", return_value=""):
-			decided = rag_router.route("all the job descriptions")
-		self.assertEqual(decided.intent, "hybrid")
-		self.assertIsNone(decided.section_type)
-		self.assertEqual(decided.query, "all the job descriptions")
-		self.assertTrue(decided.reason)
-
-	def test_falls_back_when_the_model_reply_is_unusable(self):
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_router.llm, "chat_completion", return_value=llm_reply("sorry, no idea")),
-		):
-			decided = rag_router.route("all the job descriptions")
-		self.assertEqual(decided.intent, "hybrid")
-
-	def test_exhaustive_intent_keeps_a_real_section_type(self):
-		section_type = frappe.get_all("Section Type", pluck="type_name", limit=1)[0]
-		reply = (
-			'```json\n{"intent": "exhaustive", "section_type": "%s", '
-			'"query": "every job description", "reason": "Listing them all."}\n```' % section_type
-		)
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_router.llm, "chat_completion", return_value=llm_reply(reply)),
-		):
-			decided = rag_router.route("give me all of them")
-		self.assertEqual(decided.intent, "exhaustive")
-		self.assertEqual(decided.section_type, section_type)
-		self.assertEqual(decided.query, "every job description")
-		self.assertEqual(decided.reason, "Listing them all.")
-
-	def test_invented_section_type_downgrades_instead_of_filtering_to_nothing(self):
-		reply = '{"intent": "exhaustive", "section_type": "not_a_real_type", "query": "q", "reason": "r"}'
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_router.llm, "chat_completion", return_value=llm_reply(reply)),
-		):
-			decided = rag_router.route("all the widgets")
-		self.assertEqual(decided.intent, "semantic")
-		self.assertIsNone(decided.section_type)
-
-	def test_history_is_passed_to_the_model_for_follow_up_rewriting(self):
-		reply = '{"intent": "semantic", "section_type": null, "query": "salary of the backend role", "reason": "r"}'
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_router.llm, "chat_completion", return_value=llm_reply(reply)) as completion,
-		):
-			decided = rag_router.route(
-				"what about the second one?",
-				None,
-				[
-					{"role": "user", "content": "list the roles"},
-					{"role": "assistant", "content": "1. QA 2. Backend"},
-				],
-			)
-		sent = completion.call_args[0][1]
-		self.assertIn("list the roles", [message["content"] for message in sent])
-		self.assertEqual(decided.query, "salary of the backend role")
-
-
-class TestRagAnswer(FrappeTestCase):
-	def test_refuses_when_retrieval_comes_back_empty(self):
-		with patch.object(rag_search, "search", return_value=[]):
-			result = rag_answer.answer(
-				"what is the capital of Mongolia", rerank=False, allowed_projects=["PRJ"]
-			)
-		self.assertTrue(result["refused"])
-		self.assertEqual(result["citations"], [])
-		self.assertIn("couldn't find this in the wiki", result["answer"])
-
-	def test_refuses_when_the_rerank_score_is_below_the_floor(self):
-		weak = [make_hit(rerank_score=1.0), make_hit("Other", rerank_score=0.0)]
-		with patch.object(rag_search, "search", return_value=weak):
-			result = rag_answer.answer("something unrelated", allowed_projects=["PRJ"])
-		self.assertTrue(result["refused"])
-
-	def test_answers_and_cites_when_retrieval_is_strong(self):
-		hits = [make_hit(rerank_score=9.0), make_hit("QA Engineer", rerank_score=8.0)]
-		with (
-			patch.object(rag_search, "search", return_value=hits),
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_answer, "generate", return_value="Two roles are listed [1][2]."),
-		):
-			result = rag_answer.answer("which roles are described", allowed_projects=["PRJ"])
-		self.assertFalse(result["refused"])
-		self.assertEqual(len(result["citations"]), 2)
-		self.assertEqual(result["answer"], "Two roles are listed [1][2].")
-
-	def test_citation_markers_without_a_source_are_dropped(self):
-		self.assertEqual(rag_answer.drop_unknown_citations("a [1] b [7] c", 2), "a [1] b  c")
-
-	def test_exhaustive_intent_uses_the_filter_leg(self):
-		decided = rag_router.Route("exhaustive", "job_description", "all job descriptions", "r")
-		with patch.object(rag_search, "search", return_value=[]) as search:
-			rag_answer.retrieve(decided, "PRJ", False, allowed_projects=["PRJ"])
-		kwargs = search.call_args.kwargs
-		self.assertEqual(kwargs["mode"], "filter")
-		self.assertEqual(kwargs["section_type"], "job_description")
-		self.assertEqual(kwargs["allowed_projects"], ["PRJ"])
-
-	def test_callbacks_deliver_route_then_citations_then_deltas(self):
-		order = []
-		hits = [make_hit(rerank_score=9.0)]
-
-		def fake_generate(question, context, model, on_delta):
-			on_delta("hello")
-			return "hello [1]"
-
-		with (
-			patch.object(rag_search, "search", return_value=hits),
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_answer, "generate", side_effect=fake_generate),
-		):
-			rag_answer.answer(
-				"which roles",
-				allowed_projects=["PRJ"],
-				on_route=lambda route: order.append("route"),
-				on_citations=lambda citations: order.append("citations"),
-				on_delta=lambda delta: order.append("delta"),
-			)
-		self.assertEqual(order, ["route", "citations", "delta"])
-
-
 class TestRagApi(FrappeTestCase):
 	def setUp(self):
 		self.project = make_project("RAG API Test")
@@ -199,20 +60,9 @@ class TestRagApi(FrappeTestCase):
 			patch.object(rag_search, "search", return_value=[]) as search,
 			patch.object(api_rag, "readable_projects", return_value=["PRJ-ONLY-THIS"]),
 		):
-			result = api_rag.search("anything", use_router=False)
+			result = api_rag.search("anything")
 		self.assertEqual(search.call_args.kwargs["allowed_projects"], ["PRJ-ONLY-THIS"])
-		self.assertIsNone(result["route"])
 		self.assertEqual(result["hits"], [])
-
-	def test_search_takes_the_section_type_from_the_route(self):
-		decided = rag_router.Route("exhaustive", "job_description", "all job descriptions", "r")
-		with (
-			patch.object(rag_search, "search", return_value=[]) as search,
-			patch.object(api_rag, "route_question", return_value=decided),
-		):
-			result = api_rag.search("give me all of them")
-		self.assertEqual(search.call_args.kwargs["section_type"], "job_description")
-		self.assertEqual(result["route"]["intent"], "exhaustive")
 
 	def test_reading_an_unreadable_project_is_refused(self):
 		frappe.set_user("Guest")
@@ -222,21 +72,6 @@ class TestRagApi(FrappeTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			api_rag.reindex(self.project.name)
 		self.assertEqual(api_rag.readable_projects(), [])
-
-	def test_compare_runs_both_legs_over_the_same_acl(self):
-		naive_hits = [make_hit("Only One")]
-		routed_hits = [make_hit("Only One"), make_hit("And Another")]
-		decided = rag_router.Route("exhaustive", "job_description", "all job descriptions", "r")
-		with (
-			patch.object(rag_search, "search", return_value=naive_hits) as search,
-			patch.object(rag_answer, "route", return_value=decided),
-			patch.object(rag_answer, "retrieve", return_value=routed_hits),
-		):
-			result = api_rag.compare("all the job descriptions")
-		self.assertEqual(search.call_args.kwargs["mode"], "vector")
-		self.assertEqual(len(result["naive"]), 1)
-		self.assertEqual(len(result["routed"]), 2)
-		self.assertEqual(result["route"]["intent"], "exhaustive")
 
 	def test_reindex_enqueues_on_the_long_queue(self):
 		with patch.object(frappe, "enqueue", return_value=SimpleNamespace(id="job-1")) as enqueue:
@@ -258,42 +93,6 @@ class TestRagApi(FrappeTestCase):
 		self.assertEqual(result["sections"], 4)
 		self.assertFalse(result["stale"])
 
-	def ask_with_failing_model(self, exception):
-		started = now_datetime()
-		decided = rag_router.Route("hybrid", None, "what does the handbook say about leave", "r")
-		with (
-			patch.object(api_rag, "route_question", return_value=decided),
-			patch.object(api_rag.rag_answer, "answer", side_effect=exception),
-			patch.object(frappe, "publish_realtime"),
-			patch("frappe.db.commit"),
-			self.assertRaises(frappe.ValidationError) as raised,
-		):
-			api_rag.ask("What does the handbook say about leave?", project=self.project.name)
-		error_logs = frappe.get_all(
-			"Error Log",
-			filters={"method": "Wikify: could not generate the answer", "creation": (">=", started)},
-			pluck="name",
-		)
-		return str(raised.exception), error_logs
-
-	def test_ask_names_missing_credits_and_logs_the_failure(self):
-		exception = litellm.APIError(
-			status_code=402,
-			message='OpenrouterException - {"error": {"message": "This request requires more credits"}}',
-			llm_provider="openrouter",
-			model="openrouter/anthropic/claude-sonnet-4.6",
-		)
-		message, error_logs = self.ask_with_failing_model(exception)
-		self.assertIn("credits", message)
-		self.assertNotIn("OpenrouterException", message)
-		self.assertEqual(len(error_logs), 1)
-
-	def test_ask_reports_a_model_failure_without_leaking_it(self):
-		message, error_logs = self.ask_with_failing_model(RuntimeError("upstream socket reset"))
-		self.assertIn("couldn't be generated", message)
-		self.assertNotIn("socket reset", message)
-		self.assertEqual(len(error_logs), 1)
-
 
 class TestIndexStatsAcl(FrappeTestCase):
 	def test_an_omitted_scope_throws_instead_of_counting_the_whole_site(self):
@@ -312,25 +111,18 @@ class TestIndexStatsAcl(FrappeTestCase):
 		self.assertEqual(rag_index.index_stats([])["chunks"], 0)
 
 
-class TestExploreAcl(FrappeTestCase):
+class TestHiddenDocuments(FrappeTestCase):
 	def setUp(self):
-		self.project = make_project("Explore ACL")
+		self.project = make_project("Hidden Documents")
 		self.document = frappe.get_doc(
 			{
 				"doctype": "Source Document",
-				"title": "Explore ACL Doc",
+				"title": "Hidden Documents Doc",
 				"page_count": 1,
 				"project": self.project.name,
 			}
 		).insert(ignore_permissions=True)
 		self.addCleanup(frappe.set_user, "Administrator")
-
-	def test_an_explicit_unreadable_project_is_refused(self):
-		frappe.set_user("Guest")
-		with self.assertRaises(frappe.PermissionError):
-			api_explore.type_summary(project=self.project.name)
-		with self.assertRaises(frappe.PermissionError):
-			api_explore.sections_by_type("job_description", project=self.project.name)
 
 	def test_an_unscoped_read_excludes_documents_the_user_cannot_see(self):
 		frappe.set_user("Guest")
@@ -383,32 +175,16 @@ class TestRagApiAgainstTheRealIndex(FrappeTestCase):
 		rag_index.upsert_section(self.section.name)
 		self.addCleanup(rag_index.drop_section, self.section.name)
 
-	def test_search_finds_an_indexed_section_and_answer_cites_it(self):
-		result = api_rag.search("zarquon protocol witnesses", project=self.project.name, use_router=False)
+	def test_search_finds_an_indexed_section(self):
+		result = api_rag.search("zarquon protocol witnesses", project=self.project.name)
 		self.assertEqual(result["hits"][0]["section"], self.section.name)
 		self.assertEqual(result["hits"][0]["document_title"], "Integration Handbook")
 
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_answer, "generate", return_value="Two witnesses are required [1]."),
-			patch.object(
-				rag_router, "route", return_value=rag_router.Route("semantic", None, "zarquon protocol", "r")
-			),
-		):
-			answered = rag_answer.answer(
-				"what does the zarquon protocol require",
-				project=self.project.name,
-				rerank=False,
-				allowed_projects=[self.project.name],
-			)
-		self.assertFalse(answered["refused"])
-		self.assertEqual(answered["citations"][0]["section"], self.section.name)
-
 	def test_a_project_outside_the_acl_returns_nothing(self):
-		result = api_rag.search("zarquon protocol witnesses", project=self.project.name, use_router=False)
+		result = api_rag.search("zarquon protocol witnesses", project=self.project.name)
 		self.assertTrue(result["hits"])
 		with patch.object(api_rag, "readable_projects", return_value=["some-other-project"]):
-			blocked = api_rag.search("zarquon protocol witnesses", use_router=False)
+			blocked = api_rag.search("zarquon protocol witnesses")
 		self.assertEqual(blocked["hits"], [])
 
 
@@ -419,14 +195,14 @@ class TestRagAgentTool(FrappeTestCase):
 		self.assertFalse(tool.confirm)
 		self.assertFalse(tool.mutates)
 
-	def test_tool_reuses_the_api_and_skips_the_router(self):
+	def test_tool_reuses_the_api(self):
 		from wikify.agent.context import Ctx
 		from wikify.agent.tools import retrieve
 
 		payload = {"hits": [make_hit(rerank_score=9.0).as_dict()], "mode": "hybrid"}
 		with patch.object(api_rag, "search", return_value=payload) as search:
 			output = retrieve.semantic_search(Ctx(session="s", user="Administrator"), {"query": "roles"})
-		self.assertFalse(search.call_args.kwargs["use_router"])
+		search.assert_called_once()
 		self.assertIn("`sec-Backend Engineer`", output)
 
 
@@ -472,125 +248,6 @@ class TestReindexHook(FrappeTestCase):
 		enqueue.assert_not_called()
 
 
-def llm_reply_with_usage(content: str, cost: float, prompt: int, completion: int) -> dict:
-	return {
-		"choices": [{"message": {"content": content}}],
-		"usage": {"cost": cost, "prompt_tokens": prompt, "completion_tokens": completion},
-	}
-
-
-def streamed_chunks(pieces: list[str], usage: dict | None):
-	for piece in pieces:
-		yield SimpleNamespace(choices=[SimpleNamespace(delta=SimpleNamespace(content=piece))], usage=None)
-	yield SimpleNamespace(choices=[], usage=SimpleNamespace(**usage) if usage else None)
-
-
-class TestAskCost(FrappeTestCase):
-	def test_answer_totals_the_routing_and_synthesis_calls(self):
-		route_reply = llm_reply_with_usage(
-			'{"intent": "semantic", "section_type": null, "query": "which roles", "reason": "r"}',
-			cost=0.001,
-			prompt=100,
-			completion=10,
-		)
-		stream = streamed_chunks(
-			["Two roles [1]."], {"cost": 0.02, "prompt_tokens": 900, "completion_tokens": 300}
-		)
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch("wikify.engine.llm.chat_completion", return_value=route_reply),
-			patch("wikify.agent.llm.complete_with_tools", return_value=stream),
-			patch.object(rag_search, "search", return_value=[make_hit(rerank_score=9.0)]),
-		):
-			result = rag_answer.answer(
-				"which roles are described", allowed_projects=["PRJ"], on_delta=lambda delta: None
-			)
-
-		self.assertAlmostEqual(result["cost"], 0.021)
-		self.assertEqual(result["prompt_tokens"], 1000)
-		self.assertEqual(result["completion_tokens"], 310)
-		self.assertTrue(result["model"])
-
-	def test_a_refusal_still_reports_what_the_routing_call_cost(self):
-		route_reply = llm_reply_with_usage(
-			'{"intent": "semantic", "section_type": null, "query": "q", "reason": "r"}',
-			cost=0.0004,
-			prompt=80,
-			completion=12,
-		)
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch("wikify.engine.llm.chat_completion", return_value=route_reply),
-			patch.object(rag_search, "search", return_value=[]),
-		):
-			result = rag_answer.answer("what is the capital of Mongolia", allowed_projects=["PRJ"])
-
-		self.assertTrue(result["refused"])
-		self.assertAlmostEqual(result["cost"], 0.0004)
-		self.assertEqual(result["prompt_tokens"], 80)
-
-	def test_the_rerank_costs_the_question_nothing(self):
-		with rag_usage.collect() as spend:
-			rag_search.rerank_hits("which roles", [make_hit()])
-
-		self.assertEqual(spend["cost"], 0.0)
-		self.assertEqual(spend["prompt_tokens"], 0)
-		self.assertEqual(spend["completion_tokens"], 0)
-
-	def test_one_thread_is_never_billed_for_another(self):
-		totals = {}
-
-		def bill(name: str, cost: float):
-			with rag_usage.collect() as spend:
-				rag_usage.add({"cost": cost, "prompt_tokens": 1, "completion_tokens": 1})
-				time.sleep(0.05)
-				totals[name] = spend["cost"]
-
-		threads = [
-			threading.Thread(target=bill, args=("first", 0.5)),
-			threading.Thread(target=bill, args=("second", 0.25)),
-		]
-		for thread in threads:
-			thread.start()
-		for thread in threads:
-			thread.join()
-
-		self.assertEqual(totals, {"first": 0.5, "second": 0.25})
-
-	def test_spend_outside_an_answer_is_not_accumulated(self):
-		rag_usage.add({"cost": 1.0, "prompt_tokens": 5, "completion_tokens": 5})
-		with rag_usage.collect() as spend:
-			self.assertEqual(spend, rag_usage.empty())
-
-	def test_ask_publishes_the_cost_when_the_answer_finishes(self):
-		answered = {
-			"answer": "a [1]",
-			"citations": [],
-			"route": {"intent": "semantic"},
-			"refused": False,
-			"model": "anthropic/claude-sonnet-4.6",
-			"cost": 0.021,
-			"prompt_tokens": 1000,
-			"completion_tokens": 310,
-		}
-		with (
-			patch.object(api_rag.answer_cache, "get", return_value=None),
-			patch.object(api_rag.answer_cache, "set"),
-			patch.object(rag_answer, "answer", return_value=dict(answered)),
-			patch.object(api_rag, "readable_projects", return_value=["PRJ"]),
-			patch.object(frappe, "publish_realtime") as publish,
-		):
-			result = api_rag.ask("which roles are described")
-
-		done = [call.args[1] for call in publish.call_args_list if call.args[1].get("done")]
-		self.assertEqual(len(done), 1)
-		self.assertAlmostEqual(done[0]["cost"], 0.021)
-		self.assertEqual(done[0]["prompt_tokens"], 1000)
-		self.assertEqual(done[0]["completion_tokens"], 310)
-		self.assertEqual(done[0]["model"], "anthropic/claude-sonnet-4.6")
-		self.assertAlmostEqual(result["cost"], 0.021)
-
-
 class TestSilentRerankFailure(FrappeTestCase):
 	QUESTION = "what are the slab rates under section 115BAC(1A)"
 
@@ -604,18 +261,6 @@ class TestSilentRerankFailure(FrappeTestCase):
 		with patch.object(rag_rerank, "scores", return_value=scores):
 			return rag_search.rerank_hits(self.QUESTION, self.retrieved(vector_score))
 
-	def answer_over_the_rerank_path(self, scores: list[float], vector_score: float | None) -> dict:
-		def retrieve_and_rerank(query, **kwargs):
-			return rag_search.rerank_hits(query, self.retrieved(vector_score))
-
-		with (
-			patch.object(settings, "openrouter_key", return_value="key"),
-			patch.object(rag_rerank, "scores", return_value=scores),
-			patch.object(rag_search, "search", side_effect=retrieve_and_rerank),
-			patch.object(rag_answer, "generate", return_value="The slabs are ... [1]"),
-		):
-			return rag_answer.answer(self.QUESTION, rerank=True, allowed_projects=["PRJ"])
-
 	def test_an_all_zero_verdict_keeps_the_fusion_order(self):
 		hits = self.rerank([0.0, 0.0])
 		self.assertEqual([hit.title for hit in hits], ["I. INCOME TAX RATES", "II. SURCHARGE"])
@@ -627,30 +272,3 @@ class TestSilentRerankFailure(FrappeTestCase):
 	def test_a_real_ranking_still_reorders(self):
 		hits = self.rerank([2.0, 9.0])
 		self.assertEqual([hit.title for hit in hits], ["II. SURCHARGE", "I. INCOME TAX RATES"])
-
-	def test_the_answer_is_not_refused_when_the_reranker_zeroes_a_hit_the_corpus_answers(self):
-		result = self.answer_over_the_rerank_path([0.0, 0.0], vector_score=0.61)
-
-		self.assertFalse(result["refused"])
-		self.assertEqual(len(result["citations"]), 2)
-
-	def test_an_overruled_rerank_reports_no_score_rather_than_zero(self):
-		result = self.answer_over_the_rerank_path([0.0, 0.0], vector_score=0.61)
-
-		self.assertTrue(all(citation["rerank_score"] is None for citation in result["citations"]))
-
-	def test_a_genuinely_uncovered_question_is_still_refused(self):
-		result = self.answer_over_the_rerank_path([0.0, 0.0], vector_score=0.39)
-
-		self.assertTrue(result["refused"])
-		self.assertEqual(result["citations"], [])
-
-	def test_a_working_reranker_can_still_refuse(self):
-		weak = [
-			make_hit(rerank_score=1.0, vector_score=0.31),
-			make_hit("Other", rerank_score=0.5, vector_score=0.30),
-		]
-		with patch.object(rag_search, "search", return_value=weak):
-			result = rag_answer.answer("what is the capital of Mongolia", allowed_projects=["PRJ"])
-
-		self.assertTrue(result["refused"])

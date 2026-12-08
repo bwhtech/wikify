@@ -2,29 +2,13 @@
 # For license information, please see license.txt
 
 """Slice 10 — project hierarchy: the Wikify Project DocType guards, the denormalized
-import_count + project_name, and the project-scoped Explore filter.
+import_count + project_name.
 """
 
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.api import explore as explore_api
 from wikify.api import projects as projects_api
-from wikify.engine import store
-from wikify.engine.loader.sectionizer import Section
-from wikify.seed import seed_section_types
-
-
-def _sec(title, ptype):
-	return Section(
-		title=title,
-		level=1,
-		hierarchy_path=[title],
-		page_start=1,
-		page_end=1,
-		markdown=f"body of {title}",
-		section_type=ptype,
-	)
 
 
 class TestProjects(FrappeTestCase):
@@ -73,26 +57,3 @@ class TestProjects(FrappeTestCase):
 		projects_api.create_project("Alpha")
 		names = [row["project_name"] for row in projects_api.list_projects()]
 		self.assertEqual(names, sorted(names, key=str.casefold))
-
-	def test_explore_scopes_to_project(self):
-		"""type_summary / sections_by_type honour the project filter via denormalized docs."""
-		seed_section_types()
-		proj = projects_api.create_project("Scoped Explore")
-		sd = frappe.get_doc({"doctype": "Source Document", "title": "Scoped Doc", "project": proj}).insert(
-			ignore_permissions=True
-		)
-		store.replace_sections(sd.name, [_sec("Alpha", "clinical_protocols")])
-
-		summary = explore_api.type_summary(project=proj)
-		narrative = next((t for t in summary if t["type_name"] == "clinical_protocols"), None)
-		self.assertIsNotNone(narrative)
-		self.assertEqual(narrative["count"], 1)
-
-		groups = explore_api.sections_by_type("clinical_protocols", project=proj)
-		self.assertEqual(len(groups), 1)
-		self.assertEqual(groups[0]["source_document"], sd.name)
-
-		# A different project sees none of it.
-		other = projects_api.create_project("Empty Project")
-		empty = explore_api.sections_by_type("clinical_protocols", project=other)
-		self.assertEqual(empty, [])

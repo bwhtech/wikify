@@ -76,10 +76,6 @@ DEFAULT_TITLES = {
 		"This page became a picture only",
 		"We kept the page as an image. Text inside the picture is not searchable.",
 	),
-	"section_other_type": (
-		"This section has no type",
-		"The classifier could not place this section in any type, so it will not show up when you filter by type.",
-	),
 }
 
 QUESTIONS = {
@@ -87,9 +83,7 @@ QUESTIONS = {
 	"page_vision_failed": "Which version of this page should go to the wiki?",
 	"page_image_only": "Is the picture enough, or do you need the text from it?",
 	"section_lint": "How should we fix this page?",
-	"section_other_type": "What kind of section is this?",
 	"doc_vision_failed": "Try the vision pass again on these pages?",
-	"doc_unclassified": "Classify the sections now?",
 }
 
 SOURCE_LABELS = {

@@ -92,7 +92,7 @@ function submit() {
 						placeholder="e.g. This is a surgical manual. Prefer British spelling. Always say 'anaesthesia', never 'anesthesia'."
 					/>
 					<p class="mt-1.5 text-p-sm text-ink-gray-5">
-						Passed to every AI step (cleanup, re-parse, classification) and the
+						Passed to every AI step (cleanup, re-parse, page planning) and the
 						assistant. Steer terminology, audience, and house style. Blank is fine.
 					</p>
 				</div>

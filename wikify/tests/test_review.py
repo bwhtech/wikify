@@ -12,7 +12,7 @@ from wikify.engine.review import assist, preview, rules
 from wikify.engine.review.suggestions import alternative
 from wikify.jobs import review as review_job
 from wikify.tests import _cleanup
-from wikify.tests.test_ask_history import make_project, make_user
+from wikify.tests._projects import make_project, make_user
 
 THRESHOLD = 0.70
 CLEAN_TABLE = "| a | b |\n|---|---|\n| 1 | 2 |"
@@ -51,7 +51,6 @@ def section(name, **values):
 		"page_end": 1,
 		"is_group": 0,
 		"include_in_wiki": 1,
-		"section_type": "clinical_protocols",
 		"markdown": "Body",
 		"wiki_document": f"wiki-{name}",
 		"content": "Body",
@@ -60,7 +59,7 @@ def section(name, **values):
 
 
 def detect(pages, sections=()):
-	return rules.detect("doc", pages, list(sections), THRESHOLD, "other")
+	return rules.detect("doc", pages, list(sections), THRESHOLD)
 
 
 def codes(issues):
@@ -96,7 +95,7 @@ class TestReviewRules(FrappeTestCase):
 
 		(found,) = detect([page(n, remediation_notes="vlm failed: timeout") for n in range(1, 13)])
 		with patch("wikify.engine.review.suggestions.llm.has_openrouter", return_value=True):
-			(retry,) = suggestions_for(found, None, None, [])
+			(retry,) = suggestions_for(found, None, None)
 		self.assertEqual((retry["id"], retry["recommended"]), ("retry_vision", True))
 
 	def test_few_vision_failures_stay_per_page(self):
@@ -126,15 +125,6 @@ class TestReviewRules(FrappeTestCase):
 	def test_lint_reads_the_wiki_page_not_the_section(self):
 		self.assertEqual(detect([page(1)], [section("intro", markdown=BROKEN_TABLE)]), [])
 		self.assertEqual(detect([page(1)], [section("intro", content=BROKEN_TABLE, wiki_document=None)]), [])
-
-	def test_mostly_untyped_sections_group_into_one_document_item(self):
-		sections = [section(f"s{n}", section_type="other", page_start=n + 3) for n in range(4)]
-		(found,) = detect([page(1)], sections)
-		self.assertEqual((found["code"], found["first_page"]), ("doc_unclassified", 3))
-
-	def test_a_single_untyped_section_is_its_own_item(self):
-		sections = [section(f"s{n}") for n in range(6)] + [section("odd", section_type="other")]
-		self.assertEqual(codes(detect([page(1)], sections)), ["section_other_type"])
 
 	def test_a_page_shared_by_two_sections_names_the_other_as_also_on(self):
 		low = page(1, canonical_composite=0.5)
@@ -222,9 +212,6 @@ class ReviewFixture(FrappeTestCase):
 					markdown=CLEAN_TABLE,
 				)
 			],
-		)
-		frappe.db.set_value(
-			"Source Section", {"source_document": self.sd.name}, "section_type", "clinical_protocols"
 		)
 		space = generate_wiki(
 			self.sd.name,

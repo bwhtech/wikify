@@ -11,18 +11,13 @@ from frappe.utils import now_datetime
 from wikify.agent import session
 from wikify.agent.context import Ctx, resolve_attachments
 from wikify.agent.loop import AgentRunner, cancel_key, request_cancel
-from wikify.agent.tools.read import (
-	_list_section_types,
-	_read_page,
-	_search_sections,
-	read_history,
-)
+from wikify.agent.tools.read import _read_page, read_history
 from wikify.agent.tools.wiki import _read_wiki_tree
 from wikify.api import agent as agent_api
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.tests import _cleanup
-from wikify.tests.test_ask_history import make_project
+from wikify.tests._projects import make_project
 
 
 def _sec(title, level, path, p_start, p_end):
@@ -236,11 +231,6 @@ class TestAgent(FrappeTestCase):
 		enq.assert_called_once()
 		self.assertEqual(frappe.db.get_value("Wikify Agent Session", result["session_id"], "is_running"), 1)
 
-	def _first_section(self):
-		return frappe.get_all(
-			"Source Section", filters={"source_document": self.sd.name}, order_by="lft asc", limit=1
-		)[0].name
-
 	def test_read_page_uses_attached_document(self):
 		frappe.get_doc(
 			{
@@ -255,28 +245,6 @@ class TestAgent(FrappeTestCase):
 		out = _read_page(ctx, {"page_no": 1})
 		self.assertIn("Canonical page one body.", out)
 		self.assertIn("Page 1", out)
-
-	def _make_type(self, **kwargs):
-		tname = f"t_{frappe.generate_hash(length=6)}"
-		kwargs.setdefault("label", f"Test Type {tname}")
-		doc = frappe.get_doc({"doctype": "Section Type", "type_name": tname, **kwargs}).insert(
-			ignore_permissions=True
-		)
-		self.addCleanup(frappe.db.delete, "Section Type", {"name": tname})
-		return doc
-
-	def test_list_section_types_lists_taxonomy(self):
-		st = self._make_type()
-		out = _list_section_types(Ctx(session="x", user="Administrator"), {})
-		self.assertIn(st.type_name, out)
-
-	def test_search_sections_by_type_spans_documents(self):
-		st = self._make_type()
-		name = self._first_section()
-		frappe.db.set_value("Source Section", name, "section_type", st.type_name)
-		out = _search_sections(Ctx(session="x", user="Administrator"), {"section_type": st.type_name})
-		self.assertIn("1. Alpha", out)
-		self.assertIn(self.sd.name, out)
 
 	def test_explicit_bad_document_falls_back_to_attached(self):
 		ctx = Ctx(session="x", user="Administrator", source_document=self.sd.name)
@@ -380,116 +348,32 @@ class TestAgent(FrappeTestCase):
 		self.assertEqual(errors, [messages[0].content])
 		self.assertEqual(len(error_logs), 1)
 
-
-class TestSearchSectionsRecall(FrappeTestCase):
-	def setUp(self):
-		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Recall Test"}).insert(
-			ignore_permissions=True
-		)
-		self.addCleanup(_cleanup.delete_document, self.sd.name)
-		_cleanup.register_session_sweep(self)
-		self.section_type = self._make_type(
-			label=f"Staff Roles {frappe.generate_hash(length=6)}",
-			description="Job descriptions and role profiles — one section per post.",
-		)
-		titles = [
-			"Job Description — Ward Sister",
-			"Job Description — Staff Nurse (Band 5)",
-			"Job Description — Healthcare Assistant",
-		]
-		store.replace_sections(
-			self.sd.name,
-			[_sec("Roles and Responsibilities", 1, ["Roles and Responsibilities"], 1, 1)]
-			+ [
-				_sec(title, 2, ["Roles and Responsibilities", title], page, page)
-				for page, title in enumerate(titles, start=2)
-			],
-		)
-		for row in frappe.get_all(
-			"Source Section", filters={"source_document": self.sd.name, "level": 2}, pluck="name"
-		):
-			frappe.db.set_value("Source Section", row, "section_type", self.section_type.type_name)
-
-	def _make_type(self, **kwargs):
-		type_name = f"t_{frappe.generate_hash(length=6)}"
-		kwargs.setdefault("label", f"Test Type {type_name}")
-		doc = frappe.get_doc({"doctype": "Section Type", "type_name": type_name, **kwargs}).insert(
-			ignore_permissions=True
-		)
-		self.addCleanup(_cleanup.delete_section_type, type_name)
-		return doc
-
-	def _search(self, **args):
-		return _search_sections(Ctx(session="x", user="Administrator"), args)
-
-	def test_plural_query_matches_singular_titles(self):
-		out = self._search(section_type=self.section_type.type_name, query="job descriptions")
-		self.assertIn("Ward Sister", out)
-		self.assertIn("Staff Nurse", out)
-		self.assertIn("Healthcare Assistant", out)
-		self.assertNotIn("no sections", out.lower())
-
-	def test_unmatched_query_returns_everything_and_says_so(self):
-		out = self._search(section_type=self.section_type.type_name, query="aardvark husbandry")
-		self.assertIn("IGNORED", out)
-		self.assertIn("3 section(s)", out)
-		self.assertIn("Ward Sister", out)
-
-	def test_empty_type_reads_as_empty_not_as_a_filter_miss(self):
-		empty_type = self._make_type()
-		out = self._search(section_type=empty_type.type_name, source_document=self.sd.name)
-		self.assertIn("no sections in", out)
-		self.assertIn(self.section_type.type_name, out)
-
-	def test_project_title_resolves_to_its_id(self):
-		project = frappe.get_doc(
-			{"doctype": "Wikify Project", "project_name": f"Recall Corpus {frappe.generate_hash(length=6)}"}
-		).insert(ignore_permissions=True)
-		self.addCleanup(_cleanup.delete_project, project.name)
-		frappe.db.set_value("Source Document", self.sd.name, "project", project.name)
-
-		out = self._search(section_type=self.section_type.type_name, project=project.project_name)
-		self.assertIn(project.name, out)
-		self.assertIn("Ward Sister", out)
-
-	def test_unresolvable_project_says_the_scope_was_dropped(self):
-		out = self._search(section_type=self.section_type.type_name, project="No Such Corpus")
-		self.assertIn("matches no project", out)
-		self.assertIn("Ward Sister", out)
-
-	def test_unknown_type_names_near_matches(self):
-		out = self._search(section_type="job_description")
-		self.assertIn("not a Section Type", out)
-		self.assertIn(self.section_type.type_name, out)
-
-	def test_agent_loop_sees_the_count_for_the_failing_question(self):
-		sess = session.get_or_create(None, user="Administrator", scope="global")
-		session.append_message(
-			sess.name, "user", "How many job descriptions are in this project?", status="done"
-		)
-		session.set_running(sess.name, True)
+	def test_ask_clarification_ends_turn(self):
+		sess = self._make_session()
 		fake = FakeLLM(
 			[
 				[
 					_tool_chunk(
-						0,
-						"call_1",
-						"search_sections",
-						'{"section_type": "%s", "query": "job descriptions"}' % self.section_type.type_name,
+						0, "c1", "ask_clarification", '{"question": "Which page?", "options": ["1", "2"]}'
 					)
-				],
-				[_text_chunk("There are 3 job descriptions.")],
+				]
 			]
 		)
-		with patch("wikify.agent.llm.complete_with_tools", fake):
+		events = []
+		with (
+			patch("wikify.agent.llm.complete_with_tools", fake),
+			patch("frappe.publish_realtime", lambda event, *a, **k: events.append(event)),
+		):
 			AgentRunner(sess.name, "Administrator").run()
-		tool_result = frappe.get_all(
+		self.assertTrue(any(e.startswith("wikify_agent_clarify") for e in events))
+		clar = frappe.get_all(
 			"Wikify Agent Message",
-			filters={"session": sess.name, "role": "tool"},
-			pluck="content",
-		)[0]
-		self.assertIn("3 of 3 section(s)", tool_result)
-		self.assertIn("Ward Sister", tool_result)
+			filters={"session": sess.name, "role": "assistant", "status": "clarification"},
+			fields=["content"],
+		)
+		self.assertEqual(len(clar), 1)
+		self.assertIn("Which page?", clar[0].content)
+		self.assertEqual(len(fake.calls), 1)
 
 
 class TestAgentHistoryWindow(FrappeTestCase):

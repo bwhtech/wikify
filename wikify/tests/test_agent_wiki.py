@@ -12,8 +12,8 @@ from wikify.api import review as review_api
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.tests import _cleanup
-from wikify.tests.test_agent_write import FakeLLM, _text_chunk, _tool_chunk
-from wikify.tests.test_ask_history import make_project
+from wikify.tests._projects import make_project
+from wikify.tests.test_agent import FakeLLM, _text_chunk, _tool_chunk
 
 
 def section(title, path, start, end, markdown):
@@ -179,12 +179,6 @@ class TestAgentWikiTools(FrappeTestCase):
 		self.assertFalse(frappe.db.exists("Wiki Document", self.page["Beta"]))
 		outcomes = [d["outcome"] for d in review_api.get_review(self.imp.name)["reviewed"]]
 		self.assertIn("Deleted the page 'Beta'", outcomes)
-
-	def test_set_section_type_tags_the_section_behind_the_page(self):
-		out = wiki._set_section_type(self.ctx, {"wiki_document": self.page["Beta"], "section_type": "nope"})
-		self.assertIn("Unknown section type", out)
-		wiki._set_section_type(self.ctx, {"wiki_document": self.page["Beta"], "section_type": ""})
-		self.assertIsNone(frappe.db.get_value("Source Section", {"title": "Beta"}, "section_type"))
 
 	def test_an_attached_wiki_page_gives_its_text_and_document(self):
 		resolved = resolve_attachments([{"type": "wiki_page", "name": self.page["Beta"]}])

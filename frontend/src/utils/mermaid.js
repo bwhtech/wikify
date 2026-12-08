@@ -49,10 +49,8 @@ function formatFailure(source, message) {
 }
 
 /**
- * Find mermaid blocks inside `root` and replace each with its SVG. Handles both the
- * browser `marked` output (`<pre><code class="language-mermaid">`, used by
- * MarkdownPreview) and the wiki renderer's server-side output (`<pre class="mermaid">`,
- * used by WikiPreview) so the same util covers both previews.
+ * Find mermaid blocks inside `root` and replace each with its SVG. Handles both
+ * `<pre><code class="language-mermaid">` and the wiki renderer's `<pre class="mermaid">`.
  * Idempotent per element; a block that cannot render shows its source plus an error chip.
  */
 export async function renderMermaidIn(root) {

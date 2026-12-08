@@ -283,13 +283,6 @@ class TestSectionInvalidation(FrappeTestCase):
 
 		upsert.assert_called_once_with([section])
 
-	def test_retagging_a_section_reindexes_it(self):
-		section = self.section_named("2. Beta")
-		with invalidation_live(), patch("wikify.rag.index.upsert_sections") as upsert:
-			store.set_section_type(section, None)
-
-		upsert.assert_called_once_with([section])
-
 	def test_a_bulk_pass_that_rebuilds_the_tree_itself_reindexes_nothing_per_section(self):
 		section = self.section_named("1. Alpha")
 		with (
