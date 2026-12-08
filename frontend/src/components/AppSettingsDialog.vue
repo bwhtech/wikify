@@ -67,7 +67,7 @@ const MODEL_FIELDS = [
 		label: "Judge",
 		info: "Grades each reading. Use a different model from Vision, so it does not grade its own work.",
 	},
-	{ key: "classifier_model", label: "Classifier", info: "Sorts sections into types." },
+	{ key: "outline_model", label: "Outline", info: "Decides which sections become wiki pages." },
 ];
 
 const SCORING_SECTIONS = [
@@ -116,10 +116,7 @@ const SCORING_SECTIONS = [
 	},
 	{
 		label: "Workers",
-		fields: [
-			{ key: "remediation_workers", label: "Remediation workers" },
-			{ key: "classify_workers", label: "Classify workers" },
-		],
+		fields: [{ key: "remediation_workers", label: "Remediation workers" }],
 	},
 ];
 const NUMBER_FIELDS = SCORING_SECTIONS.flatMap((section) => section.fields);

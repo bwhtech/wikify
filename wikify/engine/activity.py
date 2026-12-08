@@ -7,7 +7,6 @@ logged before events existed fold into one "Earlier activity" run."""
 from __future__ import annotations
 
 import json
-from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -19,7 +18,6 @@ SKIPPED = {"parse.context", "import.retry"}
 
 KIND_OF_EVENT = {
 	"parse.start": "import",
-	"classify.start": "classify",
 	"vision.start": "vision",
 	"build.done": "build",
 	"build.error": "build",
@@ -36,7 +34,6 @@ GROUPED_KINDS = {"review", "assistant", "legacy"}
 STAGE_LABELS = {
 	"parse": "Reading pages",
 	"remediate": "Improving pages",
-	"classify": "Sorting sections",
 	"generate": "Building the wiki",
 	"review": "Review",
 	"assistant": "Assistant",
@@ -51,7 +48,6 @@ class Context:
 	status: str
 	fixing: bool = False
 	full_name: Callable[[str], str] = str
-	type_label: Callable[[str], str] = lambda slug: sentence(slug)
 
 
 @dataclass
@@ -134,13 +130,11 @@ def find_run(runs: list[Run], by_id: dict[str, Run], row: dict) -> Run:
 
 def run_state(run: Run, ctx: Context, latest_job: bool, latest_of_kind: bool) -> str:
 	"""`running`, `failed` or `done`."""
-	if run.has("import.error", "build.error", "classify.error", "vision.error"):
+	if run.has("import.error", "build.error", "vision.error"):
 		return "failed"
 	if run.kind in ("import", "build") and latest_job and ctx.status == "Processing":
 		return "running"
 	fresh = ctx.now - to_datetime(run.entries[-1]["creation"]) < STALE_AFTER
-	if run.kind == "classify" and latest_of_kind and not run.has("classify.done") and fresh:
-		return "running"
 	if run.kind == "vision" and latest_of_kind and not run.has("vision.done") and fresh:
 		return "running"
 	if run.kind == "fix_all" and latest_of_kind and ctx.fixing:
@@ -154,7 +148,6 @@ def run_title(run: Run, imports: int) -> str:
 	if run.kind == "assistant":
 		return "Assistant edits" if len(run.entries) > 1 else "Assistant edit"
 	return {
-		"classify": "Sorted sections again",
 		"vision": "Ran the vision pass again",
 		"build": "Built the wiki again",
 		"fix_all": "Ran Auto-fix",
@@ -174,7 +167,6 @@ def import_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 		read_stage(run),
 		improve_stage(run),
 		sections_stage(run, parsed),
-		sort_stage(run, ctx, parsed),
 		build_stage(run),
 	]
 	if built or parsed:
@@ -287,41 +279,6 @@ def sections_stage(run: Run, parsed: dict) -> dict:
 	}
 
 
-def sort_stage(run: Run, ctx: Context, parsed: dict | None = None) -> dict:
-	sections = run.all("classify.section")
-	done = (run.first("classify.done") or {}).get("meta", {})
-	by_type = done.get("by_type") or dict(Counter(section["section_type"] for section in sections))
-	count = done.get("sections", len(sections))
-	types = sorted(by_type.items(), key=lambda item: (-item[1], ctx.type_label(item[0])))
-	total = sections[-1].get("total") if sections else None
-	titles = (
-		f"Sorted {plural(count, 'section')} into {plural(len(types), 'type')}"
-		if run.kind == "classify"
-		else f"Sorted sections into {plural(len(types), 'type')}",
-		"Sorting sections",
-		"Sort the sections",
-		"Could not sort the sections",
-	)
-	return {
-		"key": "sort",
-		"icon": "sort",
-		"titles": titles,
-		"finished": run.has("classify.done"),
-		"end": last_time(run, "classify.done", "classify.section"),
-		"progress": {"done": len(sections), "total": total} if total else None,
-		"detail": {
-			"type": "types",
-			"types": [{"label": ctx.type_label(slug), "count": number} for slug, number in types],
-			"sections": [
-				{"title": section["title"], "type": ctx.type_label(section["section_type"])}
-				for section in sections
-			],
-		}
-		if types
-		else None,
-	}
-
-
 def build_stage(run: Run) -> dict:
 	done = (run.first("build.done") or {}).get("meta", {})
 	pages, groups = done.get("pages"), done.get("groups")
@@ -338,11 +295,7 @@ def build_stage(run: Run) -> dict:
 def sequence(run: Run, stages: list[dict], state: str, retry: bool = False) -> list[dict]:
 	"""Steps up to the first unfinished stage are done. That one is running or failed,
 	and the rest wait. A run that just stopped drops the stages it never reached."""
-	error = (
-		(run.last("import.error", "build.error", "classify.error", "vision.error") or {})
-		.get("meta", {})
-		.get("error")
-	)
+	error = (run.last("import.error", "build.error", "vision.error") or {}).get("meta", {}).get("error")
 	steps = []
 	start = run.entries[0]["creation"]
 	current = next((index for index, stage in enumerate(stages) if not stage["finished"]), None)
@@ -401,10 +354,6 @@ def sequence(run: Run, stages: list[dict], state: str, retry: bool = False) -> l
 
 
 # --- Other runs ---------------------------------------------------------------------
-
-
-def classify_steps(run: Run, ctx: Context, state: str) -> list[dict]:
-	return sequence(run, [sort_stage(run, ctx)], state)
 
 
 def vision_steps(run: Run, ctx: Context, state: str) -> list[dict]:
@@ -548,7 +497,6 @@ def legacy_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 
 KINDS = {
 	"import": import_steps,
-	"classify": classify_steps,
 	"vision": vision_steps,
 	"build": build_steps,
 	"fix_all": fix_all_steps,

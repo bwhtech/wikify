@@ -315,35 +315,10 @@ def set_section_markdown(
 	events.section_content_changed([name])
 
 
-def get_section_taxonomy() -> list[str]:
-	return frappe.get_all("Section Type", pluck="type_name", order_by="is_other asc, creation asc")
-
-
 def count_top_sections(source_document: str) -> int:
 	return frappe.db.count(
 		"Source Section", {"source_document": source_document, "parent_source_section": ("is", "not set")}
 	)
-
-
-def get_sections_to_classify(source_document: str) -> list[dict]:
-	return frappe.get_all(
-		"Source Section",
-		filters={"source_document": source_document},
-		fields=["name", "title", "markdown"],
-		order_by="lft asc",
-	)
-
-
-def set_section_type(name: str, section_type: str | None) -> None:
-	set_section_types({name: section_type})
-
-
-def set_section_types(types: dict[str, str | None]) -> None:
-	from wikify.rag import events
-
-	for name, section_type in types.items():
-		frappe.db.set_value("Source Section", name, "section_type", section_type, update_modified=False)
-	events.section_content_changed(list(types))
 
 
 def resolve_parent_indexes(sections) -> list[int | None]:
@@ -384,7 +359,6 @@ def replace_sections(source_document: str, sections) -> int:
 				doc.parent_source_section = None if parent_index is None else names[parent_index]
 				doc.is_group = 1 if idx in group_indexes else 0
 				doc.title = sec.title
-				doc.section_type = sec.section_type
 				doc.level = sec.level
 				doc.hierarchy_path = " > ".join(sec.hierarchy_path)
 				doc.page_start = sec.page_start
@@ -517,7 +491,6 @@ def get_review_sections(source_document: str) -> list[dict]:
 			"page_end",
 			"is_group",
 			"include_in_wiki",
-			"section_type",
 			"markdown",
 			"wiki_document",
 		],
@@ -565,10 +538,6 @@ def set_wiki_content(wiki_document: str, content: str) -> str:
 	doc.content = content
 	doc.save(ignore_permissions=True)
 	return doc.content
-
-
-def get_other_section_type() -> str | None:
-	return frappe.db.get_value("Section Type", {"is_other": 1}, "name")
 
 
 def get_review_decisions(source_document: str) -> list[dict]:

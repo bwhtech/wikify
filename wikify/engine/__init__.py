@@ -16,17 +16,15 @@ from pathlib import Path
 import fitz  # PyMuPDF
 
 from wikify.engine import images, llm, pdf_utils, settings, store
-from wikify.engine.classify import classify_document
 from wikify.engine.finalize import finalize_document
 from wikify.engine.generate import generate_wiki
 from wikify.engine.parsers import pymupdf as baseline
 from wikify.engine.remediate import remediate_pdf
 from wikify.engine.reparse import reparse_page
-from wikify.engine.sectionize import rebuild_and_classify, sectionize_document
+from wikify.engine.sectionize import rebuild_sections, sectionize_document
 from wikify.engine.verify import score_page
 
 __all__ = [
-	"classify_document",
 	"finalize_document",
 	"generate_wiki",
 	"parse_pdf",
@@ -53,9 +51,9 @@ def parse_pdf(
 	Returns the Source Document name. `progress_cb(done, total)`,
 	`page_cb(page_no, total, kind, score, metrics)`, and `stage_cb(label)` are optional
 	hooks the parse job uses to stream progress + per-page log lines (with cost) + the
-	post-page-loop phase labels (sectionize / classify, which otherwise leave the bar
-	pinned at the last page); the headless `bench execute` path passes none and still
-	scores + sections + classifies + persists everything.
+	post-page-loop phase label (sectionize, which otherwise leaves the bar pinned at the
+	last page); the headless `bench execute` path passes none and still scores + sections
+	+ persists everything.
 	"""
 	pdf_path = str(pdf_path)
 	title = title or Path(pdf_path).stem
@@ -115,13 +113,12 @@ def parse_pdf(
 		store.set_page_count(sd, total)
 		store.set_mean_score(sd, round(sum(composites) / len(composites), 3) if composites else None)
 
-	# Build the section tree over the (baseline == canonical at parse time) markdown,
-	# then tag each section with a Section Type (eager classify; no key → all "other").
+	# Build the section tree over the (baseline == canonical at parse time) markdown.
 	# Skipped when the caller will remediate first (remediation rebuilds over the cleaned
-	# canonical markdown), so the tree + classify pass runs once, not twice.
+	# canonical markdown), so the tree is built once, not twice.
 	if sectionize:
 		llm.reset_metrics()
-		rebuild_and_classify(sd, pdf_path, stage_cb, project_context=project_context)
+		rebuild_sections(sd, pdf_path, stage_cb, project_context=project_context)
 		doc_cost += store.cost_of(llm.get_metrics())
 	store.add_document_cost(sd, doc_cost)
 	return sd

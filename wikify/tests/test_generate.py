@@ -370,7 +370,7 @@ class TestWikiGenerate(FrappeTestCase):
 		self._build_draft()
 		sections = store.get_review_sections(self.sd.name)
 		scope = next(s for s in sections if s.title == "1.2 Scope")
-		detector = rules.Detector(self.sd.name, [], sections, 0.7, None)
+		detector = rules.Detector(self.sd.name, [], sections, 0.7)
 
 		self.assertEqual(detector._owner(2).wiki_document, scope.wiki_document)
 

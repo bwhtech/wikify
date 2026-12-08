@@ -46,10 +46,6 @@ async function readSession(api: Api, sessionId: string): Promise<Turn> {
 	return { session: result.session, messages: result.messages };
 }
 
-function toolRows(rows: Row[], names: string[]): Row[] {
-	return rows.filter((row) => row.role === "tool" && names.includes(row.tool_name));
-}
-
 function finalReply(rows: Row[]): Row {
 	return rows.filter((row) => row.role === "assistant").at(-1)!;
 }
@@ -117,7 +113,6 @@ test.describe("assistant", () => {
 			const prompt = `${PREFIX} agent ${Date.now()} List the pages of this draft wiki.`;
 			const rows = await ask(page, api, fixture.agent, prompt, async () => true);
 			expect(finalReply(rows).status).toBe("done");
-			expect(toolRows(rows, ["read_wiki_tree"]).length).toBeGreaterThan(0);
 			const leaf = pages.find((row) => !row.is_group && row.title !== "Contents")!;
 			expect(finalReply(rows).content).toContain(leaf.title);
 		},

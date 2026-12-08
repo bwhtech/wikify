@@ -1,14 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import {
-	Badge,
-	Button,
-	FormControl,
-	LoadingIndicator,
-	TextInput,
-	toast,
-	useCall,
-} from "frappe-ui";
+import { Badge, Button, LoadingIndicator, TextInput, toast, useCall } from "frappe-ui";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
 import { setPage, setWikiPage } from "@/data/agentContext";
@@ -35,7 +27,6 @@ const location = computed(() =>
 );
 
 const choice = ref(null);
-const value = ref("");
 const reread = reactive({ instruction: "", running: false, error: "" });
 
 watch(issue, (found, before) => {
@@ -45,7 +36,6 @@ watch(issue, (found, before) => {
 		? "reparse"
 		: found?.suggestions.find((s) => s.recommended)?.id ?? null;
 	reread.error = "";
-	value.value = "";
 	if (found) emit("loaded", found);
 	attachAgentContext(found);
 });
@@ -53,9 +43,7 @@ watch(issue, (found, before) => {
 const fixes = computed(() => issue.value?.suggestions || []);
 const chosen = computed(() => fixes.value.find((s) => s.id === choice.value));
 watch(choice, (id) => emit("choose", id || ""));
-const canApply = computed(
-	() => chosen.value && !chosen.value.on_request && (!chosen.value.options || value.value)
-);
+const canApply = computed(() => chosen.value && !chosen.value.on_request);
 const latest = computed(() => issue.value?.history[0]);
 const settledText = computed(() => {
 	if (!latest.value || latest.value.action === "accepted") return "Marked as fine";
@@ -79,7 +67,6 @@ async function apply() {
 	if (!canApply.value) return;
 	const result = await run(applyCall, {
 		suggestion: choice.value,
-		value: value.value,
 		fingerprint: issue.value.fingerprint,
 	});
 	if (result) emit("applied", result);
@@ -213,16 +200,6 @@ function attachAgentContext(found) {
 								size="sm"
 							/>
 						</button>
-						<div v-if="fix.id === choice && fix.options" class="w-56 pt-1 pb-1 pl-7">
-							<FormControl
-								v-model="value"
-								type="select"
-								size="sm"
-								label="Page type"
-								placeholder="Choose a type"
-								:options="fix.options.map((o) => ({ label: o, value: o }))"
-							/>
-						</div>
 						<div
 							v-if="fix.id === choice && fix.on_request"
 							class="space-y-1.5 pt-1 pb-1 pl-7"

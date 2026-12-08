@@ -23,7 +23,7 @@ def resolve_model(explicit: str | None = None, project: str | None = None) -> st
 
 def agent_models() -> list[str]:
 	models = [settings.get("agent_model") or DEFAULT_AGENT_MODEL]
-	for field in ("judge_model", "cleanup_model", "classifier_model", "vlm_model"):
+	for field in ("judge_model", "cleanup_model", "outline_model", "vlm_model"):
 		model = settings.get(field)
 		if model and model not in models:
 			models.append(model)

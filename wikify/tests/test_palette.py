@@ -5,7 +5,7 @@ from frappe.tests.utils import FrappeTestCase
 
 from wikify.api import palette
 from wikify.api import projects as projects_api
-from wikify.tests.test_ask_history import make_user
+from wikify.tests._projects import make_user
 
 OTHER_USER = "palette-other@example.com"
 

@@ -31,11 +31,6 @@ _TOOL_LAYERS = {
 	"move_wiki_page": ["wiki"],
 	"create_wiki_page": ["wiki"],
 	"delete_wiki_page": ["wiki"],
-	"set_section_type": ["tree"],
-	"reclassify": ["tree"],
-	"create_section_type": ["taxonomy"],
-	"rename_section_type": ["taxonomy"],
-	"merge_section_types": ["taxonomy", "tree"],
 }
 
 # No-op guard (Builder's `claims_unbacked_action`): the model narrates a mutating action
@@ -43,12 +38,11 @@ _TOOL_LAYERS = {
 # verbs that map to a real write tool to avoid false positives on benign phrasing.
 _UNBACKED_CLAIM_RE = re.compile(
 	r"\bI(?:'ve| have)\s+(?:now\s+|just\s+|already\s+)?"
-	r"(?:moved|renamed|re-?tagged|re-?parsed|re-?classified|rewrote|edited|deleted|embedded|"
-	r"toggled|set the (?:section )?type|created the (?:section )?type)\b",
+	r"(?:moved|renamed|re-?parsed|rewrote|edited|deleted|embedded|toggled)\b",
 	re.IGNORECASE,
 )
 _NO_OP_NUDGE = (
-	"You described performing an action (moving, renaming, retagging, re-parsing, etc.) "
+	"You described performing an action (moving, renaming, re-parsing, etc.) "
 	"but did not call any tool, so nothing actually changed. If the user asked for that "
 	"change, call the appropriate tool now to make it real. If no change was requested, "
 	"correct yourself and do not claim one."

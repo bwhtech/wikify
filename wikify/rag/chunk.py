@@ -16,7 +16,6 @@ SECTION_FIELDS = [
 	"name",
 	"source_document",
 	"title",
-	"section_type",
 	"hierarchy_path",
 	"page_start",
 	"page_end",
@@ -33,7 +32,6 @@ class Chunk:
 	project: str
 	text: str
 	embed_text: str
-	section_type: str | None
 	hierarchy_path: str
 	page_start: int
 	page_end: int
@@ -214,7 +212,6 @@ def build_chunks(
 					project=document.get("project") or "",
 					text=text,
 					embed_text=f"{prefix}\n\n{text}" if prefix else text,
-					section_type=row.get("section_type") or None,
 					hierarchy_path=row.get("hierarchy_path") or "",
 					page_start=row.get("page_start") or 0,
 					page_end=row.get("page_end") or 0,
@@ -283,7 +280,6 @@ def chunk_row(item: Chunk, vector: list[float]) -> dict:
 		"project": item.project,
 		"text": item.text,
 		"embed_text": item.embed_text,
-		"section_type": item.section_type,
 		"hierarchy_path": item.hierarchy_path,
 		"page_start": item.page_start,
 		"page_end": item.page_end,

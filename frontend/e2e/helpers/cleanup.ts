@@ -80,7 +80,6 @@ export async function deleteTestProjects(api: Api, prefix: string): Promise<void
 	for (const project of projects) {
 		const imports = await api.getList("Wikify Import", { filters: { project: project.name } });
 		for (const imp of imports) await deleteImport(api, imp.name);
-		await deleteByFilter(api, "Wikify Ask Session", { project: project.name });
 		await deleteByFilter(api, "Wikify Agent Session", { project: project.name });
 		await tryDelete(api, "Wikify Project", project.name);
 	}

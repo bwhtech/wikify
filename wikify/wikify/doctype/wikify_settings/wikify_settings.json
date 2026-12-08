@@ -9,7 +9,7 @@
   "vlm_model",
   "cleanup_model",
   "judge_model",
-  "classifier_model",
+  "outline_model",
   "agent_model",
   "column_break_models",
   "openrouter_api_key",
@@ -22,8 +22,7 @@
   "render_dpi",
   "visual_min_chars",
   "visual_min_drawings",
-  "remediation_workers",
-  "classify_workers"
+  "remediation_workers"
  ],
  "fields": [
   {
@@ -61,9 +60,10 @@
   },
   {
    "default": "google/gemini-3-flash-preview",
-   "fieldname": "classifier_model",
+   "description": "Decides which sections become wiki pages.",
+   "fieldname": "outline_model",
    "fieldtype": "Data",
-   "label": "Classifier Model"
+   "label": "Outline Model"
   },
   {
    "description": "Site-wide default model for the AI assistant. A project can override it on its settings page; blank falls back to a built-in default.",
@@ -144,18 +144,12 @@
    "fieldname": "remediation_workers",
    "fieldtype": "Int",
    "label": "Remediation Workers"
-  },
-  {
-   "default": "8",
-   "fieldname": "classify_workers",
-   "fieldtype": "Int",
-   "label": "Classify Workers"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-06 14:30:00.000000",
+ "modified": "2026-12-08 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Settings",

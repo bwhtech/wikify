@@ -33,7 +33,6 @@ def chunk_schema():
 			pa.field("project", pa.string()),
 			pa.field("text", pa.string()),
 			pa.field("embed_text", pa.string()),
-			pa.field("section_type", pa.string()),
 			pa.field("hierarchy_path", pa.string()),
 			pa.field("page_start", pa.int32()),
 			pa.field("page_end", pa.int32()),

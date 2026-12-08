@@ -12,17 +12,15 @@ from wikify.engine.review.text import DEFAULT_TITLES, QUESTIONS, SOURCE_LABELS, 
 
 DOC_FAILURE_MIN_PAGES = 10
 DOC_FAILURE_MIN_SHARE = 0.2
-UNCLASSIFIED_MIN_SHARE = 0.8
-UNCLASSIFIED_MIN_SECTIONS = 3
 VISION_FAILED = "vlm failed:"
 # Remediation errors worth surfacing even when the page kept its baseline.
 FAILURE_MARKERS = ("vlm failed", "every candidate scored below")
 
 
 def detect(
-	source_document: str, pages: list[dict], sections: list[dict], escalate_threshold: float, other_type: str
+	source_document: str, pages: list[dict], sections: list[dict], escalate_threshold: float
 ) -> list[dict]:
-	detector = Detector(source_document, pages, sections, escalate_threshold, other_type)
+	detector = Detector(source_document, pages, sections, escalate_threshold)
 	return detector.issues()
 
 
@@ -31,12 +29,11 @@ def fingerprint(*parts: str | None) -> str:
 
 
 class Detector:
-	def __init__(self, source_document, pages, sections, escalate_threshold, other_type):
+	def __init__(self, source_document, pages, sections, escalate_threshold):
 		self.source_document = source_document
 		self.pages = pages
 		self.sections = sections
 		self.escalate_threshold = escalate_threshold
-		self.other_type = other_type
 		self.vision_failed = [p for p in pages if is_vision_failed(p)]
 		self.doc_vision_failed = self._is_doc_wide(len(self.vision_failed))
 
@@ -50,8 +47,6 @@ class Detector:
 		issues = []
 		if self.doc_vision_failed:
 			issues.append(self._doc_vision_failed_issue())
-		if self._unclassified_sections() is not None:
-			issues.append(self._doc_unclassified_issue())
 		return issues
 
 	def _page_issue(self, page: dict) -> dict | None:
@@ -97,8 +92,6 @@ class Detector:
 		lint = lint_markdown(section.content) if section.wiki_document else []
 		if lint:
 			return self._lint_issue(section, lint)
-		if self._needs_type(section) and self._unclassified_sections() is None:
-			return self._section_issue_base(section, "section_other_type", "review", "structure", [])
 		return None
 
 	def _lint_issue(self, section: dict, lint: list[dict]) -> dict:
@@ -123,9 +116,9 @@ class Detector:
 				"wiki_document": section.wiki_document,
 			},
 			reasons=match_reasons(reason_texts),
-			signals=[{"label": "Type", "value": section.section_type or "none", "mono": True}],
+			signals=[],
 			pages=page_range(section),
-			fingerprint=fingerprint(section.content, section.section_type),
+			fingerprint=fingerprint(section.content),
 		)
 
 	def _doc_vision_failed_issue(self) -> dict:
@@ -149,42 +142,6 @@ class Detector:
 			pages=[],
 			first_page=min(p.page_no for p in self.vision_failed),
 			fingerprint=fingerprint(*(p.name for p in self.vision_failed)),
-		)
-
-	def _doc_unclassified_issue(self) -> dict:
-		untyped, total = self._unclassified_sections()
-		return issue(
-			code="doc_unclassified",
-			severity="review",
-			category="document",
-			target={"doctype": "Source Document", "name": self.source_document},
-			reasons=[
-				(
-					"Sections have no type yet",
-					f"{untyped} of {total} sections have no type, so classification probably did not run.",
-				)
-			],
-			signals=[{"label": "Untyped sections", "value": f"{untyped} of {total}"}],
-			pages=[],
-			first_page=min(
-				(s.page_start for s in self.sections if self._needs_type(s) and s.page_start), default=None
-			),
-			fingerprint=fingerprint(str(untyped), str(total)),
-		)
-
-	def _unclassified_sections(self) -> tuple[int, int] | None:
-		"""(untyped, total) when most sections are untyped, else None."""
-		candidates = [s for s in self.sections if s.include_in_wiki and not s.is_group]
-		untyped = sum(1 for s in candidates if self._needs_type(s))
-		if untyped < UNCLASSIFIED_MIN_SECTIONS or untyped < UNCLASSIFIED_MIN_SHARE * len(candidates):
-			return None
-		return untyped, len(candidates)
-
-	def _needs_type(self, section: dict) -> bool:
-		return (
-			bool(section.include_in_wiki)
-			and not section.is_group
-			and section.section_type in (None, "", self.other_type)
 		)
 
 	def _is_doc_wide(self, count: int) -> bool:

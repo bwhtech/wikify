@@ -374,7 +374,6 @@ class Section:
 	page_start: int
 	page_end: int
 	markdown: str = ""
-	section_type: str | None = None
 
 
 def sectionize(pages: list[tuple[int, str]], level_map: dict[str, int] | None = None) -> list[Section]:  # noqa: C901

@@ -8,7 +8,7 @@ from frappe.utils.data import cint, flt
 
 from wikify.rag import chunk, embed, evidence, rerank, store
 
-MODES = ("vector", "fts", "hybrid", "filter")
+MODES = ("vector", "fts", "hybrid")
 FTS_COLUMN = "text"
 
 
@@ -31,7 +31,6 @@ RESULT_COLUMNS = [
 	"id",
 	"section",
 	"source_document",
-	"section_type",
 	"hierarchy_path",
 	"page_start",
 	"page_end",
@@ -50,7 +49,6 @@ class Hit:
 	document_title: str
 	title: str
 	text: str
-	section_type: str | None
 	hierarchy_path: str
 	page_start: int
 	page_end: int
@@ -90,25 +88,17 @@ def assert_acl_decision(allowed_projects) -> None:
 
 
 def build_where(
-	project: str | None,
-	source_document: str | None,
-	section_type: str | None,
-	allowed_projects: list[str] | AclDecision,
-	include_title_only: bool = True,
-) -> str | None:
-	clauses = []
-	if not include_title_only:
-		clauses.append("title_only = false")
+	project: str | None, source_document: str | None, allowed_projects: list[str] | AclDecision
+) -> str:
+	clauses = ["title_only = false"]
 	if project:
 		clauses.append(f"project = {store.sql_literal(project)}")
 	if source_document:
 		clauses.append(f"source_document = {store.sql_literal(source_document)}")
-	if section_type:
-		clauses.append(f"section_type = {store.sql_literal(section_type)}")
 	if allowed_projects is not ALL_PROJECTS:
 		allowed = ", ".join(store.sql_literal(name) for name in allowed_projects)
 		clauses.append(f"project IN ({allowed})" if allowed else "1 = 0")
-	return " AND ".join(clauses) if clauses else None
+	return " AND ".join(clauses)
 
 
 def scoped(query, where: str | None):
@@ -158,10 +148,6 @@ def run_hybrid(
 	return scoped(query_builder, where).limit(limit).to_list()
 
 
-def run_filter(table, where: str | None) -> list[dict]:
-	return scoped(table.search().select(RESULT_COLUMNS), where).limit(None).to_list()
-
-
 def row_score(row: dict) -> float:
 	if row.get("_relevance_score") is not None:
 		return float(row["_relevance_score"])
@@ -200,7 +186,7 @@ def expand_to_sections(
 		for section in evidence.get_rows_by_name(
 			"Source Section",
 			list(best),
-			["name", "title", "markdown", "hierarchy_path", "section_type", "source_document"],
+			["name", "title", "markdown", "hierarchy_path", "source_document"],
 		)
 	}
 	documents = {
@@ -237,7 +223,6 @@ def expand_to_sections(
 				or row["source_document"],
 				title=section.get("title") or section_name,
 				text=section.get("markdown") or row.get("text") or "",
-				section_type=section.get("section_type") or None,
 				hierarchy_path=section.get("hierarchy_path") or row.get("hierarchy_path") or "",
 				page_start=row.get("page_start") or 0,
 				page_end=row.get("page_end") or 0,
@@ -297,7 +282,6 @@ def search(
 	*,
 	project: str | None = None,
 	source_document: str | None = None,
-	section_type: str | None = None,
 	limit: int = 8,
 	mode: str = "hybrid",
 	use_reranker: bool = False,
@@ -311,17 +295,13 @@ def search(
 	if table is None:
 		return []
 
-	where = build_where(
-		project, source_document, section_type, allowed_projects, include_title_only=mode == "filter"
-	)
+	where = build_where(project, source_document, allowed_projects)
 	candidate_limit = max(int(limit) * CANDIDATE_MULTIPLIER, CANDIDATE_FLOOR)
 
 	vector_ranks: dict[str, int] = {}
 	fts_ranks: dict[str, int] = {}
 	vector_scores: dict[str, float] = {}
-	if mode == "filter":
-		rows = run_filter(table, where)
-	elif mode == "vector":
+	if mode == "vector":
 		rows = run_vector(table, query, where, candidate_limit)
 		vector_ranks = rank_by_chunk(rows)
 		vector_scores = similarity_by_chunk(rows)
@@ -337,10 +317,7 @@ def search(
 		fts_ranks = rank_by_chunk(run_fts(table, query, where, candidate_limit))
 
 	hits = expand_to_sections(rows, vector_ranks, fts_ranks, vector_scores)
-	if use_reranker and query and mode != "filter":
+	if use_reranker and query:
 		hits = rerank_hits(query, hits)
-
-	if mode == "filter":
-		return sorted(hits, key=lambda hit: (hit.document_title, hit.page_start, hit.title))
 	hits.sort(key=rank_key, reverse=True)
 	return hits[: int(limit)]

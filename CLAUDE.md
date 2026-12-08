@@ -1,6 +1,6 @@
 # Wikify — agent guide
 
-PDFs → reviewed, typed, navigable **Frappe Wiki** spaces. A Frappe app (`wikify/`) with
+PDFs → reviewed, navigable **Frappe Wiki** spaces. A Frappe app (`wikify/`) with
 a Frappe UI v1 SPA, porting the validated POC pipeline (`scratch/pdf_lab/`) into
 first-class DocTypes + a guided review UI.
 
@@ -40,7 +40,7 @@ bench --site pdf.localhost set-config developer_mode 1   # export DocType json o
 bench --site pdf.localhost clear-cache
 ```
 
-Background jobs (parse/remediate/classify/generate) run on the **long** queue and emit
+Background jobs (parse/remediate/generate) run on the **long** queue and emit
 progress over realtime — `bench start` (or a running worker + socketio) must be up to
 exercise them end-to-end.
 

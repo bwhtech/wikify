@@ -14,7 +14,6 @@ def _document_graph(source_document: str) -> tuple[list[dict], list[dict]]:
 		fields=[
 			"name",
 			"title",
-			"section_type",
 			"parent_source_section",
 			"page_start",
 			"page_end",
@@ -59,7 +58,6 @@ def _document_graph(source_document: str) -> tuple[list[dict], list[dict]]:
 				"id": s.name,
 				"kind": "section",
 				"label": s.title,
-				"section_type": s.section_type,
 				"wiki_document": s.wiki_document,
 				"doc": source_document,
 				"page_start": s.page_start,
@@ -71,32 +69,13 @@ def _document_graph(source_document: str) -> tuple[list[dict], list[dict]]:
 	return nodes, edges
 
 
-def _types_meta(nodes: list[dict]) -> list[dict]:
-	counts: dict[str, int] = {}
-	for n in nodes:
-		if n.get("section_type"):
-			counts[n["section_type"]] = counts.get(n["section_type"], 0) + 1
-	if not counts:
-		return []
-	types = frappe.get_all(
-		"Section Type",
-		filters={"name": ["in", list(counts)]},
-		fields=["name", "label", "color"],
-		order_by="creation asc",
-	)
-	return [{**t, "count": counts[t.name]} for t in types]
-
-
 @frappe.whitelist()
 def get_document_graph(source_document: str) -> dict:
 	nodes, edges = _document_graph(source_document)
 	return {
 		"nodes": nodes,
 		"edges": edges,
-		"meta": {
-			"types": _types_meta(nodes),
-			"documents": [{"id": source_document, "label": nodes[0]["label"]}],
-		},
+		"meta": {"documents": [{"id": source_document, "label": nodes[0]["label"]}]},
 	}
 
 
@@ -118,5 +97,5 @@ def get_project_graph(project: str) -> dict:
 	return {
 		"nodes": nodes,
 		"edges": edges,
-		"meta": {"types": _types_meta(nodes), "documents": documents},
+		"meta": {"documents": documents},
 	}

@@ -6,21 +6,13 @@ import frappe
 from frappe import _
 from frappe.utils.data import cint, sbool
 
-from wikify.agent import llm as agent_llm
 from wikify.api.permission import (
 	assert_readable,
 	documents_in_projects,
 	readable_projects,
 )
-from wikify.rag import answer as rag_answer
-from wikify.rag import answer_cache
-from wikify.rag import history as rag_history
 from wikify.rag import index as rag_index
 from wikify.rag import search as rag_search
-from wikify.rag import usage as rag_usage
-from wikify.rag.router import route as route_question
-
-STREAM_EVENT = "wikify_rag_answer"
 
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 100
@@ -35,11 +27,9 @@ def search(
 	query: str,
 	project: str | None = None,
 	source_document: str | None = None,
-	section_type: str | None = None,
 	limit: int = 8,
 	mode: str = "hybrid",
 	rerank: bool = False,
-	use_router: bool = True,
 ) -> dict:
 	query = (query or "").strip()
 	if not query:
@@ -47,16 +37,10 @@ def search(
 	assert_readable(project, source_document)
 
 	started = time.monotonic()
-	decided = route_question(query, project) if sbool(use_router) else None
-	if decided:
-		section_type = section_type or decided.section_type
-		query = decided.query
-
 	hits = rag_search.search(
 		query,
 		project=project,
 		source_document=source_document,
-		section_type=section_type,
 		limit=clamped_limit(limit),
 		mode=mode,
 		use_reranker=sbool(rerank),
@@ -64,116 +48,9 @@ def search(
 	)
 	return {
 		"hits": [hit.as_dict() for hit in hits],
-		"route": decided.as_dict() if decided else None,
 		"took_ms": int((time.monotonic() - started) * 1000),
 		"mode": mode,
 	}
-
-
-@frappe.whitelist(methods=["POST"])
-def ask(
-	question: str,
-	project: str | None = None,
-	session: str | None = None,
-	stream: str | None = None,
-	rerank: bool = True,
-) -> dict:
-	question = (question or "").strip()
-	if not question:
-		frappe.throw(_("Ask a question."))
-	assert_readable(project)
-
-	user = frappe.session.user
-	started = time.monotonic()
-
-	def publish(payload: dict) -> None:
-		frappe.publish_realtime(STREAM_EVENT, {"stream": stream, **payload}, user=user)
-
-	history = session_history(session)
-	readable = readable_projects()
-	if not project and not readable:
-		frappe.throw(_("You do not have access to any wiki."), frappe.PermissionError)
-	rerank_enabled = sbool(rerank)
-
-	with rag_usage.collect() as spend:
-		decided = route_question(question, project, history)
-		publish({"route": decided.as_dict()})
-
-		key = answer_cache.cache_key(
-			decided, project, rerank_enabled, readable, agent_llm.resolve_model(project=project)
-		)
-		cached = answer_cache.get(key)
-		if cached:
-			result = replay_cached_answer(cached, publish, spend)
-		else:
-			try:
-				result = rag_answer.answer(
-					question,
-					project=project,
-					history=history,
-					rerank=rerank_enabled,
-					allowed_projects=readable,
-					decided=decided,
-					on_citations=lambda citations: publish({"citations": citations}),
-					on_delta=lambda delta: publish({"delta": delta}),
-				)
-			except frappe.ValidationError:
-				raise
-			except Exception as exception:
-				frappe.log_error(title="Wikify: could not generate the answer")
-				# The failed request rolls back, which would take the Error Log with it.
-				frappe.db.commit()
-				if getattr(exception, "status_code", None) == 402:
-					frappe.throw(
-						_(
-							"The answer couldn't be generated: the model provider needs more API credits. Add credits and try again."
-						)
-					)
-				frappe.throw(
-					_(
-						"The answer couldn't be generated: the language model call failed. Try again in a moment."
-					)
-				)
-			if not result["refused"]:
-				answer_cache.set(key, result)
-			result["cached"] = False
-
-	result["took_ms"] = int((time.monotonic() - started) * 1000)
-	publish(
-		{
-			"done": True,
-			"refused": result["refused"],
-			"took_ms": result["took_ms"],
-			"cost": result["cost"],
-			"prompt_tokens": result["prompt_tokens"],
-			"completion_tokens": result["completion_tokens"],
-			"model": result["model"],
-			"cached": result["cached"],
-		}
-	)
-	try:
-		result["session"] = rag_history.record_turn(
-			session,
-			question,
-			result,
-			project=project,
-			took_ms=result["took_ms"],
-			model=result["model"],
-		)
-	except Exception:
-		frappe.log_error(title="Wikify: could not record the ask turn")
-	return result
-
-
-def replay_cached_answer(cached: dict, publish, spend: dict) -> dict:
-	publish({"citations": cached.get("citations") or []})
-	if cached.get("answer"):
-		publish({"delta": cached["answer"]})
-	return {**cached, **spend, "cached": True}
-
-
-def session_history(session: str | None) -> list[dict]:
-	return rag_history.recent_turns(session)
 
 
 @frappe.whitelist()
@@ -209,19 +86,3 @@ def reindex(project: str) -> dict:
 	)
 	frappe.local.response["http_status_code"] = 202
 	return {"job": job.id}
-
-
-@frappe.whitelist(methods=["POST"])
-def compare(query: str, project: str | None = None) -> dict:
-	query = (query or "").strip()
-	if not query:
-		frappe.throw(_("Enter a query to compare."))
-	assert_readable(project)
-
-	comparison = rag_answer.compare(query, project, readable_projects())
-	return {
-		"naive": [hit.as_dict() for hit in comparison["naive"]],
-		"routed": [hit.as_dict() for hit in comparison["routed"]],
-		"route": comparison["route"].as_dict(),
-		"missed_by_naive": [hit.section for hit in comparison["missed_by_naive"]],
-	}

@@ -90,13 +90,13 @@ def accept(import_name: str, issue_id: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def apply(import_name: str, issue_id: str, suggestion: str, value: str = "", fingerprint: str = "") -> dict:
+def apply(import_name: str, issue_id: str, suggestion: str, fingerprint: str = "") -> dict:
 	imp = _get_import(import_name, "write")
 	queue = ReviewQueue(imp.source_document, import_name)
 	found = _find(queue, issue_id)
 	if fingerprint and fingerprint != found["fingerprint"]:
 		frappe.throw(_("This page changed since you opened it. Reload to see the latest."))
-	result = actions.apply_and_record(queue, found, suggestion, value)
+	result = actions.apply_and_record(queue, found, suggestion)
 	return {
 		"outcome": result["outcome"],
 		"wiki": bool(result.get("wiki_document")),

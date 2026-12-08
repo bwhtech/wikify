@@ -6,12 +6,11 @@ import fitz
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.engine import classify
 from wikify.jobs import parse as parse_job
 from wikify.jobs._util import import_job_id
 from wikify.patches.v1_2 import wiki_first_statuses
 from wikify.tests import _cleanup
-from wikify.tests.test_ask_history import make_project
+from wikify.tests._projects import make_project
 from wikify.wikify.doctype.wikify_import.wikify_import import WikifyImport
 
 
@@ -124,9 +123,6 @@ class TestParseJob(FrappeTestCase):
 	def test_a_parse_ends_in_review_with_an_unpublished_draft_wiki(self):
 		with (
 			patch("wikify.engine.llm.has_openrouter", return_value=False),
-			patch.object(
-				classify, "classify_sections", side_effect=lambda sections, *a, **k: ["other"] * len(sections)
-			),
 			patch("frappe.publish_realtime"),
 		):
 			parse_job.run(self.imp.name)

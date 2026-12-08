@@ -12,9 +12,8 @@ EXCERPT_LIMIT = 700
 def format_hits(hits: list[dict], mode: str) -> str:
 	lines = [f"{len(hits)} result(s) ({mode}):"]
 	for position, hit in enumerate(hits, start=1):
-		type_label = f" ({hit['section_type']})" if hit.get("section_type") else ""
 		lines.append(
-			f"\n[{position}] {rag_search.crumb(hit)}{type_label} [{rag_search.page_label(hit)}] "
+			f"\n[{position}] {rag_search.crumb(hit)} [{rag_search.page_label(hit)}] "
 			f"`{hit['section']}` score={hit['score']:.4f}"
 		)
 		text = hit.get("text") or ""
@@ -32,10 +31,8 @@ def semantic_search(ctx: Ctx, args: dict) -> str:
 		query,
 		project=ctx.default_project(args.get("project")),
 		source_document=ctx.default_document(args.get("source_document")),
-		section_type=args.get("section_type"),
 		limit=args.get("limit") or 8,
 		mode=args.get("mode") or "hybrid",
-		use_router=False,
 	)
 	hits = result["hits"]
 	if not hits:
@@ -50,23 +47,17 @@ TOOLS = [
 		# nosemgrep
 		description=(
 			"Search the indexed wiki content by meaning and by keyword, returning ranked "
-			"excerpts with their section ids — follow up with read_section to read a hit in "
-			"full, then search again. Use mode='filter' with a section_type when the user "
-			"wants EVERY item of a kind (it returns all matches, not a top-k); use "
-			"mode='hybrid' for open questions. Defaults to the attached project/document."
+			"excerpts with their section ids — follow up with read_wiki_page to read a hit in "
+			"full, then search again. Defaults to the attached project/document."
 		),
 		parameters={
 			"type": "object",
 			"properties": {
 				"query": {"type": "string", "description": "What to search for."},
-				"section_type": {
-					"type": "string",
-					"description": "Restrict to one Section Type (see list_section_types).",
-				},
 				"mode": {
 					"type": "string",
-					"enum": ["hybrid", "vector", "fts", "filter"],
-					"description": "hybrid (default), vector, fts (keyword), or filter (all matches).",
+					"enum": ["hybrid", "vector", "fts"],
+					"description": "hybrid (default), vector, or fts (keyword).",
 				},
 				"limit": {"type": "integer", "description": "Max results, default 8."},
 				"project": {"type": "string", "description": "Optional Wikify Project scope."},

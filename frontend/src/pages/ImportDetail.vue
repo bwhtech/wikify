@@ -226,15 +226,6 @@ function onAgentMutation(payload) {
 	wikiTab.value?.reload();
 	reloadReview();
 }
-function onClassifyDone(payload) {
-	if (payload.import !== props.name) return;
-	if (payload.error) {
-		toast.error("Reclassification failed");
-		return;
-	}
-	toast.success("Sections reclassified");
-	reloadReview();
-}
 function onVisionDone(payload) {
 	if (payload.import !== props.name) return;
 	if (payload.error) {
@@ -247,13 +238,11 @@ function onVisionDone(payload) {
 onMounted(() => {
 	socket?.on("wikify_import_progress", onProgress);
 	socket?.on("wikify_agent_mutation", onAgentMutation);
-	socket?.on("wikify_classify_done", onClassifyDone);
 	socket?.on("wikify_vision_done", onVisionDone);
 });
 onUnmounted(() => {
 	socket?.off("wikify_import_progress", onProgress);
 	socket?.off("wikify_agent_mutation", onAgentMutation);
-	socket?.off("wikify_classify_done", onClassifyDone);
 	socket?.off("wikify_vision_done", onVisionDone);
 });
 </script>

@@ -165,7 +165,7 @@ class TestRefs(FrappeTestCase):
 		)
 		self.assertEqual(
 			get_project_graph(empty.name),
-			{"nodes": [], "edges": [], "meta": {"types": [], "documents": []}},
+			{"nodes": [], "edges": [], "meta": {"documents": []}},
 		)
 
 	def test_smallest_covering(self):

@@ -67,7 +67,7 @@ class Fixture:
 
 	def __init__(self):
 		from wikify.engine import generate_wiki
-		from wikify.tests.test_ask_history import make_project
+		from wikify.tests._projects import make_project
 
 		tag = frappe.generate_hash(length=6)
 		self.sd = (
@@ -191,7 +191,6 @@ def run_scenarios(which: str = "all", *, keep: bool = False) -> dict:
 	results = []
 	for name in names:
 		print(f"\n=== eval: {name} ===")
-		types_before = set(frappe.get_all("Section Type", pluck="name"))
 		sessions_before = set(frappe.get_all("Wikify Agent Session", pluck="name"))
 		try:
 			result = sc.SCENARIOS[name](keep=keep)
@@ -202,14 +201,11 @@ def run_scenarios(which: str = "all", *, keep: bool = False) -> dict:
 				"checks": [("scenario crashed", False, frappe.get_traceback())],
 			}
 		if not keep:
-			leaked_types = set(frappe.get_all("Section Type", pluck="name")) - types_before
-			if leaked_types:
-				frappe.db.delete("Section Type", {"name": ["in", list(leaked_types)]})
 			leaked_sessions = set(frappe.get_all("Wikify Agent Session", pluck="name")) - sessions_before
 			if leaked_sessions:
 				frappe.db.delete("Wikify Agent Message", {"session": ["in", list(leaked_sessions)]})
 				frappe.db.delete("Wikify Agent Session", {"name": ["in", list(leaked_sessions)]})
-			if leaked_types or leaked_sessions:
+			if leaked_sessions:
 				# nosemgrep
 				frappe.db.commit()
 		for label, ok, detail in result["checks"]:

@@ -13,7 +13,7 @@ def finalize_document(
 	progress_cb: Callable[[int, int], None] | None = None,
 	stage_cb: Callable[[str], None] | None = None,
 ) -> dict:
-	from wikify.engine.sectionize import rebuild_and_classify
+	from wikify.engine.sectionize import rebuild_sections
 
 	if stage_cb:
 		stage_cb("Removing running furniture")
@@ -35,6 +35,6 @@ def finalize_document(
 			if progress_cb:
 				progress_cb(i + 1, total)
 
-	n_sections = rebuild_and_classify(source_document, pdf_path, stage_cb)
+	n_sections = rebuild_sections(source_document, pdf_path, stage_cb)
 
 	return {"pages": total, "pages_changed": pages_changed, "sections": n_sections}

@@ -3,7 +3,7 @@
  * Obsidian-style force graph over the document/project graph API (0.5 Slice 27).
  *
  * Plain 2D canvas + d3-force (the Obsidian approach): nodes are Source Sections
- * (colored by Section Type) plus one node per Source Document; PART_OF/HAS_SECTION
+ * (colored by document) plus one node per Source Document; PART_OF/HAS_SECTION
  * edges give the skeleton, REFERENCES edges the cross-links. Hover fades to the
  * neighborhood, click emits `select`, zoom/pan via d3-zoom, node drag re-heats.
  *
@@ -13,7 +13,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Badge, Button, FormControl, useCall } from "frappe-ui";
 import { useSocket } from "@/socket";
-import TypeChip from "@/components/TypeChip.vue";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
 import { select } from "d3-selection";
@@ -31,11 +30,10 @@ const canvas = ref(null);
 const tooltip = ref(null); // {x, y, lines} | null
 const empty = ref(false);
 const refCount = ref(0);
-const meta = ref({ types: [], documents: [] });
+const meta = ref({ documents: [] });
 
 // Lenses (Slice 28). Filters dim rather than remove, so the layout stays stable.
 const search = ref("");
-const hiddenTypes = ref(new Set());
 const showHierarchy = ref(true);
 const showRefs = ref(true);
 const sizeMode = ref("pages"); // "pages" | "links"
@@ -46,15 +44,9 @@ const docOptions = computed(() => [
 	...(meta.value.documents || []).map((d) => ({ label: d.label, value: d.id })),
 ]);
 
-function toggleType(name) {
-	const next = new Set(hiddenTypes.value);
-	next.has(name) ? next.delete(name) : next.add(name);
-	hiddenTypes.value = next;
-}
-
 // A 236-node force graph on a 390px screen is a hairball behind a pinch-zoom fight, and
 // the hover tooltips that carry the labels never fire on touch. Narrow screens get the
-// same graph as a list instead — grouped by Section Type, carrying the one thing a plain
+// same graph as a list instead — grouped by document, carrying the one thing a plain
 // tree can't show: how many REFERENCES each section is on. The lenses still apply.
 const isNarrow = useIsNarrow();
 
@@ -72,26 +64,19 @@ const referenceCounts = computed(() => {
 
 const listGroups = computed(() => {
 	const query = search.value.trim().toLowerCase();
-	const labels = {};
-	for (const type of meta.value.types || []) labels[type.name] = type.label || type.name;
-
-	const groups = new Map();
-	for (const node of sectionNodes.value) {
-		if (query && !node.label.toLowerCase().includes(query)) continue;
-		if (focusDoc.value && node.doc !== focusDoc.value) continue;
-		const type = node.section_type || "";
-		if (type && hiddenTypes.value.has(type)) continue;
-		if (!groups.has(type)) groups.set(type, []);
-		groups.get(type).push(node);
-	}
-	return [...groups.entries()]
-		.map(([type, sections]) => ({
-			type,
-			label: labels[type] || "Untyped",
-			color: typeColor[type],
-			sections,
+	return (meta.value.documents || [])
+		.filter((document) => !focusDoc.value || document.id === focusDoc.value)
+		.map((document) => ({
+			id: document.id,
+			label: document.label,
+			color: docColor[document.id],
+			sections: sectionNodes.value.filter(
+				(node) =>
+					node.doc === document.id &&
+					(!query || node.label.toLowerCase().includes(query))
+			),
 		}))
-		.sort((a, b) => b.sections.length - a.sections.length);
+		.filter((group) => group.sections.length);
 });
 
 const listCount = computed(() => listGroups.value.reduce((n, g) => n + g.sections.length, 0));
@@ -103,7 +88,7 @@ function pageRange(node) {
 		: `p${node.page_start}–${node.page_end}`;
 }
 
-watch([search, hiddenTypes, showHierarchy, showRefs, sizeMode, focusDoc], () => scheduleDraw());
+watch([search, showHierarchy, showRefs, sizeMode, focusDoc], () => scheduleDraw());
 
 const graph = useCall({ url: props.url, method: "POST", immediate: false });
 watch(
@@ -119,7 +104,7 @@ async function onAgentMutation(payload) {
 	const drawnDocuments = (meta.value.documents || []).map((document) => document.id);
 	if (!mutatedDocuments.some((name) => drawnDocuments.includes(name))) return;
 	const layers = payload.layers;
-	if (layers && !["tree", "section", "taxonomy"].some((layer) => layers.includes(layer))) return;
+	if (layers && !["tree", "section"].some((layer) => layers.includes(layer))) return;
 	await graph.submit(props.params);
 }
 onMounted(() => socket?.on("wikify_agent_mutation", onAgentMutation));
@@ -138,16 +123,10 @@ let hovered = null;
 let hoveredLink = null;
 let dragging = false;
 let colors = {};
-let typeColor = {};
+let docColor = {};
 let raf = 0;
 
-// Deterministic ~12-hue palette: same Section Type → same color everywhere.
 const HUES = [210, 25, 150, 45, 280, 0, 180, 320, 95, 250, 20, 130];
-function hashHue(name) {
-	let h = 0;
-	for (const c of name) h = (h * 31 + c.charCodeAt(0)) | 0;
-	return HUES[Math.abs(h) % HUES.length];
-}
 
 function probeColor(cls, prop = "color") {
 	const el = document.createElement("div");
@@ -165,7 +144,6 @@ function resolveColors() {
 		hierarchy: probeColor("text-ink-gray-3"),
 		reference: probeColor("text-ink-gray-6"),
 		document: probeColor("text-ink-gray-8"),
-		untyped: probeColor("text-ink-gray-4"),
 		label: probeColor("text-ink-gray-7"),
 	};
 }
@@ -177,9 +155,7 @@ function radius(n) {
 }
 
 function nodeColor(n) {
-	if (n.kind === "document") return colors.document;
-	if (!n.section_type) return colors.untyped;
-	return typeColor[n.section_type] || colors.untyped;
+	return n.kind === "document" ? colors.document : docColor[n.doc];
 }
 
 // --- data → simulation -----------------------------------------------------------
@@ -197,12 +173,13 @@ function setGraph(data) {
 	empty.value = nodes.filter((n) => n.kind === "section").length === 0;
 	refCount.value = links.filter((l) => l.rel === "REFERENCES").length;
 
-	meta.value = data.meta || { types: [], documents: [] };
-	typeColor = {};
-	// Prefer the Section Type's stored hex (what TypeChip shows elsewhere in the app);
-	// fall back to the deterministic palette for types without one.
-	for (const t of data.meta?.types || [])
-		typeColor[t.name] = t.color || `hsl(${hashHue(t.name)}, 60%, 52%)`;
+	meta.value = data.meta || { documents: [] };
+	docColor = Object.fromEntries(
+		meta.value.documents.map((document, index) => [
+			document.id,
+			`hsl(${HUES[index % HUES.length]}, 60%, 52%)`,
+		])
+	);
 
 	neighbors = new Map(nodes.map((n) => [n.id, new Set([n.id])]));
 	for (const l of links) {
@@ -274,7 +251,6 @@ function activeSet() {
 
 function dimmed(n) {
 	if (n.kind === "document") return !!focusDoc.value && n.id !== focusDoc.value;
-	if (n.section_type && hiddenTypes.value.has(n.section_type)) return true;
 	return !!focusDoc.value && n.doc !== focusDoc.value;
 }
 
@@ -370,7 +346,6 @@ function onMove(e) {
 	if (hovered) {
 		const lines = [hovered.label];
 		if (hovered.kind === "section") {
-			if (hovered.section_type) lines.push(hovered.section_type);
 			if (hovered.page_start) lines.push(`pages ${hovered.page_start}–${hovered.page_end}`);
 		} else {
 			lines.push(`document · ${hovered.pages || "?"} pages`);
@@ -565,7 +540,7 @@ onBeforeUnmount(removeCanvas);
 			<div class="shrink-0 space-y-2 border-b border-outline-gray-1 px-3 py-2">
 				<p class="text-xs text-ink-gray-5">
 					A force graph needs room to read, so this screen lists the same sections by
-					type with their reference counts. Open it on a wider screen for the map.
+					document with their reference counts. Open it on a wider screen for the map.
 				</p>
 				<FormControl
 					v-model="search"
@@ -580,28 +555,16 @@ onBeforeUnmount(removeCanvas);
 					size="sm"
 					:options="docOptions"
 				/>
-				<div v-if="meta.types.length" class="flex flex-wrap gap-1.5">
-					<TypeChip
-						v-for="t in meta.types"
-						:key="t.name"
-						:label="t.label || t.name"
-						:color="typeColor[t.name]"
-						:count="t.count"
-						:active="!hiddenTypes.has(t.name)"
-						@click="toggleType(t.name)"
-					/>
-				</div>
 			</div>
 
 			<div class="min-h-0 flex-1 overflow-y-auto">
-				<div v-for="group in listGroups" :key="group.type" class="mb-4">
+				<div v-for="group in listGroups" :key="group.id" class="mb-4">
 					<div
 						class="sticky top-0 flex items-center gap-2 border-b border-outline-gray-1 bg-surface-base px-4 py-2"
 					>
 						<span
 							class="size-2.5 shrink-0 rounded-full"
-							:class="group.color ? '' : 'bg-surface-gray-5'"
-							:style="group.color ? { backgroundColor: group.color } : {}"
+							:style="{ backgroundColor: group.color }"
 							aria-hidden="true"
 						/>
 						<h2 class="min-w-0 flex-1 truncate text-sm font-medium text-ink-gray-8">
@@ -648,19 +611,6 @@ onBeforeUnmount(removeCanvas);
 			v-if="!isNarrow"
 			class="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center gap-x-4 gap-y-1.5"
 		>
-			<!-- Legend doubles as the type filter (click a chip to dim that type). -->
-			<div v-if="meta.types.length" class="pointer-events-auto flex flex-wrap gap-1.5">
-				<TypeChip
-					v-for="t in meta.types"
-					:key="t.name"
-					:label="t.label || t.name"
-					:color="typeColor[t.name]"
-					:count="t.count"
-					:active="!hiddenTypes.has(t.name)"
-					:class="hiddenTypes.has(t.name) ? 'opacity-45' : ''"
-					@click="toggleType(t.name)"
-				/>
-			</div>
 			<p
 				v-if="!graph.loading && !empty && graph.data && !refCount"
 				class="mx-auto text-xs text-ink-gray-4"

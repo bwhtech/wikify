@@ -1,7 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 
-"""Slice 11 — project context threading: the engine's LLM steps (cleanup, VLM, classify)
+"""Slice 11 — project context threading: the engine's LLM steps (cleanup, VLM)
 prepend the owning project's `context_prompt` as a clearly-delimited block, and blank
 context reproduces v0.1 prompts byte-for-byte (no regression).
 """
@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.engine.loader import classifier, cleanup_llm
+from wikify.engine.loader import cleanup_llm
 from wikify.engine.loader.context import context_block
 from wikify.engine.parsers import vlm
 
@@ -59,31 +59,3 @@ class TestContextThreading(FrappeTestCase):
 		# VLM content is a [text, image_url] array; the text part carries the preamble.
 		text = self._captured_content(m)[0]["text"]
 		self.assertTrue(text.startswith("Project context:\nLabel anatomy precisely.\n\n"))
-
-	def test_classify_appends_context_after_taxonomy(self):
-		with (
-			patch.object(classifier.llm, "has_openrouter", return_value=True),
-			patch.object(
-				classifier.llm, "chat_completion", return_value=_fake_resp('{"types":{"1":"other"}}')
-			) as m,
-		):
-			classifier.classify_sections(
-				[{"title": "Intro", "markdown": "body"}],
-				["intro", "other"],
-				project_context="Domain: nephrology.",
-			)
-		content = self._captured_content(m)
-		self.assertIn("Project context:\nDomain: nephrology.", content)
-		# Context sits after the taxonomy/format lines but before the section body.
-		self.assertLess(content.index("exactly one of"), content.index("Project context:"))
-		self.assertLess(content.index("Project context:"), content.index("TITLE:"))
-
-	def test_classify_blank_context_unchanged(self):
-		with (
-			patch.object(classifier.llm, "has_openrouter", return_value=True),
-			patch.object(
-				classifier.llm, "chat_completion", return_value=_fake_resp('{"types":{"1":"other"}}')
-			) as m,
-		):
-			classifier.classify_sections([{"title": "Intro", "markdown": "body"}], ["intro", "other"])
-		self.assertNotIn("Project context:", self._captured_content(m))

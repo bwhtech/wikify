@@ -1,8 +1,7 @@
 <script setup>
 /**
  * Project-scope graph route (0.5 Slice 28): /project/:name/graph — every document in
- * the project with its section subgraph; clusters emerge per document, Section Type
- * colors line up across them. Clicking a section deep-links into its import's Tree
+ * the project with its section subgraph; each document's cluster gets its own color. Clicking a section deep-links into its import's Tree
  * tab; clicking a document node opens that import.
  */
 import { useRouter } from "vue-router";

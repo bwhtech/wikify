@@ -9,7 +9,7 @@ from wikify.api import activity as activity_api
 from wikify.engine.activity import Context, fold
 from wikify.jobs._util import log, start_run
 from wikify.tests import _cleanup
-from wikify.tests.test_ask_history import make_project, make_user
+from wikify.tests._projects import make_project, make_user
 from wikify.tests.test_palette import make_import
 
 START = datetime(2026, 12, 2, 11, 30)
@@ -60,17 +60,8 @@ class Log:
 		for page_no, meta in enumerate(pages_meta, start=1):
 			self.add("remediate.page", {"page_no": page_no, "total": 3, **meta}, run=run)
 		self.add("sections.done", {"sections": 2, "top_level": 1}, run=run)
-		self.add(
-			"classify.section",
-			{"title": "Intro", "section_type": "clinical_protocols", "done": 1, "total": 2},
-			run=run,
-		)
-		if until == "sort":
+		if until == "sections":
 			return self
-		self.add(
-			"classify.section", {"title": "Drugs", "section_type": "other", "done": 2, "total": 2}, run=run
-		)
-		self.add("classify.done", {"sections": 2, "by_type": {"clinical_protocols": 1, "other": 1}}, run=run)
 		self.add("remediate.done", {"adopted": 2, "targets": 3}, run=run)
 		self.add("parse.done", {"pages": 3, "sections": 2}, run=run)
 		if until == "build":
@@ -90,7 +81,7 @@ def titles(run):
 
 
 class TestImportRun(unittest.TestCase):
-	def test_a_finished_import_reads_as_five_plain_steps(self):
+	def test_a_finished_import_reads_as_four_plain_steps(self):
 		[run] = fold(Log().import_run().rows, context())
 		self.assertEqual(run["title"], "Imported the PDF")
 		self.assertEqual(run["by"], "You")
@@ -100,49 +91,41 @@ class TestImportRun(unittest.TestCase):
 				("done", "Read 3 pages"),
 				("warn", "Improved 2 pages"),
 				("done", "Split into 2 sections"),
-				("done", "Sorted sections into 2 types"),
 				("done", "Built the wiki"),
 			],
 		)
-		read, improve, sections, sort, build = run["steps"]
+		read, improve, sections, build = run["steps"]
 		self.assertEqual(read["detail"]["good"], 1)
 		self.assertEqual([(p["page_no"], p["quality"]) for p in read["detail"]["pages"]], [(2, 60), (3, 85)])
 		self.assertEqual(improve["note"], "The vision pass failed on 1 page. It keeps its first reading.")
 		self.assertEqual([p["page_no"] for p in improve["detail"]["pages"]], [2, 3])
 		self.assertEqual(sections["summary"], "Under 1 top-level heading")
-		self.assertEqual(
-			sort["detail"]["types"],
-			[{"label": "Clinical protocols", "count": 1}, {"label": "Other", "count": 1}],
-		)
-		self.assertEqual(sort["detail"]["sections"][0], {"title": "Intro", "type": "Clinical protocols"})
 		self.assertEqual(build["summary"], "2 pages in 1 group")
 		self.assertEqual(read["start"], START)
 		self.assertEqual(improve["start"], read["end"])
 
 	def test_no_engine_words_or_raw_scores_reach_the_reader(self):
 		text = json.dumps(fold(Log().import_run().rows, context()), default=str)
-		for word in ("vlm", "baseline", "dual-pass", "0.6", "clinical_protocols", "Δ"):
+		for word in ("vlm", "baseline", "dual-pass", "0.6", "Δ"):
 			self.assertNotIn(word, text)
 
 	def test_a_running_import_shows_progress_and_pending_steps(self):
-		[run] = fold(Log().import_run(until="sort").rows, context("Processing"))
+		[run] = fold(Log().import_run(until="sections").rows, context("Processing"))
 		self.assertEqual(
 			titles(run),
 			[
 				("done", "Read 3 pages"),
 				("warn", "Improved 2 pages"),
 				("done", "Split into 2 sections"),
-				("running", "Sorting sections"),
-				("pending", "Build the wiki"),
+				("running", "Building the wiki"),
 			],
 		)
-		self.assertEqual(run["steps"][3]["progress"], {"done": 1, "total": 2})
 
 	def test_reading_pages_counts_up(self):
 		log = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 180, "composite": 0.9})
 		[run] = fold(log.rows, context("Processing"))
 		self.assertEqual(run["steps"][0]["progress"], {"done": 1, "total": 180})
-		self.assertEqual([step["status"] for step in run["steps"]], ["running"] + ["pending"] * 4)
+		self.assertEqual([step["status"] for step in run["steps"]], ["running"] + ["pending"] * 3)
 
 	def test_a_failed_import_puts_the_error_on_the_step_that_stopped(self):
 		log = (
@@ -164,7 +147,7 @@ class TestImportRun(unittest.TestCase):
 	def test_no_model_key_is_a_warning_not_an_error(self):
 		log = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 1, "composite": 0.95})
 		log.add("remediate.skipped", level="warn").add("sections.done", {"sections": 1})
-		log.add("classify.done", {"sections": 1, "by_type": {"other": 1}}).add("build.done", {})
+		log.add("build.done", {})
 		[run] = fold(log.rows, context())
 		self.assertEqual(titles(run)[1], ("warn", "Did not improve the pages"))
 
@@ -234,25 +217,10 @@ class TestOtherRuns(unittest.TestCase):
 		[run] = fold(log.rows, context(fixing=True))
 		self.assertEqual(run["steps"][-1]["progress"], {"done": 1, "total": 3})
 
-	def test_sorting_again_uses_type_labels(self):
-		log = Log().add("classify.start", run="c1", stage="classify")
-		log.add(
-			"classify.section", {"title": "Intro", "section_type": "other", "done": 1, "total": 1}, run="c1"
-		)
-		labels = {"other": "Other things"}.get
-		[run] = fold(log.rows, context(minutes=2, type_label=labels))
-		self.assertEqual(
-			(run["title"], titles(run)), ("Sorted sections again", [("running", "Sorting sections")])
-		)
-		log.add("classify.done", {"sections": 1, "by_type": {"other": 1}}, run="c1")
-		[run] = fold(log.rows, context(type_label=labels))
-		self.assertEqual(titles(run), [("done", "Sorted 1 section into 1 type")])
-		self.assertEqual(run["steps"][0]["detail"]["types"], [{"label": "Other things", "count": 1}])
-
-	def test_a_stale_sort_without_an_end_reads_as_stopped(self):
-		log = Log().add("classify.start", run="c1", stage="classify", minutes=0)
+	def test_a_stale_vision_pass_without_an_end_reads_as_stopped(self):
+		log = Log().add("vision.start", {"pages": 2}, run="v1", stage="review", minutes=0)
 		[run] = fold(log.rows, context())
-		self.assertEqual(titles(run), [("warn", "Sorting sections")])
+		self.assertEqual(titles(run), [("warn", "Reading pages again")])
 		self.assertEqual(run["steps"][0]["note"], "This step stopped before it finished.")
 
 	def test_entries_before_events_fold_into_earlier_activity(self):
@@ -260,7 +228,7 @@ class TestOtherRuns(unittest.TestCase):
 		for stage, level, message in [
 			("parse", "info", "Starting parse"),
 			("parse", "info", "Page 1/1 (text)"),
-			("classify", "info", "Intro → other"),
+			("remediate", "info", "Page 1 adopted"),
 			("generate", "error", "Building the wiki failed."),
 			("assistant", "info", "Renamed a page"),
 			("assistant", "info", "Renamed another page"),
@@ -282,7 +250,7 @@ class TestOtherRuns(unittest.TestCase):
 			titles(run),
 			[
 				("done", "Reading pages"),
-				("done", "Sorting sections"),
+				("done", "Improving pages"),
 				("error", "Building the wiki"),
 				("done", "Assistant"),
 			],
