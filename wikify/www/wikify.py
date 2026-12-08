@@ -40,10 +40,13 @@ def get_boot():
 		{
 			"frappe_version": frappe.__version__,
 			"site_name": frappe.local.site,
+			"socketio_port": frappe.conf.socketio_port,
 			"default_route": "/",
 			"read_only_mode": frappe.flags.read_only,
 			"max_file_size": get_max_file_size(),
 			"system_timezone": get_system_timezone(),
 			"developer_mode": bool(frappe.conf.developer_mode),
+			# Frappe adds Flow's launcher, window.flow, to the pages of users who may use it
+			"has_flow": bool(frappe.has_permission("Flow Session", "read")),
 		}
 	)

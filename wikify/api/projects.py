@@ -56,3 +56,10 @@ def list_projects() -> list[dict]:
 		],
 		order_by="project_name asc",
 	)
+
+
+@frappe.whitelist()
+def get_agent_models() -> list[str]:
+	from wikify.agent.llm import agent_models
+
+	return agent_models()

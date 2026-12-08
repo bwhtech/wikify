@@ -225,7 +225,7 @@ class TestOtherRuns(unittest.TestCase):
 	def test_the_owner_is_named_when_it_is_someone_else(self):
 		log = Log().add("assistant", {"wiki_document": "w1"}, run=None, owner="ana", message="Renamed a page")
 		[run] = fold(log.rows, context())
-		self.assertEqual((run["title"], run["by"]), ("Assistant edit", "ANA"))
+		self.assertEqual((run["title"], run["by"]), ("Edit from Flow", "ANA"))
 		self.assertEqual(run["steps"][0]["title"], "Renamed a page")
 
 	def test_fix_all_shows_progress_while_it_runs(self):
@@ -284,7 +284,7 @@ class TestOtherRuns(unittest.TestCase):
 				("done", "Reading pages"),
 				("done", "Sorting sections"),
 				("error", "Building the wiki"),
-				("done", "Assistant"),
+				("done", "Flow"),
 			],
 		)
 		self.assertEqual(run["steps"][0]["summary"], "Page 1/1 (text)")

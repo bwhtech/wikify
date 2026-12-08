@@ -97,7 +97,6 @@ def delete_import(import_name: str) -> None:
 	if space:
 		_cleanup._delete_wiki_space_rows(space)
 	if document:
-		frappe.db.delete("Wikify Agent Session", {"source_document": document})
 		_cleanup._delete_document_rows(document)
 	frappe.db.delete("Import Log Entry", {"import": import_name})
 	frappe.db.delete("Wikify Import", {"name": import_name})

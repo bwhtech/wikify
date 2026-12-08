@@ -44,7 +44,7 @@ test.describe("PR #57 local models toggle", () => {
 		const developerMode = await openModels(page);
 		test.skip(developerMode, "site is in developer mode");
 
-		await expect(page.getByText("Assistant", { exact: true })).toBeVisible();
+		await expect(page.getByText("Chat", { exact: true })).toBeVisible();
 		await expect(page.getByText("Local models", { exact: true })).toHaveCount(0);
 	});
 });

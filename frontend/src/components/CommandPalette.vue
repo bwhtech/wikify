@@ -2,7 +2,8 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Dialog, KeyboardShortcut, useCall, useList, useShortcut } from "frappe-ui";
-import { agentContext } from "@/data/agentContext";
+import { currentProject } from "@/data/currentProject";
+import { hasFlow, toggleFlow } from "@/data/flow";
 import { PALETTE_SHORTCUT, keepRecents, loadRecents, recents } from "@/data/commandPalette";
 import { DESTINATIONS } from "@/data/navigation";
 import { openSettings } from "@/data/settingsRoute";
@@ -14,7 +15,6 @@ const open = defineModel("open", { type: Boolean, default: false });
 const props = defineProps({
 	menuItems: { type: Array, default: () => [] },
 });
-const emit = defineEmits(["open-assistant"]);
 
 const SEARCH_DEBOUNCE_MS = 300;
 const PROJECT_LIMIT = 100;
@@ -88,7 +88,7 @@ watch(query, (text) => {
 });
 
 const contextProject = computed(() =>
-	route.params.name && agentContext.project ? agentContext.project : null
+	route.params.name && currentProject.value ? currentProject.value : null
 );
 
 function go(to) {
@@ -146,13 +146,17 @@ const actions = computed(() => [
 		go({ name: "Projects", query: { new: 1 } }),
 		"create project add"
 	),
-	action(
-		"assistant",
-		"Open assistant",
-		"lucide-sparkles",
-		() => emit("open-assistant"),
-		"agent ai help chat"
-	),
+	...(hasFlow
+		? [
+				action(
+					"flow",
+					"Open Flow",
+					"lucide-sparkles",
+					toggleFlow,
+					"agent ai assistant help chat"
+				),
+		  ]
+		: []),
 	...SETTINGS_TABS.map((tab) =>
 		action(
 			`settings:${tab.value}`,

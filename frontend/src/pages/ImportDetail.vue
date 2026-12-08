@@ -10,7 +10,7 @@ import { plural } from "@/utils/format";
 import ActivityTab from "@/components/activity/ActivityTab.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
-import { setDocument, setProject } from "@/data/agentContext";
+import { setProject } from "@/data/currentProject";
 import { recordRecent } from "@/data/commandPalette";
 
 const props = defineProps({
@@ -82,17 +82,9 @@ function confirmDelete() {
 	});
 }
 
-// Attach the document (with its project) as the agent's default context. Keyed on the
-// source_document id so reloads (progress ticks) don't reset a page/section selection.
 watch(
-	() => imp.doc?.source_document,
-	(sd) => {
-		const projectChip = imp.doc?.project
-			? { name: imp.doc.project, label: imp.doc.project_name || imp.doc.project }
-			: null;
-		if (sd) setDocument({ name: sd, label: imp.doc?.import_title || props.name }, projectChip);
-		else if (projectChip) setProject(projectChip);
-	},
+	() => imp.doc?.project,
+	(project) => setProject(project && { name: project, label: imp.doc.project_name || project }),
 	{ immediate: true }
 );
 
@@ -216,13 +208,11 @@ function onProgress(payload) {
 		imp.reload();
 	}
 }
-// The AI agent's write tools change this document's data from the chat panel. Since
-// 0.4 slice 25 the loop emits ONE aggregated event per turn (at answer-completion /
-// confirm pauses) instead of one per tool — refetch everything the batch touched.
+// The Wikify agent's write tools in Flow change this document's data; a change with no
+// document (a Section Type) can touch any of them.
 function onAgentMutation(payload) {
-	const docs =
-		payload.source_documents || (payload.source_document ? [payload.source_document] : []);
-	if (!imp.doc || !docs.includes(imp.doc.source_document)) return;
+	const docs = payload.source_documents;
+	if (!imp.doc || (docs.length && !docs.includes(imp.doc.source_document))) return;
 	wikiTab.value?.reload();
 	reloadReview();
 }

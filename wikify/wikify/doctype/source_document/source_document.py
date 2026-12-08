@@ -28,7 +28,6 @@ class SourceDocument(Document):
 		frappe.db.delete("Source Section", {"source_document": self.name})
 		# Pages go before their images: File refuses to delete a URL still set in Source Page.image.
 		frappe.db.delete("Source Page", {"source_document": self.name})
-		frappe.db.set_value("Wikify Agent Session", {"source_document": self.name}, "source_document", None)
 		for file_name in page_files:
 			frappe.delete_doc("File", file_name, ignore_permissions=True)
 

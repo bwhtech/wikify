@@ -8,7 +8,6 @@ import json
 import frappe
 
 from wikify.agent import llm
-from wikify.agent.loop import accumulate_tool_call
 from wikify.agent.registry import Tool
 from wikify.agent.tools.wiki import apply_edit
 from wikify.engine.review.rules import fingerprint
@@ -18,7 +17,6 @@ PROPOSAL_TTL = 24 * 60 * 60
 
 EDIT_TOOL = Tool(
 	name="edit_wiki_page",
-	side="server",
 	description=(
 		"Replace one exact, unique piece of the wiki page. `find` must occur exactly once; "
 		"include enough surrounding text to make it unique. `replace` may be empty to delete."
@@ -37,6 +35,19 @@ SYSTEM = (
 	"Make the change with edit_wiki_page, one call per change, and change nothing else. "
 	"Keep the markdown valid. When you are done, reply with one short sentence and no tool call."
 )
+
+
+def accumulate_tool_call(calls: dict[int, dict], delta) -> None:
+	"""Merge one streamed tool call delta into `calls`, keyed by the call's index."""
+	entry = calls.setdefault(delta.index or 0, {"id": "", "name": "", "arguments": ""})
+	if getattr(delta, "id", None):
+		entry["id"] = delta.id
+	function = getattr(delta, "function", None)
+	if function:
+		if getattr(function, "name", None):
+			entry["name"] = function.name
+		if getattr(function, "arguments", None):
+			entry["arguments"] += function.arguments
 
 
 def proposal_key(source_document: str, issue_id: str) -> str:

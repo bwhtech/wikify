@@ -145,7 +145,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-07 a spot opens in place of the list, steps through the queue and hands off to the assistant",
+		"R-07 a spot opens in place of the list and steps through the queue",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const { issues } = await review(api);
@@ -164,9 +164,6 @@ test.describe("review", () => {
 			await expect(tray.getByRole("heading", { level: 3 })).toHaveText(
 				issues.find((issue: { id: string }) => issue.id === spot).title,
 			);
-
-			await tray.getByRole("button", { name: "Ask assistant" }).click();
-			await expect(page.getByPlaceholder("Ask the assistant…")).toHaveValue(/^Fix this spot: /);
 
 			await tray.getByRole("button", { name: "All spots" }).click();
 			await expect(page).not.toHaveURL(/spot=/);

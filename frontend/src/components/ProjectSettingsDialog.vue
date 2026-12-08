@@ -12,7 +12,7 @@ const project = useDoc({ doctype: "Wikify Project", name: props.name });
 
 // Model override picker — blank means "use the site default" (Wikify Settings → built-in).
 const agentModels = useCall({
-	url: "/api/v2/method/wikify.api.agent.get_agent_models",
+	url: "/api/v2/method/wikify.api.projects.get_agent_models",
 	method: "GET",
 	immediate: true,
 });
@@ -92,21 +92,21 @@ function submit() {
 						placeholder="e.g. This is a surgical manual. Prefer British spelling. Always say 'anaesthesia', never 'anesthesia'."
 					/>
 					<p class="mt-1.5 text-p-sm text-ink-gray-5">
-						Passed to every AI step (cleanup, re-parse, classification) and the
-						assistant. Steer terminology, audience, and house style. Blank is fine.
+						Passed to every AI step (cleanup, re-parse, classification) and the Wikify
+						agent in Flow. Steer terminology, audience, and house style. Blank is fine.
 					</p>
 				</div>
 
 				<div>
 					<FormControl
 						v-model="form.agent_model"
-						label="Agent model"
+						label="Chat model"
 						type="select"
 						:options="modelOptions"
 					/>
 					<p class="mt-1.5 text-p-sm text-ink-gray-5">
-						Optional per-project override for the assistant model. "Site default" uses
-						the model set in Wikify Settings.
+						Answers Ask questions and drafts review fixes. "Site default" uses the
+						model set in Wikify Settings.
 					</p>
 				</div>
 

@@ -62,15 +62,6 @@ class TestDeleteDocument(FrappeTestCase):
 		frappe.get_doc(
 			{"doctype": "Import Log Entry", "import": self.wikify_import.name, "message": "parsed"}
 		).insert(ignore_permissions=True)
-		self.session = frappe.get_doc(
-			{
-				"doctype": "Wikify Agent Session",
-				"user": "Administrator",
-				"scope": "document",
-				"project": self.project.name,
-				"source_document": self.source_document.name,
-			}
-		).insert(ignore_permissions=True)
 
 	def page_file(self) -> str:
 		return frappe.db.get_value(
@@ -89,7 +80,6 @@ class TestDeleteDocument(FrappeTestCase):
 			self.assertEqual(frappe.db.count(doctype, {"source_document": self.source_document.name}), 0)
 		self.assertEqual(frappe.db.count("Import Log Entry", {"import": self.wikify_import.name}), 0)
 		self.assertFalse(frappe.db.exists("File", page_file))
-		self.assertIsNone(frappe.db.get_value("Wikify Agent Session", self.session.name, "source_document"))
 		self.assertEqual(frappe.db.get_value("Wikify Project", self.project.name, "import_count"), 0)
 
 	def test_a_running_import_cannot_be_deleted(self):

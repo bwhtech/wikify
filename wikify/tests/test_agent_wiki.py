@@ -5,14 +5,12 @@ from unittest.mock import patch
 import frappe
 from frappe.tests.utils import FrappeTestCase
 
-from wikify.agent.context import Ctx, resolve_attachments
-from wikify.agent.loop import AgentRunner
+from wikify.agent.context import Ctx
 from wikify.agent.tools import wiki
 from wikify.api import review as review_api
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.tests import _cleanup
-from wikify.tests.test_agent_write import FakeLLM, _text_chunk, _tool_chunk
 from wikify.tests.test_ask_history import make_project
 
 
@@ -40,7 +38,6 @@ class TestAgentWikiTools(FrappeTestCase):
 			}
 		).insert(ignore_permissions=True)
 		self.addCleanup(_cleanup.delete_document, self.sd.name)
-		_cleanup.register_session_sweep(self)
 		for page_no in (1, 2, 3):
 			frappe.get_doc(
 				{
@@ -73,7 +70,7 @@ class TestAgentWikiTools(FrappeTestCase):
 				"Source Section", filters={"source_document": self.sd.name}, fields=["title", "wiki_document"]
 			)
 		}
-		self.ctx = Ctx(session="x", user="Administrator", source_document=self.sd.name)
+		self.ctx = Ctx(source_document=self.sd.name)
 
 	def content(self, title):
 		return frappe.db.get_value("Wiki Document", self.page[title], "content")
@@ -185,56 +182,3 @@ class TestAgentWikiTools(FrappeTestCase):
 		self.assertIn("Unknown section type", out)
 		wiki._set_section_type(self.ctx, {"wiki_document": self.page["Beta"], "section_type": ""})
 		self.assertIsNone(frappe.db.get_value("Source Section", {"title": "Beta"}, "section_type"))
-
-	def test_an_attached_wiki_page_gives_its_text_and_document(self):
-		resolved = resolve_attachments([{"type": "wiki_page", "name": self.page["Beta"]}])
-		self.assertEqual(resolved.source_document, self.sd.name)
-		self.assertIn("Third body", resolved.block)
-
-	def session(self):
-		from wikify.agent import session
-
-		sess = session.get_or_create(
-			None, user="Administrator", scope="document", source_document=self.sd.name
-		)
-		session.append_message(sess.name, "user", "Tidy the wiki.", status="done")
-		session.set_running(sess.name, True)
-		return sess
-
-	def run_agent(self, streams, approved=None):
-		events = []
-		with (
-			patch("wikify.agent.llm.complete_with_tools", FakeLLM(streams)),
-			patch(
-				"frappe.publish_realtime",
-				lambda event, payload=None, *a, **k: events.append((event, payload)),
-			),
-		):
-			AgentRunner(self.session().name, "Administrator", approved_tools=approved).run()
-		return events
-
-	def test_delete_waits_for_confirmation(self):
-		args = f'{{"wiki_document": "{self.page["Beta"]}"}}'
-		events = self.run_agent([[_tool_chunk(0, "c1", "delete_wiki_page", args)], [_text_chunk("Confirm?")]])
-		self.assertTrue(any(event.startswith("wikify_agent_confirm") for event, _ in events))
-		self.assertTrue(frappe.db.exists("Wiki Document", self.page["Beta"]))
-
-		self.run_agent(
-			[[_tool_chunk(0, "c2", "delete_wiki_page", args)], [_text_chunk("Deleted.")]],
-			approved=["delete_wiki_page"],
-		)
-		self.assertFalse(frappe.db.exists("Wiki Document", self.page["Beta"]))
-
-	def test_wiki_edits_batch_into_one_mutation_event(self):
-		rename = '{{"wiki_document": "{0}", "title": "{1}"}}'
-		events = self.run_agent(
-			[
-				[
-					_tool_chunk(0, "c1", "rename_wiki_page", rename.format(self.page["Beta"], "B")),
-					_tool_chunk(1, "c2", "rename_wiki_page", rename.format(self.page["Alpha One"], "A")),
-				],
-				[_text_chunk("Renamed both.")],
-			]
-		)
-		(mutation,) = [payload for event, payload in events if event == "wikify_agent_mutation"]
-		self.assertEqual((mutation["count"], mutation["layers"]), (2, ["wiki"]))

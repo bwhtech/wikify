@@ -12,7 +12,6 @@ import {
 } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
-import { setWikiPage } from "@/data/agentContext";
 import { renderMermaidIn } from "@/utils/mermaid";
 
 const props = defineProps({
@@ -109,7 +108,7 @@ const page = useCall({
 });
 watch(selected, (name) => name && page.submit({ wiki_document: name }), { immediate: true });
 
-// An assistant change can rename, move or rewrite the page on screen, so both reload.
+// A Flow change can rename, move or rewrite the page on screen, so both reload.
 defineExpose({
 	reload() {
 		if (!props.wikiSpace) return;
@@ -122,7 +121,6 @@ watch(
 	() => page.data,
 	(shown) => {
 		if (!shown) return;
-		setWikiPage({ name: shown.name, label: shown.title });
 		if (shown.page_start) emit("source-page", shown.page_start);
 	}
 );

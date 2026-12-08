@@ -19,6 +19,33 @@ def find_project(project: str | None) -> frappe._dict | None:
 	return matched[0] if matched else None
 
 
+def read_project(ctx: Ctx, args: dict) -> str:
+	project = find_project(ctx.default_project(args.get("project")))
+	if not project:
+		return _("Project '{0}' not found.").format(args.get("project"))
+	doc = frappe.get_doc("Wikify Project", project.name)
+	lines = [f"Project '{doc.project_name}' `{doc.name}`"]
+	if doc.description:
+		lines.append(doc.description)
+	lines.append(
+		_("Context prompt (standing rules for this project):\n{0}").format(doc.context_prompt)
+		if doc.context_prompt
+		else _("No context prompt.")
+	)
+	documents = frappe.get_list(
+		"Wikify Import",
+		filters={"project": doc.name},
+		fields=["name", "import_title", "status", "source_document"],
+		order_by="creation asc",
+	)
+	lines.append(_("Documents:") if documents else _("No documents yet."))
+	lines += [
+		f"- {row.import_title} ({row.status}) import `{row.name}`, source document `{row.source_document}`"
+		for row in documents
+	]
+	return "\n".join(lines)
+
+
 def save_project_rule(ctx: Ctx, args: dict) -> str:
 	rule = " ".join((args.get("rule") or "").split())
 	if not rule:
@@ -57,17 +84,31 @@ DESCRIPTION = (
 	"for a one-off change. After saving, quote the rule back to the user word for word."
 )
 
+READ_DESCRIPTION = (
+	"Read a project: its description, its context prompt (standing rules to follow when "
+	"changing its wikis) and its documents with their import and source document ids."
+)
+
 TOOLS = [
 	Tool(
+		name="read_project",
+		description=READ_DESCRIPTION,
+		parameters={
+			"type": "object",
+			"properties": {"project": {"type": "string", "description": "The project's id or name."}},
+			"required": ["project"],
+		},
+		handler=read_project,
+	),
+	Tool(
 		name="save_project_rule",
-		side="server",
 		description=DESCRIPTION,
 		parameters={
 			"type": "object",
 			"properties": {
 				"project": {
 					"type": "string",
-					"description": "The project's name as shown in the attached context.",
+					"description": "The project's id or name.",
 				},
 				"rule": {
 					"type": "string",

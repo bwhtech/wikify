@@ -8,7 +8,7 @@ import NewImportDialog from "@/components/NewImportDialog.vue";
 import ProjectSettingsDialog from "@/components/ProjectSettingsDialog.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
-import { setProject } from "@/data/agentContext";
+import { setProject } from "@/data/currentProject";
 import { recordRecent } from "@/data/commandPalette";
 
 const props = defineProps({
@@ -19,7 +19,6 @@ const isMobile = useIsMobile();
 
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
 
-// Attach this project as the agent's default context.
 watch(
 	() => props.name,
 	(name) => name && setProject({ name, label: project.doc?.project_name || name }),

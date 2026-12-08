@@ -39,10 +39,10 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Optional per-project override of the agent model (else Wikify Settings.agent_model).",
+   "description": "Optional per-project override of the chat model (else Wikify Settings.agent_model).",
    "fieldname": "agent_model",
    "fieldtype": "Data",
-   "label": "Agent Model"
+   "label": "Chat Model"
   },
   {
    "default": "0",
@@ -68,7 +68,7 @@
    "label": "Context"
   },
   {
-   "description": "The steering context: domain, audience, terminology, house style. Threaded into every AI step and the assistant. Blank is fine.",
+   "description": "The steering context: domain, audience, terminology, house style. Threaded into every AI step, and the Wikify agent in Flow reads it. Blank is fine.",
    "fieldname": "context_prompt",
    "fieldtype": "Long Text",
    "label": "Context Prompt"

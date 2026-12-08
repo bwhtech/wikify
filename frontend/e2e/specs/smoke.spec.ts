@@ -1,4 +1,3 @@
-import { waitForTurn } from "../helpers/assistant";
 import { env, PREFIX } from "../helpers/env";
 import { writePdfs } from "../helpers/pdf";
 import { expect, test } from "../helpers/test";
@@ -156,31 +155,31 @@ test.describe("smoke", () => {
 	// Kept in the serial chain: S-07 needs this import unpublished, and a retry of a serial group would
 	// re-run the whole journey. So the test re-sends the prompt once if the model skipped the rename.
 	test(
-		"S-06 assistant renames a wiki page, the Pages tab updates without a reload",
+		"S-06 the Wikify agent in Flow renames a wiki page, the Pages tab updates without a reload",
 		{ tag: ["@smoke", "@agent", "@llm"] },
 		async ({ page, api }) => {
 			test.setTimeout(2 * QUEUE_TIMEOUT);
 			const newTitle = `${NAME} renamed by agent`;
-			const prompt = `${NAME} Rename the wiki page "${run.pageTitle}" to "${newTitle}"`;
+			const prompt = `In import ${run.import}, rename the wiki page "${run.pageTitle}" to "${newTitle}"`;
 
 			await page.goto(`/wikify/import/${run.import}/wiki?page=${run.page}`);
 			await page.evaluate(() => ((window as any).__noReload = "smoke"));
-			await page.locator("nav").getByText("Assistant", { exact: true }).click();
-			const panel = page.getByRole("complementary").filter({ hasText: "Assistant" });
-			const input = panel.getByPlaceholder("Ask the assistant…");
-			for (let attempt = 1; attempt <= 2; attempt++) {
-				await input.fill(prompt);
-				await input.press("Enter");
-				const [session] = await waitFor(
-					() =>
-						api.getList("Wikify Agent Session", {
-							filters: { source_document: run.sourceDocument, title: prompt.slice(0, 120) },
-						}),
-					(rows) => rows.length > 0,
-					{ timeout: 60_000, label: "agent session" },
-				);
-				await waitForTurn(api, session.name, prompt, QUEUE_TIMEOUT);
-				if ((await api.getValue("Wiki Document", run.page, "title")) === newTitle) break;
+			await page.locator("nav").getByText("Flow", { exact: true }).click();
+			await expect(page.locator("flow-launcher .panel")).not.toHaveAttribute("inert");
+
+			const session = await api.call("frappe.flow.api.create_session", { agent: "wikify/Wikify" });
+			try {
+				for (let attempt = 1; attempt <= 2; attempt++) {
+					await api.call("frappe.flow.api.run", { session: session.name, message: prompt });
+					await waitFor(
+						() => api.call("frappe.flow.api.session", { session: session.name }),
+						(found) => !["Running", "Paused"].includes(found.runs.at(-1).status),
+						{ timeout: QUEUE_TIMEOUT, label: "Flow run" },
+					);
+					if ((await api.getValue("Wiki Document", run.page, "title")) === newTitle) break;
+				}
+			} finally {
+				await api.call("frappe.flow.api.delete_session", { session: session.name });
 			}
 
 			await expect(

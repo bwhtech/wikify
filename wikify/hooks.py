@@ -40,7 +40,10 @@ doc_events = {
 		"on_update": "wikify.rag.events.queue_reindex",
 		"on_trash": "wikify.rag.events.queue_reindex",
 	},
+	"Flow Model": {"after_insert": "wikify.agent.flow.sync_on_new_model"},
 }
+
+flow_agents = ["wikify.agent.flow.agents"]
 
 scheduler_events = {
 	"cron": {

@@ -46,14 +46,13 @@ def semantic_search(ctx: Ctx, args: dict) -> str:
 TOOLS = [
 	Tool(
 		name="semantic_search",
-		side="server",
 		# nosemgrep
 		description=(
 			"Search the indexed wiki content by meaning and by keyword, returning ranked "
-			"excerpts with their section ids — follow up with read_section to read a hit in "
+			"excerpts with their section ids — follow up with read_wiki_page to read a hit in "
 			"full, then search again. Use mode='filter' with a section_type when the user "
 			"wants EVERY item of a kind (it returns all matches, not a top-k); use "
-			"mode='hybrid' for open questions. Defaults to the attached project/document."
+			"mode='hybrid' for open questions."
 		),
 		parameters={
 			"type": "object",

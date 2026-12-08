@@ -11,8 +11,6 @@ import {
 } from "frappe-ui";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
-import { setPage, setWikiPage } from "@/data/agentContext";
-import { askAgent } from "@/data/agentPanel";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -47,7 +45,6 @@ watch(issue, (found, before) => {
 	reread.error = "";
 	value.value = "";
 	if (found) emit("loaded", found);
-	attachAgentContext(found);
 });
 
 const fixes = computed(() => issue.value?.suggestions || []);
@@ -106,11 +103,6 @@ async function startReread() {
 	if (!started) reread.running = false;
 }
 
-// The chat picks up this spot's page from the context chips set in attachAgentContext.
-function askAssistant() {
-	askAgent(`Fix this spot: ${issue.value.title}. ${issue.value.reason}`);
-}
-
 function onPreview(payload) {
 	if (payload.import !== props.importName || payload.issue_id) return;
 	const target = issue.value?.target;
@@ -132,13 +124,6 @@ defineExpose({ apply });
 
 function run(call, params = {}) {
 	return submitCall(call, { import_name: props.importName, issue_id: props.issueId, ...params });
-}
-
-function attachAgentContext(found) {
-	if (!found) return;
-	const { wiki_document, section, doctype, name, page_no } = found.target;
-	if (wiki_document) setWikiPage({ name: wiki_document, label: section || "Wiki page" });
-	else if (doctype === "Source Page") setPage({ name, label: `Page ${page_no}` });
 }
 </script>
 
@@ -259,13 +244,6 @@ function attachAgentContext(found) {
 				</div>
 
 				<div class="flex flex-wrap items-center gap-2">
-					<Button
-						variant="ghost"
-						size="sm"
-						icon-left="lucide-sparkles"
-						label="Ask assistant"
-						@click="askAssistant"
-					/>
 					<div class="ml-auto flex items-center gap-2">
 						<Button
 							variant="subtle"
