@@ -59,12 +59,14 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 	)
 
 
-def touched_documents(args: dict) -> list[str]:
+def touched_documents(tool_args: dict) -> list[str]:
 	from wikify.agent.tools.wiki import document_of_page
 
-	documents = {Ctx().default_document(args.get("source_document"))}
-	documents |= {document_of_page(args[key]) for key in ("wiki_document", "parent") if args.get(key)}
-	return sorted(filter(None, documents))
+	documents = {Ctx().default_document(tool_args.get("source_document"))}
+	documents |= {
+		document_of_page(tool_args[key]) for key in ("wiki_document", "parent") if tool_args.get(key)
+	}
+	return sorted(document for document in documents if document)
 
 
 TOOLS = [as_flow_tool(tool) for tool in registry.build_default_registry().values()]

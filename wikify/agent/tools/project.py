@@ -84,13 +84,15 @@ DESCRIPTION = (
 	"for a one-off change. After saving, quote the rule back to the user word for word."
 )
 
+READ_DESCRIPTION = (
+	"Read a project: its description, its context prompt (standing rules to follow when "
+	"changing its wikis) and its documents with their import and source document ids."
+)
+
 TOOLS = [
 	Tool(
 		name="read_project",
-		description=(
-			"Read a project: its description, its context prompt (standing rules to follow when "
-			"changing its wikis) and its documents with their import and source document ids."
-		),
+		description=READ_DESCRIPTION,
 		parameters={
 			"type": "object",
 			"properties": {"project": {"type": "string", "description": "The project's id or name."}},
