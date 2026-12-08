@@ -160,6 +160,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				v-else
 				ref="wikiPane"
 				:wiki-space="imp?.wiki_space"
+				:title="imp?.import_title"
 				:issues="marked"
 				:pdf-open="Boolean(showPdf)"
 				:preview="preview"

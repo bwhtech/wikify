@@ -17,6 +17,8 @@ import { renderMermaidIn } from "@/utils/mermaid";
 
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
+	// Tree header when the space has no single top group, i.e. the document owns its space.
+	title: { type: String, default: "" },
 	// Open review spots; a page holding one gets a dot in the tree.
 	issues: { type: Array, default: () => [] },
 	pdfOpen: { type: Boolean, default: true },
@@ -47,7 +49,7 @@ const spaceRoot = computed(() => {
 	const top = tree.data?.children || [];
 	return top.length === 1 && top[0].is_group ? top[0] : null;
 });
-const treeTitle = computed(() => spaceRoot.value?.title || "Pages");
+const treeTitle = computed(() => spaceRoot.value?.title || props.title || "Pages");
 const nodes = computed(() => {
 	const flat = [];
 	const walk = (children, depth) => {

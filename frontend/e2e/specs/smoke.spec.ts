@@ -37,7 +37,7 @@ test.describe("smoke", () => {
 		test(
 			"S-01 open /wikify and log in",
 			{ tag: ["@smoke", "@sanity"] },
-			async ({ page }) => {
+			async ({ page, fixture }) => {
 				// Uncaught errors only, as `agent-browser errors` in the case: the SPA also opens frappe-ui's default
 				// socket on port 9000, which fails on this bench (socketio_port 9012) and logs a resource error.
 				const errors: string[] = [];
@@ -53,8 +53,8 @@ test.describe("smoke", () => {
 				await expect(page).toHaveURL(/\/wikify\/projects$/);
 				await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
 				// The list renders only the rows in view, so search first.
-				await page.getByPlaceholder("Search projects").fill("Uncategorized");
-				await expect(page.getByRole("row", { name: /^Uncategorized/ })).toBeVisible();
+				await page.getByPlaceholder("Search projects").fill(fixture.projectName);
+				await expect(page.getByRole("row", { name: fixture.projectName })).toBeVisible();
 				expect(errors).toEqual([]);
 			},
 		);

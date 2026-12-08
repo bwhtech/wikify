@@ -148,6 +148,7 @@ test.describe("review", () => {
 		"R-07 a spot opens in place of the list, steps through the queue and hands off to the assistant",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
+			for (const target of (await leafPages(api)).slice(1, 3)) await breakTable(api, target);
 			const { issues } = await review(api);
 			expect(issues.length).toBeGreaterThan(1);
 
