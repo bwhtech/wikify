@@ -18,8 +18,7 @@ import { useRoute } from "vue-router";
 import { THEMES, useTheme } from "@/utils/useTheme";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { session } from "@/data/session";
-import AgentChatPanel from "@/components/AgentChatPanel.vue";
-import { agentPanel } from "@/data/agentPanel";
+import { hasFlow, toggleFlow } from "@/data/flow";
 import AppSettingsDialog from "@/components/AppSettingsDialog.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
@@ -174,10 +173,10 @@ onMounted(initializeTheme);
 						:active="d.isActive"
 					/>
 					<MobileNavItem
-						label="Assistant"
+						v-if="hasFlow"
+						label="Flow"
 						icon="lucide-sparkles"
-						:active="agentPanel.open"
-						@click="agentPanel.open = true"
+						@click="toggleFlow"
 					/>
 					<MobileNavItem
 						label="Menu"
@@ -226,9 +225,10 @@ onMounted(initializeTheme);
 									@click="item.onClick"
 								/>
 								<SidebarItem
-									label="Assistant"
+									v-if="hasFlow"
+									label="Flow"
 									icon="lucide-sparkles"
-									@click="agentPanel.open = !agentPanel.open"
+									@click="toggleFlow"
 								/>
 							</nav>
 						</Sidebar>
@@ -257,7 +257,6 @@ onMounted(initializeTheme);
 
 				<router-view :key="pageKey" :route="visibleRoute" />
 			</DesktopShell>
-			<AgentChatPanel v-model:open="agentPanel.open" docked />
 		</div>
 
 		<AppSettingsDialog />
@@ -265,7 +264,6 @@ onMounted(initializeTheme);
 			v-if="!isMobile"
 			v-model:open="paletteOpen"
 			:menu-items="paletteMenuItems"
-			@open-assistant="agentPanel.open = true"
 		/>
 
 		<!-- Mobile overflow menu (settings / theme / logout). -->
@@ -309,7 +307,5 @@ onMounted(initializeTheme);
 				</template>
 			</div>
 		</BottomSheet>
-
-		<AgentChatPanel v-if="isMobile" v-model:open="agentPanel.open" />
 	</div>
 </template>

@@ -48,8 +48,8 @@ const isDeveloperMode = !!window.developer_mode;
 const MODEL_FIELDS = [
 	{
 		key: "agent_model",
-		label: "Assistant",
-		info: "Model for the assistant chat. A project can pick its own. Blank uses the built-in default.",
+		label: "Chat",
+		info: "Answers Ask questions and drafts review fixes. A project can pick its own. Blank uses the built-in default.",
 		placeholder: "Built-in default",
 	},
 	{

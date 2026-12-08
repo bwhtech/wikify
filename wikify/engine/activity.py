@@ -39,7 +39,7 @@ STAGE_LABELS = {
 	"classify": "Sorting sections",
 	"generate": "Building the wiki",
 	"review": "Review",
-	"assistant": "Assistant",
+	"assistant": "Flow",
 }
 PAGE_KINDS = {"text": "Text", "mixed": "Text and figures", "visual": "Figure or scan"}
 
@@ -152,7 +152,7 @@ def run_title(run: Run, imports: int) -> str:
 	if run.kind == "import":
 		return "Imported the PDF again" if imports > 1 else "Imported the PDF"
 	if run.kind == "assistant":
-		return "Assistant edits" if len(run.entries) > 1 else "Assistant edit"
+		return "Edits from Flow" if len(run.entries) > 1 else "Edit from Flow"
 	return {
 		"classify": "Sorted sections again",
 		"vision": "Ran the vision pass again",

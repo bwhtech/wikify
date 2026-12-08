@@ -8,11 +8,16 @@ from frappe.query_builder.functions import Count, Sum
 from frappe.utils.data import cint, flt
 
 from wikify.agent import llm as agent_llm
-from wikify.agent.session import session_title
 
 HISTORY_TURNS = 10
 
 SESSION_PAGE_LENGTH = 50
+TITLE_CHARS = 120
+
+
+def session_title(first_message: str | None) -> str:
+	lines = (first_message or "").strip().splitlines()
+	return lines[0][:TITLE_CHARS] if lines else ""
 
 
 def start_session(project: str | None = None, title: str | None = None) -> str:

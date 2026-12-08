@@ -351,12 +351,12 @@ class TestAgentProjectScope(FrappeTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 
 	def test_a_readable_project_still_resolves_by_title(self):
-		ctx = agent_context.Ctx(session="S", user="Administrator")
+		ctx = agent_context.Ctx()
 		self.assertEqual(ctx.default_project(self.project.project_name), self.project.name)
 
 	def test_an_unreadable_project_does_not_resolve_by_title(self):
 		frappe.set_user("Guest")
-		ctx = agent_context.Ctx(session="S", user="Guest", project=None)
+		ctx = agent_context.Ctx()
 		self.assertIsNone(ctx.default_project(self.project.project_name))
 		self.assertIsNone(ctx.default_project(self.project.name))
 
@@ -415,7 +415,6 @@ class TestRagApiAgainstTheRealIndex(FrappeTestCase):
 class TestRagAgentTool(FrappeTestCase):
 	def test_semantic_search_is_registered(self):
 		tool = build_default_registry()["semantic_search"]
-		self.assertEqual(tool.side, "server")
 		self.assertFalse(tool.confirm)
 		self.assertFalse(tool.mutates)
 
@@ -425,7 +424,7 @@ class TestRagAgentTool(FrappeTestCase):
 
 		payload = {"hits": [make_hit(rerank_score=9.0).as_dict()], "mode": "hybrid"}
 		with patch.object(api_rag, "search", return_value=payload) as search:
-			output = retrieve.semantic_search(Ctx(session="s", user="Administrator"), {"query": "roles"})
+			output = retrieve.semantic_search(Ctx(), {"query": "roles"})
 		self.assertFalse(search.call_args.kwargs["use_router"])
 		self.assertIn("`sec-Backend Engineer`", output)
 

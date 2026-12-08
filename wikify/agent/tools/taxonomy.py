@@ -75,7 +75,6 @@ def summarize_merge_section_types(tool_args: dict) -> str:
 TOOLS = [
 	Tool(
 		name="create_section_type",
-		side="server",
 		description=(
 			"Add a new Section Type (tag) to the taxonomy. type_name is slugified to a "
 			"snake_case machine key; give a human label and optionally a description/color."
@@ -98,7 +97,6 @@ TOOLS = [
 	),
 	Tool(
 		name="rename_section_type",
-		side="server",
 		description="Change a Section Type's label; its key stays, so tagged sections keep it. Needs user confirmation.",
 		parameters={
 			"type": "object",
@@ -115,7 +113,6 @@ TOOLS = [
 	),
 	Tool(
 		name="merge_section_types",
-		side="server",
 		description="Move every section tagged `source` to `target`, then delete `source`. Also how to delete a type. Needs user confirmation.",
 		parameters={
 			"type": "object",

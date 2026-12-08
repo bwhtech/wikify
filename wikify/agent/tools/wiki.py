@@ -118,7 +118,9 @@ def render_wiki_tree(source_document: str) -> str:
 def _read_wiki_tree(ctx: Ctx, args: dict) -> str:
 	source_document = ctx.default_document(args.get("source_document"))
 	if not source_document:
-		return _("No document specified. Open a document or pass `source_document`.")
+		return _("Document {0} not found. Pass a Source Document or Wikify Import id.").format(
+			args.get("source_document")
+		)
 	return f"Draft wiki of {source_document}:\n{render_wiki_tree(source_document)}"
 
 
@@ -190,7 +192,7 @@ def record(
 		{
 			"id": f"chat:{frappe.generate_hash(length=10)}",
 			"code": "chat",
-			"title": f"Assistant: {summary}",
+			"title": f"Flow: {summary}",
 			"target": {"doctype": "Wiki Document", "name": wiki_document},
 			"fingerprint": "",
 		},
@@ -395,22 +397,20 @@ def _wiki_page(description: str = "The wiki page id from read_wiki_tree.") -> di
 TOOLS = [
 	Tool(
 		name="read_wiki_tree",
-		side="server",
 		description=(  # nosemgrep
-			"Read a document's draft wiki: every page and group with its id, PDF page range and "
-			"section type. Defaults to the attached document."
+			"Read a document's draft wiki: every page and group with its id, PDF page range and section type."
 		),
 		parameters={
 			"type": "object",
 			"properties": {
-				"source_document": {"type": "string", "description": "Omit to use the attached document."}
+				"source_document": {"type": "string", "description": "Source Document or Wikify Import id."}
 			},
+			"required": ["source_document"],
 		},
 		handler=_read_wiki_tree,
 	),
 	Tool(
 		name="read_wiki_page",
-		side="server",
 		description="Read one draft wiki page: its markdown, PDF pages, type and any broken markup.",
 		parameters={
 			"type": "object",
@@ -421,7 +421,6 @@ TOOLS = [
 	),
 	Tool(
 		name="edit_wiki_page",
-		side="server",
 		description=(  # nosemgrep
 			"Change a draft wiki page. `find_replace` mode (default when `find` is given) replaces "
 			"one exact, unique piece of text; `replace` mode sets the whole page from `content`."
@@ -442,7 +441,6 @@ TOOLS = [
 	),
 	Tool(
 		name="add_page_image",
-		side="server",
 		description="Add the picture of one PDF page to the end of a wiki page, so nothing on that PDF page is lost.",
 		parameters={
 			"type": "object",
@@ -454,7 +452,6 @@ TOOLS = [
 	),
 	Tool(
 		name="rewrite_wiki_page_from_pdf",
-		side="server",
 		description=(  # nosemgrep
 			"Re-read the PDF pages behind a wiki page with the vision model and replace the page "
 			"with the result. Earlier edits to the page are lost. Slow and costs money."
@@ -474,7 +471,6 @@ TOOLS = [
 	),
 	Tool(
 		name="rename_wiki_page",
-		side="server",
 		description="Rename a draft wiki page or group.",
 		parameters={
 			"type": "object",
@@ -486,7 +482,6 @@ TOOLS = [
 	),
 	Tool(
 		name="move_wiki_page",
-		side="server",
 		description="Move a draft wiki page under another group, at `index` among its pages (omit for last).",
 		parameters={
 			"type": "object",
@@ -502,7 +497,6 @@ TOOLS = [
 	),
 	Tool(
 		name="create_wiki_page",
-		side="server",
 		description="Add a page or group to the draft wiki, as the last child of `parent`.",
 		parameters={
 			"type": "object",
@@ -519,7 +513,6 @@ TOOLS = [
 	),
 	Tool(
 		name="delete_wiki_page",
-		side="server",
 		description="Delete a draft wiki page, or an empty group.",
 		parameters={
 			"type": "object",
@@ -533,7 +526,6 @@ TOOLS = [
 	),
 	Tool(
 		name="set_section_type",
-		side="server",
 		description="Set the section type of a wiki page. Use list_section_types for the options; empty clears it.",
 		parameters={
 			"type": "object",

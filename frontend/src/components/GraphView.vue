@@ -114,10 +114,10 @@ watch(
 
 const socket = useSocket();
 async function onAgentMutation(payload) {
-	const mutatedDocuments =
-		payload.source_documents || (payload.source_document ? [payload.source_document] : []);
+	const mutatedDocuments = payload.source_documents;
 	const drawnDocuments = (meta.value.documents || []).map((document) => document.id);
-	if (!mutatedDocuments.some((name) => drawnDocuments.includes(name))) return;
+	if (mutatedDocuments.length && !mutatedDocuments.some((name) => drawnDocuments.includes(name)))
+		return;
 	const layers = payload.layers;
 	if (layers && !["tree", "section", "taxonomy"].some((layer) => layers.includes(layer))) return;
 	await graph.submit(props.params);

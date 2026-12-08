@@ -10,7 +10,6 @@ from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
 
 _BODY_LIMIT = 6000
-HISTORY_MATCHES = 5
 _WORD_SEPARATOR = re.compile(r"[^a-z0-9]+")
 
 
@@ -23,7 +22,9 @@ def _read_page(ctx: Ctx, args: dict) -> str:
 	source_document = ctx.default_document(args.get("source_document"))
 	page_no = args.get("page_no")
 	if not source_document:
-		return _("No document specified. Open a document or pass `source_document`.")
+		return _("Document {0} not found. Pass a Source Document or Wikify Import id.").format(
+			args.get("source_document")
+		)
 	if page_no is None:
 		return _("Provide the `page_no` to read.")
 	row = frappe.db.get_value(
@@ -176,68 +177,35 @@ def _search_sections(ctx: Ctx, args: dict) -> str:
 	return f"{header}\n{format_section_groups(narrowed)}"
 
 
-def read_history(ctx: Ctx, args: dict) -> str:
-	call_id = (args.get("call_id") or "").strip()
-	query = (args.get("query") or "").strip()
-	tool_name = (args.get("tool_name") or "").strip()
-	if not (call_id or query or tool_name):
-		return _("Pass `call_id`, `query` or `tool_name`.")
-	filters = {"session": ctx.session}
-	if call_id:
-		filters["tool_call_id"] = call_id
-	if query:
-		filters["content"] = ("like", f"%{query}%")
-	if tool_name:
-		filters["tool_name"] = tool_name
-	rows = frappe.get_all(
-		"Wikify Agent Message",
-		filters=filters,
-		fields=["role", "tool_name", "tool_call_id", "content"],
-		order_by="creation desc",
-		limit=HISTORY_MATCHES,
-	)
-	if not rows:
-		return _("No earlier message in this conversation matches.")
-	return "\n\n".join(
-		f"{row.role} ({row.tool_name}, call_id {row.tool_call_id}):\n{_truncate(row.content)}"
-		if row.tool_name
-		else f"{row.role}:\n{_truncate(row.content)}"
-		for row in rows
-	)
-
-
 TOOLS = [
 	Tool(
 		name="read_page",
-		side="server",
-		description="Read a page's canonical markdown, verdict, and scores. Defaults to the attached document.",
+		description="Read a page's canonical markdown, verdict, and scores.",
 		parameters={
 			"type": "object",
 			"properties": {
 				"source_document": {
 					"type": "string",
-					"description": "Source Document name. Omit to use the attached document.",
+					"description": "Source Document or Wikify Import id.",
 				},
 				"page_no": {"type": "integer", "description": "1-based page number."},
 			},
-			"required": ["page_no"],
+			"required": ["source_document", "page_no"],
 		},
 		handler=_read_page,
 	),
 	Tool(
 		name="list_section_types",
-		side="server",
 		description="List the Section Type taxonomy (the available tags) with labels and descriptions.",
 		parameters={"type": "object", "properties": {}},
 		handler=_list_section_types,
 	),
 	Tool(
 		name="search_sections",
-		side="server",
 		# nosemgrep
 		description=(
 			"Find sections across documents by Section Type (Explore-style). Optionally scope "
-			"to a project or the attached document, and narrow with a title/path `query`. "
+			"to a project or a document, and narrow with a title/path `query`. "
 			"Omit section_type to list the available types with counts. The reply always "
 			"states how many sections the type has in scope — read that count before "
 			"concluding anything is absent."
@@ -258,24 +226,5 @@ TOOLS = [
 			},
 		},
 		handler=_search_sections,
-	),
-	Tool(
-		name="read_history",
-		side="server",
-		# nosemgrep
-		description=(
-			"Search earlier messages of this conversation, including tool results that were "
-			"cleared from the history to save space. Pass the `call_id` from a cleared note, "
-			"or a `query` and/or `tool_name`. Returns the newest {0} matches."
-		).format(HISTORY_MATCHES),
-		parameters={
-			"type": "object",
-			"properties": {
-				"call_id": {"type": "string", "description": "Tool call id from a cleared result note."},
-				"query": {"type": "string", "description": "Text to find in earlier messages."},
-				"tool_name": {"type": "string", "description": "Only results of this tool."},
-			},
-		},
-		handler=read_history,
 	),
 ]

@@ -16,13 +16,12 @@ import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "f
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
-import { clear as clearAgentContext } from "@/data/agentContext";
+import { setProject } from "@/data/currentProject";
 
 const router = useRouter();
 const isMobile = useIsMobile();
 
-// Global landing — the agent opens with no default attachment here.
-onMounted(clearAgentContext);
+onMounted(() => setProject(null));
 
 const search = ref("");
 
