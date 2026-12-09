@@ -36,8 +36,10 @@ const showTray = computed(() => inReview.value && props.review.data);
 
 const spotId = computed(() => route.query.spot || null);
 const pdfPage = ref(1);
+const pdfPane = ref(null);
 const regions = ref([]);
 const hoverId = ref(null);
+const peekPage = ref(null);
 const chosenFix = ref("");
 let pageBeforeHover = null;
 let hoverTimer = null;
@@ -51,29 +53,34 @@ const previewTarget = computed(() => {
 const { preview, refresh: refreshPreview } = useFixPreview(props.importName, previewTarget);
 watch(() => props.review.data, refreshPreview);
 
-// Waits like the preview does, so sweeping the list does not turn the PDF on every row.
+// Waits like the preview does, so sweeping the list does not turn the wiki and PDF on every row.
 function hoverSpot(id) {
 	clearTimeout(hoverTimer);
 	hoverId.value = id;
 	const issue = id && issues.value.find((found) => found.id === id);
-	if (issue?.first_page) {
+	if (issue) {
 		hoverTimer = setTimeout(() => {
+			peekPage.value = issue.target.wiki_document || null;
+			if (!issue.first_page) return;
 			pageBeforeHover ??= pdfPage.value;
 			showPdfPage(issue.first_page);
 		}, HOVER_DELAY);
-	} else if (!id && pageBeforeHover != null) {
-		showPdfPage(pageBeforeHover);
-		pageBeforeHover = null;
+		return;
 	}
+	peekPage.value = null;
+	if (pageBeforeHover != null) showPdfPage(pageBeforeHover);
+	pageBeforeHover = null;
 }
 
 function selectSpot(id) {
 	clearTimeout(hoverTimer);
 	pageBeforeHover = null;
+	peekPage.value = null;
 	chosenFix.value = "";
 	const issue = issues.value.find((found) => found.id === id);
 	if (issue?.first_page) showPdfPage(issue.first_page);
-	router.replace({ query: { ...route.query, spot: id } });
+	const page = issue?.target.wiki_document || route.query.page;
+	router.replace({ query: { ...route.query, spot: id, page } });
 }
 
 function clearSpot() {
@@ -98,8 +105,14 @@ function selectPageSpot(pageNo) {
 	if (issue) selectSpot(issue.id);
 }
 
-function onSourcePage(start) {
-	if (!spotId.value) showPdfPage(start);
+// The open spot's page shows where the spot is, not where the page starts.
+function onSourcePage(page) {
+	const spot = spotId.value && issues.value.find((found) => found.id === spotId.value);
+	const pageNo =
+		spot?.first_page && spot.target.wiki_document === page.name
+			? spot.first_page
+			: page.page_start;
+	if (pageNo) showPdfPage(pageNo);
 }
 
 watch(
@@ -112,7 +125,6 @@ watch(
 	{ immediate: true }
 );
 
-const pdfPane = ref(null);
 function showPdfPage(pageNo) {
 	pdfPage.value = pageNo;
 	pdfPane.value?.show(pageNo);
@@ -164,6 +176,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:issues="marked"
 				:pdf-open="Boolean(showPdf)"
 				:preview="preview"
+				:peek="peekPage"
 				:bottom-space="trayHeight ? trayHeight + 48 : 0"
 				@show-pdf="split.setPdfOpen(true)"
 				@source-page="onSourcePage"
