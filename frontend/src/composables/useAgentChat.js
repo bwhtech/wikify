@@ -41,6 +41,10 @@ export function useAgentChat() {
 		{ immediate: true, deep: true }
 	);
 
+	function attach(att) {
+		attachments.value = [...attachments.value.filter((a) => a.type !== att.type), att];
+	}
+
 	function removeAttachment(att) {
 		attachments.value = attachments.value.filter(
 			(a) => !(a.type === att.type && a.name === att.name)
@@ -299,6 +303,7 @@ export function useAgentChat() {
 		model,
 		models,
 		attachments,
+		attach,
 		removeAttachment,
 		submitPrompt,
 		approveTool,

@@ -159,14 +159,17 @@ def document_of_page(wiki_document: str) -> str | None:
 	return space and frappe.db.get_value("Wikify Import", {"wiki_space": space}, "source_document")
 
 
-def write_page(imp, wiki_document: str, content: str, what: str, instruction: str | None = None) -> str:
+def write_page(
+	ctx: Ctx, imp, wiki_document: str, content: str, what: str, instruction: str | None = None
+) -> str:
 	"""Write the page and record it as an undoable change. Returns the result text."""
 	before = frappe.db.get_value("Wiki Document", wiki_document, "content") or ""
 	if content == before:
 		return _("Nothing changed: the page already reads like that.")
+	spot = spot_on_page(ctx, imp, wiki_document)
 	after = store.set_wiki_content(wiki_document, content)
 	title = frappe.db.get_value("Wiki Document", wiki_document, "title")
-	record(imp, f"{what} on '{title}'", wiki_document, before, after, instruction)
+	record(imp, f"{what} on '{title}'", wiki_document, before, after, instruction, spot)
 	return _("{0} on '{1}' ({2} to {3} chars). The user can undo it from the review's Done list.").format(
 		what, title, len(before), len(after)
 	)
@@ -179,14 +182,17 @@ def record(
 	before: str | None = None,
 	after: str | None = None,
 	instruction: str | None = None,
+	spot: dict | None = None,
 ) -> None:
 	"""Show the change in the review's Done list and in Logs. Only a content change keeps
-	the text before and after, so only that one can be undone."""
+	the text before and after, so only that one can be undone. A change made for a spot
+	settles that spot."""
 	from wikify.jobs._util import log
 
 	store.add_review_decision(
 		imp.source_document,
-		{
+		spot
+		or {
 			"id": f"chat:{frappe.generate_hash(length=10)}",
 			"code": "chat",
 			"title": f"Assistant: {summary}",
@@ -203,6 +209,19 @@ def record(
 	log(imp.name, "info", "assistant", summary, meta={"wiki_document": wiki_document}, event="assistant")
 
 
+def spot_on_page(ctx: Ctx, imp, wiki_document: str) -> dict | None:
+	"""The review spot the user asked the assistant to fix, when it sits on this page."""
+	from wikify.engine.review.queue import ReviewQueue
+
+	issue_id = next((a.get("name") for a in ctx.attachments if a.get("type") == "spot"), None)
+	found = issue_id and ReviewQueue(imp.source_document).find(issue_id)
+	if not found:
+		return None
+	target = found["target"]
+	pages = {target.get("wiki_document"), *(s["wiki_document"] for s in target.get("also_on", []))}
+	return found if wiki_document in pages else None
+
+
 def _edit_wiki_page(ctx: Ctx, args: dict) -> str:
 	name = args.get("wiki_document")
 	try:
@@ -213,7 +232,7 @@ def _edit_wiki_page(ctx: Ctx, args: dict) -> str:
 	new, error = apply_edit(old, args)
 	if error:
 		return error
-	return write_page(imp, name, new, "Edited the page")
+	return write_page(ctx, imp, name, new, "Edited the page")
 
 
 def _add_page_image(ctx: Ctx, args: dict) -> str:
@@ -234,6 +253,7 @@ def _add_page_image(ctx: Ctx, args: dict) -> str:
 	if image in content:
 		return _("The page already shows the image of PDF page {0}.").format(page_no)
 	return write_page(
+		ctx,
 		imp,
 		name,
 		f"{content.rstrip()}\n\n![Page {page_no}]({image})\n".lstrip(),
@@ -277,7 +297,12 @@ def _rewrite_wiki_page_from_pdf(ctx: Ctx, args: dict) -> str:
 	except (ValueError, RuntimeError) as error:
 		return _("Re-reading the PDF failed: {0}").format(str(error))
 	return write_page(
-		imp, name, section_content(section, overrides), "Rewrote the page from the PDF", instruction or None
+		ctx,
+		imp,
+		name,
+		section_content(section, overrides),
+		"Rewrote the page from the PDF",
+		instruction or None,
 	)
 
 
