@@ -246,6 +246,51 @@ test.describe("review", () => {
 	);
 
 	test(
+		"R-10 hovering a spot shows its page in the tree, wiki and PDF, and a tree click turns the PDF while a spot is open",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const leaves = await leafPages(api);
+			const [other, target] = [leaves[0], leaves.at(-1)];
+			const spot = await breakTable(api, target);
+			const issue = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
+			const rendered = await api.call("wikify.api.wiki.render_wiki_page", { wiki_document: other.name });
+			const otherStart = rendered.page_start;
+			expect(otherStart).not.toBe(issue.first_page);
+
+			const tree = page.getByRole("navigation", { name: "Wiki pages" });
+			const current = tree.locator('[aria-current="page"]');
+			const heading = page.locator("article h1");
+			const pdfAt = (pageNo: number) => page.getByRole("button", { name: new RegExp(`^${pageNo} of \\d+$`) });
+			const row = page
+				.getByRole("region", { name: "Review spots" })
+				.locator("[data-spot]", { hasText: issue.title })
+				.filter({ hasText: `p. ${issue.target.page_no}` })
+				.first();
+
+			await page.goto(`/wikify/import/${run.import}/wiki?page=${other.name}`);
+			await expect(pdfAt(otherStart)).toBeVisible();
+
+			await row.hover();
+			await expect(current).toHaveText(target.title);
+			await expect(heading).toHaveText(target.title);
+			await expect(pdfAt(issue.first_page)).toBeVisible();
+			await page.getByRole("separator", { name: "Resize wiki and PDF" }).hover();
+			await expect(current).toHaveText(other.title);
+			await expect(heading).toHaveText(other.title);
+			await expect(pdfAt(otherStart)).toBeVisible();
+
+			await row.click();
+			await expect(current).toHaveText(target.title);
+			await expect(pdfAt(issue.first_page)).toBeVisible();
+			await tree.getByText(other.title, { exact: true }).click();
+			await expect(heading).toHaveText(other.title);
+			await expect(pdfAt(otherStart)).toBeVisible();
+			await tree.getByText(target.title, { exact: true }).click();
+			await expect(pdfAt(issue.first_page)).toBeVisible();
+		},
+	);
+
+	test(
 		"R-04 publish with a blocking spot open asks to publish anyway, then the queue is read-only",
 		{ tag: ["@functional", "@review", "@publish"] },
 		async ({ page, api }) => {

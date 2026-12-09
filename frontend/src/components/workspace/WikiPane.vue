@@ -24,8 +24,10 @@ const props = defineProps({
 	pdfOpen: { type: Boolean, default: true },
 	// Room to leave under the article for the floating tray, in pixels.
 	bottomSpace: { type: Number, default: 0 },
-	// A fix shown on its page before it is applied: { title, html } from preview_fix.
+	// A fix shown on its page before it is applied: { wiki_document, title, html } from preview_fix.
 	preview: { type: Object, default: null },
+	// A page shown for a moment, such as the page of a hovered spot, without leaving the selected one.
+	peek: { type: String, default: null },
 });
 const emit = defineEmits(["show-pdf", "source-page"]);
 const route = useRoute();
@@ -105,31 +107,58 @@ function back() {
 	router.replace({ query });
 }
 
+const current = computed(() => props.peek || selected.value);
 const page = useCall({
 	url: "/api/v2/method/wikify.api.wiki.render_wiki_page",
 	immediate: false,
 });
-watch(selected, (name) => name && page.submit({ wiki_document: name }), { immediate: true });
+const loaded = ref(null);
+// Kept so sweeping over spots and back does not fetch the same pages again.
+const rendered = new Map();
+watch(current, load, { immediate: true });
+
+async function load(name) {
+	if (!name) return;
+	if (rendered.has(name)) {
+		loaded.value = rendered.get(name);
+		return;
+	}
+	const result = await page.submit({ wiki_document: name });
+	if (!result) return;
+	rendered.set(name, result);
+	if (name === current.value) loaded.value = result;
+}
 
 // An assistant change can rename, move or rewrite the page on screen, so both reload.
 defineExpose({
 	reload() {
 		if (!props.wikiSpace) return;
+		rendered.clear();
 		tree.reload();
-		if (selected.value) page.submit({ wiki_document: selected.value });
+		load(current.value);
 	},
 });
 
-watch(
-	() => page.data,
-	(shown) => {
-		if (!shown) return;
-		setWikiPage({ name: shown.name, label: shown.title });
-		if (shown.page_start) emit("source-page", shown.page_start);
-	}
-);
+let sourced = null;
+watch(loaded, (shown) => {
+	if (!shown || shown.name === props.peek) return;
+	setWikiPage({ name: shown.name, label: shown.title });
+	if (shown.name !== sourced) emit("source-page", shown);
+	sourced = shown.name;
+});
 
-const shown = computed(() => props.preview || page.data);
+const nav = ref(null);
+watch(current, async (name) => {
+	await nextTick();
+	nav.value
+		?.querySelector(`[data-page="${CSS.escape(name || "")}"]`)
+		?.scrollIntoView({ block: "nearest" });
+});
+
+const fixPreview = computed(() =>
+	props.preview?.wiki_document === current.value ? props.preview : null
+);
+const shown = computed(() => fixPreview.value || loaded.value);
 const body = ref(null);
 const article = ref(null);
 const reducedMotion = usePreferredReducedMotion();
@@ -138,8 +167,11 @@ watch(
 	async () => {
 		await nextTick();
 		await renderMermaidIn(body.value);
-		if (!props.preview) return;
-		const smooth = !props.preview.hover && reducedMotion.value !== "reduce";
+		if (!fixPreview.value) {
+			if (props.peek && article.value) article.value.scrollTop = 0;
+			return;
+		}
+		const smooth = !fixPreview.value.hover && reducedMotion.value !== "reduce";
 		body.value
 			?.querySelector(".wikify-change")
 			?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
@@ -148,7 +180,7 @@ watch(
 
 let scrollBeforePreview = null;
 watch(
-	() => Boolean(props.preview),
+	() => Boolean(fixPreview.value || props.peek),
 	async (previewing) => {
 		if (previewing) {
 			scrollBeforePreview = article.value?.scrollTop ?? null;
@@ -166,7 +198,7 @@ watch(
 const articleBar = computed(() => (isNarrow.value ? Boolean(selected.value) : !props.pdfOpen));
 
 const pageRange = computed(() => {
-	const { page_start: start, page_end: end } = page.data || {};
+	const { page_start: start, page_end: end } = loaded.value || {};
 	if (!start) return null;
 	return end && end !== start ? `PDF p. ${start}-${end}` : `PDF p. ${start}`;
 });
@@ -219,21 +251,22 @@ function readTreeOpen() {
 						@click="treeOpen = false"
 					/>
 				</div>
-				<div class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-10">
+				<div ref="nav" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-10">
 					<div v-if="tree.loading && !tree.data" class="flex justify-center py-10">
 						<LoadingIndicator class="size-4 text-ink-gray-5" />
 					</div>
 					<button
 						v-for="node in nodes"
 						:key="node.name"
+						:data-page="node.name"
 						class="flex w-full items-center gap-2 rounded py-1.5 pr-2 text-left text-sm"
 						:class="
-							node.name === selected
+							node.name === current
 								? 'bg-surface-gray-3 text-ink-gray-9'
 								: 'text-ink-gray-7 hover:bg-surface-gray-2 active:bg-surface-gray-3'
 						"
 						:style="{ paddingLeft: `${0.5 + node.depth * 0.75}rem` }"
-						:aria-current="node.name === selected ? 'page' : undefined"
+						:aria-current="node.name === current ? 'page' : undefined"
 						@click="select(node.name)"
 					>
 						<span class="min-w-0 flex-1 truncate">{{ node.title }}</span>
@@ -269,11 +302,7 @@ function readTreeOpen() {
 				</Tooltip>
 			</div>
 
-			<article
-				v-if="selected || preview"
-				ref="article"
-				class="min-w-0 flex-1 overflow-y-auto"
-			>
+			<article v-if="current" ref="article" class="min-w-0 flex-1 overflow-y-auto">
 				<div
 					v-if="articleBar"
 					class="sticky top-0 z-10 flex h-10 items-center bg-surface-base px-3"
@@ -307,7 +336,7 @@ function readTreeOpen() {
 					<template v-else-if="shown">
 						<div class="space-y-2">
 							<div
-								v-if="preview"
+								v-if="fixPreview"
 								class="flex flex-wrap items-center gap-2 text-sm text-ink-gray-5"
 							>
 								<Badge label="Preview" theme="blue" variant="subtle" />
@@ -327,7 +356,7 @@ function readTreeOpen() {
 									icon="lucide-arrow-up-right"
 									label="Open in Wiki"
 									tooltip="Open in Wiki"
-									:link="`/wiki-app/spaces/${wikiSpace}/page/${page.data.name}`"
+									:link="`/wiki-app/spaces/${wikiSpace}/page/${loaded.name}`"
 								/>
 							</div>
 							<h1 class="text-3xl font-semibold text-ink-gray-9">
