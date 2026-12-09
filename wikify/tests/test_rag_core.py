@@ -6,7 +6,7 @@ import tempfile
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import store as engine_store
 from wikify.engine.loader.sectionizer import Section
@@ -55,7 +55,7 @@ def make_section(title, markdown, page=1):
 	)
 
 
-class TestRagCore(FrappeTestCase):
+class TestRagCore(IntegrationTestCase):
 	@classmethod
 	def setUpClass(cls):
 		super().setUpClass()

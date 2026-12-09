@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.api import review as review_api
 from wikify.engine import generate_wiki, store
@@ -66,7 +66,7 @@ def codes(issues):
 	return sorted(i["code"] for i in issues)
 
 
-class TestReviewRules(FrappeTestCase):
+class TestReviewRules(IntegrationTestCase):
 	def test_clean_document_has_no_issues(self):
 		self.assertEqual(detect([page(1), page(2)], [section("intro")]), [])
 
@@ -141,7 +141,7 @@ class TestReviewRules(FrappeTestCase):
 		self.assertNotEqual(found["fingerprint"], edited["fingerprint"])
 
 
-class TestCandidates(FrappeTestCase):
+class TestCandidates(IntegrationTestCase):
 	def test_baseline_page_offers_the_unadopted_remediation(self):
 		row = page(1, remediation_method="cleanup", remediation_markdown="Cleaner text")
 		self.assertEqual(alternative(row)["source"], "cleanup")
@@ -163,7 +163,7 @@ class TestCandidates(FrappeTestCase):
 		self.assertEqual(alternative(row)["source"], "preview")
 
 
-class ReviewFixture(FrappeTestCase):
+class ReviewFixture(IntegrationTestCase):
 	def setUp(self):
 		self.project = make_project("Review")
 		self.addCleanup(_cleanup.delete_project, self.project)
@@ -557,7 +557,7 @@ class TestFixAll(ReviewFixture):
 		self.assertIn("Read again.", self.wiki_content())
 
 
-class TestAssistant(FrappeTestCase):
+class TestAssistant(IntegrationTestCase):
 	def reply(self, *calls):
 		return {
 			"text": "",
@@ -584,7 +584,7 @@ class TestAssistant(FrappeTestCase):
 			self.run_with(self.reply(("edit_wiki_page", '{"find": "absent", "replace": "x"}')))
 
 
-class TestRegions(FrappeTestCase):
+class TestRegions(IntegrationTestCase):
 	def pdf_with_a_table(self) -> str:
 		import tempfile
 		from pathlib import Path
@@ -624,7 +624,7 @@ class TestRegions(FrappeTestCase):
 		self.assertEqual(regions.for_issue(self.pdf_with_a_table(), self.spot("text")), [])
 
 
-class TestPreviewMarks(FrappeTestCase):
+class TestPreviewMarks(IntegrationTestCase):
 	def test_a_fenced_block_with_blank_lines_stays_whole(self):
 		markdown = "Intro\n\n```\nline one\n\nline two\n```\n\nEnd"
 		self.assertEqual(preview.blocks(markdown), ["Intro", "```\nline one\n\nline two\n```", "End"])

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import fitz
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.api import imports as imports_api
 from wikify.jobs._util import import_job_id
@@ -29,7 +29,7 @@ def _files(n: int) -> list[dict]:
 	return [{"file_url": make_file(f"doc{i}.pdf"), "title": f"Doc {i}"} for i in range(n)]
 
 
-class TestImportsApi(FrappeTestCase):
+class TestImportsApi(IntegrationTestCase):
 	def setUp(self):
 		# retry() and publish() write a log line, which commits; without this each run left its
 		# imports behind, stuck in Processing.

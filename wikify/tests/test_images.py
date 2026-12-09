@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import fitz
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import images, parse_pdf, remediate_pdf
 from wikify.engine import settings as engine_settings
@@ -55,7 +55,7 @@ def chart_figure(**values) -> images.Figure:
 	)
 
 
-class TestFigureDetection(FrappeTestCase):
+class TestFigureDetection(IntegrationTestCase):
 	def test_finds_the_body_chart_and_skips_the_logo_repeated_on_every_page(self):
 		path = Path(tempfile.mkdtemp()) / "report.pdf"
 		make_report_pdf(str(path))
@@ -85,7 +85,7 @@ class TestFigureDetection(FrappeTestCase):
 		self.assertEqual(clip.y1, CHART_RECT.y1 + images.CROP_PADDING)
 
 
-class TestFigurePlacement(FrappeTestCase):
+class TestFigurePlacement(IntegrationTestCase):
 	def test_places_the_figure_after_the_text_that_precedes_it(self):
 		markdown = f"# Annual report\n\n{TEXT_BEFORE}\n\n## Discharge\n\n{TEXT_AFTER}"
 
@@ -158,7 +158,7 @@ class TestFigurePlacement(FrappeTestCase):
 		self.assertEqual(images.place_figures(markdown, [chart_figure()], 2), markdown)
 
 
-class TestTranscribedFigures(FrappeTestCase):
+class TestTranscribedFigures(IntegrationTestCase):
 	def test_keeps_the_crop_of_a_redrawn_chart_and_the_typed_copy_of_a_table_image(self):
 		org_chart = (
 			"![Figure 28.1](/private/files/page-0028-crop.png)\n\n"
@@ -203,7 +203,7 @@ class TestTranscribedFigures(FrappeTestCase):
 		self.assertNotIn("chart.png", drop_transcribed_figures(markdown, "Results"))
 
 
-class TestFigureEchoes(FrappeTestCase):
+class TestFigureEchoes(IntegrationTestCase):
 	def test_drops_labels_read_off_the_picture_and_keeps_the_printed_text(self):
 		body = [
 			"Figure 2 . Anatomy of lumbar spine",
@@ -239,7 +239,7 @@ class TestFigureEchoes(FrappeTestCase):
 		)
 
 
-class TestFigureRemediation(FrappeTestCase):
+class TestFigureRemediation(IntegrationTestCase):
 	def setUp(self):
 		real_get = engine_settings.get
 		patcher = patch(

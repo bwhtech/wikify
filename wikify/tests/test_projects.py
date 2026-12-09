@@ -6,12 +6,12 @@ import_count + project_name.
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.api import projects as projects_api
 
 
-class TestProjects(FrappeTestCase):
+class TestProjects(IntegrationTestCase):
 	def test_cannot_delete_non_empty_project(self):
 		name = projects_api.create_project("Has Imports")
 		imp = frappe.get_doc(

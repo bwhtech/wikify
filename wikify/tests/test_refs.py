@@ -13,7 +13,7 @@ Tree fixture (page_count 6):
 """
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
@@ -38,7 +38,7 @@ def _sec(title, level, path, p_start, p_end, markdown=""):
 	)
 
 
-class TestRefs(FrappeTestCase):
+class TestRefs(IntegrationTestCase):
 	def setUp(self):
 		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Refs Test"}).insert(
 			ignore_permissions=True

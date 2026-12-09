@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
@@ -11,7 +11,7 @@ from wikify.install import WIKI_TITLE_DOCTYPES, add_wiki_title_customizations, a
 from wikify.tests import _cleanup
 
 
-class TestWikiTitleCustomizations(FrappeTestCase):
+class TestWikiTitleCustomizations(IntegrationTestCase):
 	def test_titles_are_widened_in_meta_and_column(self):
 		add_wiki_title_customizations()
 

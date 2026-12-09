@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import parse_pdf, remediate_pdf
 from wikify.tests.test_parse_pipeline import _make_sample_pdf
@@ -37,7 +37,7 @@ def _fake_chat(model, messages, label="", **kw):
 	return {"choices": [{"message": {"content": content}}], "usage": {}}
 
 
-class TestRemediatePipeline(FrappeTestCase):
+class TestRemediatePipeline(IntegrationTestCase):
 	def setUp(self):
 		# These tests assume only VISUAL pages are judged ("text pages stay
 		# deterministic"); pin judge_all_pages off so the site's live Wikify Settings
@@ -317,7 +317,7 @@ class TestRemediatePipeline(FrappeTestCase):
 		self.assertEqual(after.preview_instruction, "Drop the footer")
 
 
-class TestRemediateTargets(FrappeTestCase):
+class TestRemediateTargets(IntegrationTestCase):
 	def test_failed_scope_picks_only_pages_still_on_a_failed_first_parse(self):
 		from wikify.engine.remediate import is_target
 

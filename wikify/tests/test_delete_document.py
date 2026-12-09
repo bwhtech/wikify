@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import fitz
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
@@ -23,7 +23,7 @@ def make_section(title: str, level: int, path: list[str]) -> Section:
 	)
 
 
-class TestDeleteDocument(FrappeTestCase):
+class TestDeleteDocument(IntegrationTestCase):
 	def setUp(self):
 		self.project = frappe.get_doc(
 			{"doctype": "Wikify Project", "project_name": f"Delete Test {frappe.generate_hash(length=6)}"}

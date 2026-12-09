@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.agent.context import Ctx, resolve_attachments
 from wikify.agent.loop import AgentRunner
@@ -22,7 +22,7 @@ def section(title, path, start, end, markdown):
 	)
 
 
-class TestAgentWikiTools(FrappeTestCase):
+class TestAgentWikiTools(IntegrationTestCase):
 	def setUp(self):
 		project = make_project("Agent wiki")
 		self.addCleanup(_cleanup.delete_project, project)

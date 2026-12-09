@@ -6,12 +6,12 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import claude_cli
 
 
-class TestClaudeCliSwitch(FrappeTestCase):
+class TestClaudeCliSwitch(IntegrationTestCase):
 	def is_enabled(self, use_local_models, developer_mode, in_test=False):
 		frappe.db.set_single_value("Wikify Settings", "use_local_models", use_local_models)
 		with (
@@ -33,7 +33,7 @@ class TestClaudeCliSwitch(FrappeTestCase):
 		self.assertFalse(self.is_enabled(1, 1, in_test=True))
 
 
-class TestClaudeCliMessages(FrappeTestCase):
+class TestClaudeCliMessages(IntegrationTestCase):
 	def test_single_user_message_keeps_its_image(self):
 		content = claude_cli.user_content(
 			[
@@ -80,7 +80,7 @@ class TestClaudeCliMessages(FrappeTestCase):
 TOOLS = [SimpleNamespace(name="read_tree", description="Read the tree", parameters={"type": "object"})]
 
 
-class TestClaudeCliNativeToolRetry(FrappeTestCase):
+class TestClaudeCliNativeToolRetry(IntegrationTestCase):
 	def completed(self, native_tools, tool_calls):
 		events = [
 			{"type": "assistant", "message": {"content": [{"type": "tool_use", "name": name}]}}

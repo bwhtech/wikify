@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timedelta
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.api import activity as activity_api
 from wikify.engine.activity import Context, fold
@@ -263,7 +263,7 @@ class TestOtherRuns(unittest.TestCase):
 		)
 
 
-class TestActivityApi(FrappeTestCase):
+class TestActivityApi(IntegrationTestCase):
 	def setUp(self):
 		self.project = make_project("Activity")
 		self.addCleanup(_cleanup.delete_project, self.project)

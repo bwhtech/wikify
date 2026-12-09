@@ -5,7 +5,7 @@
 cover a page. Review fixes and RAG invalidation both rely on these."""
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
@@ -40,7 +40,7 @@ def _sec(title, level, path, p_start, p_end, markdown=None):
 	)
 
 
-class TestSectionRebuild(FrappeTestCase):
+class TestSectionRebuild(IntegrationTestCase):
 	def setUp(self):
 		self.sd = frappe.get_doc(
 			{"doctype": "Source Document", "title": "Content Test", "page_count": 4}

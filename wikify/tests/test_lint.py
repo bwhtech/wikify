@@ -13,7 +13,7 @@ import json
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import store
 from wikify.engine.lint import (
@@ -38,7 +38,7 @@ CLEAN = (
 )
 
 
-class TestLintRules(FrappeTestCase):
+class TestLintRules(IntegrationTestCase):
 	def _codes(self, md):
 		return [i["code"] for i in lint_markdown(md)]
 
@@ -71,7 +71,7 @@ class TestLintRules(FrappeTestCase):
 		self.assertEqual(len(lint_markdown(md)), 8)
 
 
-class TestFixTableSeparators(FrappeTestCase):
+class TestFixTableSeparators(IntegrationTestCase):
 	def test_fixes_missing_separator_and_result_lints_clean(self):
 		fixed = fix_table_separators(MISSING_SEPARATOR)
 		self.assertIn("|---|---|", fixed)
@@ -89,7 +89,7 @@ class TestFixTableSeparators(FrappeTestCase):
 		self.assertEqual(fix_table_separators(fenced), fenced)
 
 
-class TestFormBlanks(FrappeTestCase):
+class TestFormBlanks(IntegrationTestCase):
 	def test_fill_in_blanks_are_escaped_outside_code_and_html(self):
 		row = "| | Replacement fluid | ______________________@_____ ___mL/h Additives_______ |"
 		untouched = "___\n\n`a___b`\n\n<td>Rate_____</td>"
@@ -102,7 +102,7 @@ class TestFormBlanks(FrappeTestCase):
 		self.assertEqual(escape_fill_in_blanks(fixed), fixed)
 
 
-class TestGluedEmphasis(FrappeTestCase):
+class TestGluedEmphasis(IntegrationTestCase):
 	def test_bold_glued_to_its_neighbours_is_separated(self):
 		md = (
 			"|1. Inspect the dressing|**To**confirm the need.|\n"
@@ -129,7 +129,7 @@ class TestGluedEmphasis(FrappeTestCase):
 		)
 
 
-class TestFormattingLeaks(FrappeTestCase):
+class TestFormattingLeaks(IntegrationTestCase):
 	def test_bold_closing_after_a_bracket_and_boxes_read_off_bullets_are_repaired(self):
 		indicators = (
 			"PATIENT RELATED INDICATORS (TARGET)\n\n"
@@ -153,7 +153,7 @@ class TestFormattingLeaks(FrappeTestCase):
 		)
 
 
-class TestPageArtifacts(FrappeTestCase):
+class TestPageArtifacts(IntegrationTestCase):
 	def test_parser_artifacts_include_table_breakage(self):
 		self.assertIn("table missing separator row", parser_artifacts(MISSING_SEPARATOR))
 		self.assertIn("ragged table rows", parser_artifacts(RAGGED))
@@ -196,7 +196,7 @@ def _sec(title, level, path, p_start, p_end, markdown=None):
 	)
 
 
-class TestLintFunnel(FrappeTestCase):
+class TestLintFunnel(IntegrationTestCase):
 	"""Every markdown write path lands lint_issues — adding a write path that skips the
 	funnel should fail one of these."""
 
@@ -265,7 +265,7 @@ class TestLintFunnel(FrappeTestCase):
 		self.assertFalse(row.lint_issues)
 
 
-class TestLintSurfacing(FrappeTestCase):
+class TestLintSurfacing(IntegrationTestCase):
 	"""Slice 31 — lint travels to the tree payloads, the preview, and the agent."""
 
 	def setUp(self):
@@ -286,7 +286,7 @@ class TestLintSurfacing(FrappeTestCase):
 		)[0]
 
 
-class TestLintFixHelpers(FrappeTestCase):
+class TestLintFixHelpers(IntegrationTestCase):
 	def test_close_fences_only_adds_the_closing_fence(self):
 		from wikify.engine.lint import close_fences
 

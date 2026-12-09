@@ -8,7 +8,7 @@ context reproduces v0.1 prompts byte-for-byte (no regression).
 
 from unittest.mock import patch
 
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine.loader import cleanup_llm
 from wikify.engine.loader.context import context_block
@@ -19,7 +19,7 @@ def _fake_resp(content="x"):
 	return {"choices": [{"message": {"content": content}}], "usage": {}}
 
 
-class TestContextBlock(FrappeTestCase):
+class TestContextBlock(IntegrationTestCase):
 	def test_blank_context_is_empty(self):
 		"""Blank / whitespace-only context contributes nothing — prompts stay v0.1."""
 		self.assertEqual(context_block(""), "")
@@ -33,7 +33,7 @@ class TestContextBlock(FrappeTestCase):
 		self.assertTrue(block.endswith("\n\n"))
 
 
-class TestContextThreading(FrappeTestCase):
+class TestContextThreading(IntegrationTestCase):
 	def _captured_content(self, mock):
 		"""The user-message content of the single chat_completion call."""
 		messages = mock.call_args.args[1]

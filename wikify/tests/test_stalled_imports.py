@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import add_to_date, now_datetime
 
 from wikify.api import imports as imports_api
@@ -11,7 +11,7 @@ from wikify.jobs import stalled
 from wikify.tests._projects import get_or_create_project
 
 
-class TestStalledImports(FrappeTestCase):
+class TestStalledImports(IntegrationTestCase):
 	def make_import(self, status: str, minutes_since_modified: int):
 		source_document = frappe.get_doc({"doctype": "Source Document", "title": "Stalled Test"}).insert(
 			ignore_permissions=True

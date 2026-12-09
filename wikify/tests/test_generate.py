@@ -4,7 +4,7 @@ from itertools import pairwise
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils.nestedset import get_descendants_of
 from wiki.frappe_wiki.doctype.wiki_document.wiki_document import get_landing_page_for_route
 
@@ -29,7 +29,7 @@ def _sec(title, level, path, p_start, p_end, markdown=None):
 	)
 
 
-class TestWikiGenerate(FrappeTestCase):
+class TestWikiGenerate(IntegrationTestCase):
 	def setUp(self):
 		self._spaces: set[str] = set()
 		self.project = None

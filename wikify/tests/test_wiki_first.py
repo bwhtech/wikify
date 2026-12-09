@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import fitz
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.jobs import parse as parse_job
 from wikify.jobs._util import import_job_id
@@ -14,7 +14,7 @@ from wikify.tests._projects import make_project
 from wikify.wikify.doctype.wikify_import.wikify_import import WikifyImport
 
 
-class TestStatusMigration(FrappeTestCase):
+class TestStatusMigration(IntegrationTestCase):
 	def make_import(self, old_status: str, wiki_space: str | None = None, source_document: str | None = None):
 		with patch.object(WikifyImport, "make_thumbnail"):
 			name = (
@@ -92,7 +92,7 @@ class TestStatusMigration(FrappeTestCase):
 		self.assertEqual(drafts_built(second), [])
 
 
-class TestParseJob(FrappeTestCase):
+class TestParseJob(IntegrationTestCase):
 	def setUp(self):
 		document = fitz.open()
 		page = document.new_page()

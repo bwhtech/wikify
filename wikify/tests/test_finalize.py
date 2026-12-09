@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import finalize_document, parse_pdf
 from wikify.tests.test_parse_pipeline import _make_sample_pdf
@@ -15,7 +15,7 @@ _DOCCODE = "> **MAN/OBG/001 Ver.:06 Pg 1 of 3**"
 _FOOTER = "|**Prepared by - Dr. A**|**Issued by: QMC**|**Approved by - Dr. B**|\n|---|---|---|"
 
 
-class TestFinalizePersistsFurnitureRemoval(FrappeTestCase):
+class TestFinalizePersistsFurnitureRemoval(IntegrationTestCase):
 	def _parse_with_furniture(self) -> tuple[str, str, list[dict]]:
 		path = Path(tempfile.mkdtemp()) / "sample.pdf"
 		_make_sample_pdf(str(path))

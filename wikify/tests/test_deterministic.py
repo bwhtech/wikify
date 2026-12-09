@@ -1,6 +1,6 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine.verify.deterministic import extra_ratio, text_recall
 
@@ -11,7 +11,7 @@ HTML_TABLE = (
 )
 
 
-class TestTokens(FrappeTestCase):
+class TestTokens(IntegrationTestCase):
 	def test_html_table_tags_are_not_extra_words(self):
 		self.assertEqual(extra_ratio(PAGE_TEXT, HTML_TABLE), 0.0)
 		self.assertEqual(text_recall(PAGE_TEXT, HTML_TABLE), 1.0)

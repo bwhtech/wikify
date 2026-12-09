@@ -3,7 +3,7 @@
 import json
 from unittest.mock import patch
 
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine.loader import page_plan
 from wikify.engine.loader.page_plan import plan_pages
@@ -52,7 +52,7 @@ def _titles(sections):
 	return [section.title for section in sections]
 
 
-class TestFallbackPagePlan(FrappeTestCase):
+class TestFallbackPagePlan(IntegrationTestCase):
 	def test_pages_are_the_top_two_numbered_levels_below_the_chapter(self):
 		pages = plan_pages(_outline())
 		self.assertEqual(
@@ -141,7 +141,7 @@ class TestFallbackPagePlan(FrappeTestCase):
 		self.assertEqual(pages[-1].hierarchy_path, ["6.1 Protocols", "6.1.2 Lupus nephritis"])
 
 
-class TestLlmPagePlan(FrappeTestCase):
+class TestLlmPagePlan(IntegrationTestCase):
 	def _plan(self, reply, sections=None):
 		with patch.object(page_plan.llm, "chat_completion", return_value=reply) as chat:
 			pages = plan_pages(sections or _outline(), "Hospital manual", use_llm=True)
