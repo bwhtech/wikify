@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import { Badge, Button, LoadingIndicator, TextInput, toast, useCall } from "frappe-ui";
+import { Badge, Button, Skeleton, TextInput, toast, useCall } from "frappe-ui";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
 import { setPage, setWikiPage } from "@/data/agentContext";
@@ -131,18 +131,27 @@ function attachAgentContext(found) {
 
 <template>
 	<div class="px-4 pt-3.5 pb-4" role="group" aria-label="Selected spot">
-		<div v-if="detail.loading && !issue" class="flex justify-center py-4">
-			<LoadingIndicator class="size-4 text-ink-gray-5" />
+		<div v-if="detail.loading && !issue" class="space-y-3" aria-busy="true">
+			<div>
+				<Skeleton class="h-3.5 w-2/3 rounded" />
+				<Skeleton class="mt-3 h-5 w-1/2 rounded" />
+				<Skeleton class="mt-2 h-3.5 w-full rounded" />
+			</div>
+			<div class="flex items-center gap-2">
+				<Skeleton class="h-7 w-28 rounded" />
+				<Skeleton class="ml-auto h-7 w-24 rounded" />
+				<Skeleton class="h-7 w-24 rounded" />
+			</div>
 		</div>
 		<p v-else-if="detail.error" class="text-p-sm text-ink-gray-6">
 			{{ detail.error.messages?.[0] || "Could not load this spot" }}
 		</p>
 		<div v-else-if="issue" class="space-y-3">
 			<div>
-				<div class="flex min-w-0 items-center gap-1.5 text-sm">
+				<p class="text-p-sm text-ink-gray-5 [overflow-wrap:anywhere]">
 					<template v-if="editable">
 						<span
-							class="size-2 shrink-0 rounded-full"
+							class="mr-1.5 inline-block size-2 rounded-full align-middle"
 							:class="
 								issue.severity === 'blocks'
 									? 'bg-surface-red-6'
@@ -151,7 +160,6 @@ function attachAgentContext(found) {
 							aria-hidden="true"
 						/>
 						<span
-							class="shrink-0"
 							:class="
 								issue.severity === 'blocks' ? 'text-ink-red-6' : 'text-ink-amber-6'
 							"
@@ -159,10 +167,10 @@ function attachAgentContext(found) {
 								issue.severity === "blocks" ? "Blocks publishing" : "Needs review"
 							}}</span
 						>
-						<span class="text-ink-gray-4" aria-hidden="true">·</span>
+						<span class="mx-1.5 text-ink-gray-4" aria-hidden="true">·</span>
 					</template>
-					<span class="min-w-0 truncate text-ink-gray-5">{{ location }}</span>
-				</div>
+					<span>{{ location }}</span>
+				</p>
 				<h3 class="mt-2 text-lg font-semibold text-ink-gray-9">{{ issue.title }}</h3>
 				<p class="mt-1 text-p-sm text-ink-gray-6 [overflow-wrap:anywhere]">
 					{{ issue.reason }}
