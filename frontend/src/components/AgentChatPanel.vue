@@ -58,8 +58,10 @@ watch(
 	async (draft) => {
 		if (draft == null) return;
 		if (!isRunning.value) chat.newSession();
+		if (agentPanel.attachment) chat.attach(agentPanel.attachment);
 		prompt.value = draft;
 		agentPanel.draft = null;
+		agentPanel.attachment = null;
 		await nextTick();
 		composer.value?.el?.focus({ preventScroll: true });
 		fitComposer();
@@ -78,6 +80,7 @@ const CHIP_ICON = {
 	document: "lucide-file-text",
 	page: "lucide-file",
 	wiki_page: "lucide-book-open",
+	spot: "lucide-scan-search",
 };
 
 const shortModel = (m) => (m || "").split("/").pop() || "Default";

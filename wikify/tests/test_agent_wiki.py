@@ -102,6 +102,22 @@ class TestAgentWikiTools(IntegrationTestCase):
 		review_api.undo(self.imp.name, done["name"])
 		self.assertEqual(self.content("Beta"), "Third body")
 
+	def test_an_edit_asked_from_a_spot_settles_the_spot(self):
+		sheet = frappe.db.get_value("Source Page", {"source_document": self.sd.name, "page_no": 3})
+		frappe.db.set_value("Source Page", sheet, "canonical_composite", 0.2)
+		spot = f"page_low_score:{sheet}"
+		self.assertIn(spot, [i["id"] for i in review_api.get_review(self.imp.name)["issues"]])
+
+		self.ctx.attachments = [{"type": "spot", "name": spot}]
+		wiki._edit_wiki_page(
+			self.ctx, {"wiki_document": self.page["Beta"], "find": "Third", "replace": "Fixed third"}
+		)
+
+		review = review_api.get_review(self.imp.name)
+		self.assertNotIn(spot, [i["id"] for i in review["issues"]])
+		self.assertEqual(review["reviewed"][0]["issue_id"], spot)
+		self.assertTrue(review["reviewed"][0]["can_undo"])
+
 	def test_an_edit_that_misses_changes_nothing(self):
 		out = wiki._edit_wiki_page(
 			self.ctx, {"wiki_document": self.page["Beta"], "find": "Absent", "replace": "x"}

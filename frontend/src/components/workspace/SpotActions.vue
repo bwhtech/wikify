@@ -95,7 +95,11 @@ async function startReread() {
 
 // The chat picks up this spot's page from the context chips set in attachAgentContext.
 function askAssistant() {
-	askAgent(`Fix this spot: ${issue.value.title}. ${issue.value.reason}`);
+	askAgent(`Fix this spot: ${issue.value.title}. ${issue.value.reason}`, {
+		type: "spot",
+		name: issue.value.id,
+		label: issue.value.title,
+	});
 }
 
 function onPreview(payload) {
