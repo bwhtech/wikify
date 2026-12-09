@@ -11,8 +11,6 @@ on:
       prs:
         description: Cover these PR numbers instead, comma-separated (e.g. 105,101)
         default: ""
-  pull_request_target:
-    types: [closed, labeled]
   pull_request:
     paths:
       - .github/workflows/e2e-generate.yml
@@ -34,12 +32,6 @@ jobs:
     name: Generate tests
     runs-on: ubuntu-latest
     timeout-minutes: 330
-    # pull_request_target: only merged PRs carrying the label, so the code is already on main.
-    if: >-
-      github.event_name != 'pull_request_target' || (github.event.pull_request.merged &&
-      contains(github.event.pull_request.labels.*.name, 'e2e-generate') &&
-      (github.event.action == 'closed' || github.event.label.name == 'e2e-generate'))
-    # Job-level, so the skipped runs from every other merged PR can't cancel a queued one.
     concurrency:
       group: e2e-generate
       cancel-in-progress: false
@@ -84,7 +76,7 @@ jobs:
         id: prs
         env:
           DAYS: ${{ inputs.days || '7' }}
-          PRS: ${{ inputs.prs || github.event.pull_request.merged && github.event.pull_request.number || '' }}
+          PRS: ${{ inputs.prs }}
         run: |
           [[ "$DAYS" =~ ^[0-9]+$ ]] || { echo "::error::days must be a whole number, got '$DAYS'"; exit 1; }
           since=$(date -u -d "-$DAYS days" +%Y-%m-%d)
@@ -100,8 +92,7 @@ jobs:
             done | jq -s '[.[] | select(.mergedAt != null)]' > "$RUNNER_TEMP/merged.json"
           else
             gh pr list --state merged --base main --search "merged:>=$since" --limit 200 \
-              --json number,title,author,files,headRefName,mergedAt,labels \
-              | jq '[.[] | select([.labels[].name] | index("e2e-generate") | not)]' > "$RUNNER_TEMP/merged.json"
+              --json number,title,author,files,headRefName,mergedAt > "$RUNNER_TEMP/merged.json"
           fi
           jq '[.[]
               | select(.headRefName | test("^e2e/(weekly|pr)-") | not)
@@ -117,7 +108,7 @@ jobs:
               echo "## Weekly e2e generation, PRs merged since $since"
             fi
             echo
-            echo "Merged into main: $(jq length "$RUNNER_TEMP/merged.json"). Eligible: $(jq length "$RUNNER_TEMP/eligible.json") (e2e/weekly-* and e2e/pr-* branches, PRs labelled e2e-generate, and PRs touching only frontend/e2e/ or .github/ are left out)."
+            echo "Merged into main: $(jq length "$RUNNER_TEMP/merged.json"). Eligible: $(jq length "$RUNNER_TEMP/eligible.json") (e2e/weekly-* and e2e/pr-* branches, and PRs touching only frontend/e2e/ or .github/ are left out)."
             echo
             jq -r '.[] | "- #\(.number) \(.title) (@\(.author.login))"' <(jq ".[:$MAX_PRS]" "$RUNNER_TEMP/eligible.json")
             if [ "$(jq length "$RUNNER_TEMP/eligible.json")" -gt "$MAX_PRS" ]; then
