@@ -1,7 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import settings, store
 from wikify.engine.verify import PageScore
@@ -20,7 +20,7 @@ def _page_score(composite: float, verdict: str) -> PageScore:
 	)
 
 
-class TestCanonicalVerdict(FrappeTestCase):
+class TestCanonicalVerdict(IntegrationTestCase):
 	def setUp(self):
 		self.source_document = frappe.get_doc(
 			{"doctype": "Source Document", "title": "Verdict Test", "page_count": 3}
@@ -91,7 +91,7 @@ class TestCanonicalVerdict(FrappeTestCase):
 		self.assertEqual(self.verdict_of(stale), "pass")
 
 
-class TestUnscoredCanonicalMarkdown(FrappeTestCase):
+class TestUnscoredCanonicalMarkdown(IntegrationTestCase):
 	def setUp(self):
 		self.source_document = frappe.get_doc(
 			{"doctype": "Source Document", "title": "Unscored Edit Test", "page_count": 1}

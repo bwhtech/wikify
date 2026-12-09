@@ -9,7 +9,7 @@ session rename/archive (with ownership guard), the no-op guard (`claims_unbacked
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.agent import llm, session
 from wikify.agent.loop import AgentRunner, claims_unbacked_action
@@ -19,7 +19,7 @@ from wikify.tests import _cleanup
 from wikify.tests.test_agent import FakeLLM, _sec, _text_chunk, _tool_chunk
 
 
-class TestAgentPolish(FrappeTestCase):
+class TestAgentPolish(IntegrationTestCase):
 	def setUp(self):
 		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Polish Test"}).insert(
 			ignore_permissions=True

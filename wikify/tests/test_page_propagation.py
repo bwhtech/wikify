@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
@@ -46,7 +46,7 @@ def add_page(source_document: str, page_no: int, canonical: str) -> str:
 	return page.name
 
 
-class TestPagePropagation(FrappeTestCase):
+class TestPagePropagation(IntegrationTestCase):
 	def setUp(self):
 		self.source_document = frappe.get_doc(
 			{"doctype": "Source Document", "title": "Propagation Test", "page_count": 4}
@@ -238,7 +238,7 @@ class TestPagePropagation(FrappeTestCase):
 		upsert.assert_not_called()
 
 
-class TestSectionInvalidation(FrappeTestCase):
+class TestSectionInvalidation(IntegrationTestCase):
 	def setUp(self):
 		self.project = frappe.get_doc(
 			{

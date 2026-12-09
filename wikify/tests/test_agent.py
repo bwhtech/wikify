@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import frappe
 import litellm
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 from frappe.utils import now_datetime
 
 from wikify.agent import session
@@ -60,7 +60,7 @@ class FakeLLM:
 		return iter(self.streams.pop(0))
 
 
-class TestAgent(FrappeTestCase):
+class TestAgent(IntegrationTestCase):
 	def setUp(self):
 		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Agent Test"}).insert(
 			ignore_permissions=True
@@ -376,7 +376,7 @@ class TestAgent(FrappeTestCase):
 		self.assertEqual(len(fake.calls), 1)
 
 
-class TestAgentHistoryWindow(FrappeTestCase):
+class TestAgentHistoryWindow(IntegrationTestCase):
 	def setUp(self):
 		_cleanup.register_session_sweep(self)
 		self.session = session.get_or_create(None, user="Administrator").name

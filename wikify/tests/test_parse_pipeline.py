@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import fitz  # PyMuPDF
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import parse_pdf
 from wikify.engine.verify import score_page
@@ -34,7 +34,7 @@ def _make_sample_pdf(path: str) -> None:
 	doc.close()
 
 
-class TestParsePipeline(FrappeTestCase):
+class TestParsePipeline(IntegrationTestCase):
 	def test_parse_pdf_creates_document_and_pages(self):
 		path = Path(tempfile.mkdtemp()) / "sample.pdf"
 		_make_sample_pdf(str(path))

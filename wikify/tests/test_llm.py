@@ -3,7 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import requests
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import llm
 
@@ -14,7 +14,7 @@ def response(status, body=None, reason="Not Found"):
 	return resp
 
 
-class TestChatCompletionErrors(FrappeTestCase):
+class TestChatCompletionErrors(IntegrationTestCase):
 	def call(self, resp):
 		with (
 			patch("wikify.engine.llm.settings.openrouter_key", return_value="key"),
@@ -38,7 +38,7 @@ class TestChatCompletionErrors(FrappeTestCase):
 		)
 
 
-class TestChatCompletionRetries(FrappeTestCase):
+class TestChatCompletionRetries(IntegrationTestCase):
 	def call(self, *outcomes):
 		post = MagicMock(side_effect=outcomes)
 		with (

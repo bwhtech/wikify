@@ -3,7 +3,7 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.agent import session
 from wikify.agent.context import Ctx, resolve_attachments
@@ -17,7 +17,7 @@ RULE = "Use the categories Alpha and Beta for future documents."
 OTHER_USER = "project-rule-other@example.com"
 
 
-class TestSaveProjectRule(FrappeTestCase):
+class TestSaveProjectRule(IntegrationTestCase):
 	def setUp(self):
 		self.project = self.make_project("Use UK spelling.")
 		self.ctx = Ctx(session="x", user="Administrator", project=self.project.name)

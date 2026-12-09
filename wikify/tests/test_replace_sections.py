@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import frappe
 import frappe.model.document
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
@@ -22,7 +22,7 @@ def _sec(title, level, path, p_start, p_end, markdown=None):
 	)
 
 
-class TestReplaceSectionsIsAtomic(FrappeTestCase):
+class TestReplaceSectionsIsAtomic(IntegrationTestCase):
 	def setUp(self):
 		self.source_document = frappe.get_doc(
 			{"doctype": "Source Document", "title": "Atomic Rebuild"}
@@ -76,7 +76,7 @@ class TestReplaceSectionsIsAtomic(FrappeTestCase):
 		self.assertEqual(self.titles(), ["A. New", "B. New"])
 
 
-class TestReplaceSectionsAfterDeadlock(FrappeTestCase):
+class TestReplaceSectionsAfterDeadlock(IntegrationTestCase):
 	def setUp(self):
 		self.source_document = frappe.get_doc(
 			{"doctype": "Source Document", "title": "Deadlocked Rebuild"}

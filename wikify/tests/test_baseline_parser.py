@@ -1,13 +1,13 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine.parsers.pymupdf import restore_cell_spaces
 
 PAGE_TEXT = "angry with a person, at a thing\ndiscuss the plan (no about)\nBolder bold ital"
 
 
-class TestRestoreCellSpaces(FrappeTestCase):
+class TestRestoreCellSpaces(IntegrationTestCase):
 	def test_spaces_return_around_styled_spans(self):
 		row = "|angry**with**a person,**at**a thing|discuss the plan (no_about_)|"
 		self.assertEqual(

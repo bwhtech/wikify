@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.agent import context as agent_context
 from wikify.agent.registry import build_default_registry
@@ -47,7 +47,7 @@ def make_project(label: str):
 	).insert()
 
 
-class TestRagApi(FrappeTestCase):
+class TestRagApi(IntegrationTestCase):
 	def setUp(self):
 		self.project = make_project("RAG API Test")
 
@@ -94,7 +94,7 @@ class TestRagApi(FrappeTestCase):
 		self.assertFalse(result["stale"])
 
 
-class TestIndexStatsAcl(FrappeTestCase):
+class TestIndexStatsAcl(IntegrationTestCase):
 	def test_an_omitted_scope_throws_instead_of_counting_the_whole_site(self):
 		with self.assertRaises(frappe.ValidationError):
 			rag_index.index_stats()
@@ -111,7 +111,7 @@ class TestIndexStatsAcl(FrappeTestCase):
 		self.assertEqual(rag_index.index_stats([])["chunks"], 0)
 
 
-class TestHiddenDocuments(FrappeTestCase):
+class TestHiddenDocuments(IntegrationTestCase):
 	def setUp(self):
 		self.project = make_project("Hidden Documents")
 		self.document = frappe.get_doc(
@@ -137,7 +137,7 @@ class TestHiddenDocuments(FrappeTestCase):
 		self.assertNotIn(orphan.name, permission.hidden_documents())
 
 
-class TestAgentProjectScope(FrappeTestCase):
+class TestAgentProjectScope(IntegrationTestCase):
 	def setUp(self):
 		self.project = make_project("Agent Scope")
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -153,7 +153,7 @@ class TestAgentProjectScope(FrappeTestCase):
 		self.assertIsNone(ctx.default_project(self.project.name))
 
 
-class TestRagApiAgainstTheRealIndex(FrappeTestCase):
+class TestRagApiAgainstTheRealIndex(IntegrationTestCase):
 	def setUp(self):
 		from wikify.rag import index as rag_index
 
@@ -188,7 +188,7 @@ class TestRagApiAgainstTheRealIndex(FrappeTestCase):
 		self.assertEqual(blocked["hits"], [])
 
 
-class TestRagAgentTool(FrappeTestCase):
+class TestRagAgentTool(IntegrationTestCase):
 	def test_semantic_search_is_registered(self):
 		tool = build_default_registry()["semantic_search"]
 		self.assertEqual(tool.side, "server")
@@ -206,7 +206,7 @@ class TestRagAgentTool(FrappeTestCase):
 		self.assertIn("`sec-Backend Engineer`", output)
 
 
-class TestReindexHook(FrappeTestCase):
+class TestReindexHook(IntegrationTestCase):
 	def setUp(self):
 		self.project = make_project("RAG Hook Test")
 		self.document = frappe.get_doc(
@@ -248,7 +248,7 @@ class TestReindexHook(FrappeTestCase):
 		enqueue.assert_not_called()
 
 
-class TestSilentRerankFailure(FrappeTestCase):
+class TestSilentRerankFailure(IntegrationTestCase):
 	QUESTION = "what are the slab rates under section 115BAC(1A)"
 
 	def retrieved(self, vector_score: float | None = None) -> list[Hit]:

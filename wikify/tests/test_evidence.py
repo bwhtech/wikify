@@ -1,7 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.rag import chunk, evidence
 
@@ -74,7 +74,7 @@ def seed_pages() -> str:
 	return document.name
 
 
-class TestNormalise(FrappeTestCase):
+class TestNormalise(IntegrationTestCase):
 	def test_folds_the_variants_a_quote_actually_arrives_with(self):
 		normalised, _ = evidence.normalise("Exceeding\u00a0 **Rs. 1,00,000** \u2013 \u201cthe limit\u201d")
 		self.assertEqual(normalised, 'exceeding rs. 100000 - "the limit"')
@@ -92,7 +92,7 @@ class TestNormalise(FrappeTestCase):
 		self.assertEqual(source[offsets[-1]], "c")
 
 
-class TestLocateQuote(FrappeTestCase):
+class TestLocateQuote(IntegrationTestCase):
 	def test_exact_quote_reports_its_line_and_characters(self):
 		quote = "Marginal relief is available in respect of the surcharge."
 		located = evidence.locate_quote(quote, PAGE_11)
@@ -134,7 +134,7 @@ class TestLocateQuote(FrappeTestCase):
 		self.assertFalse(evidence.locate_quote("", PAGE_11)["found"])
 
 
-class TestFigureFidelity(FrappeTestCase):
+class TestFigureFidelity(IntegrationTestCase):
 	HEC_LINE = (
 		"*   HEC @4% on amount of income-tax (+) surcharge, if any OR (-) rebate u/s 87A, "
 		"if applicable, is levied."
@@ -186,7 +186,7 @@ class TestFigureFidelity(FrappeTestCase):
 		self.assertFalse(evidence.figures_agree("15% and 10%", source, 0, len(source)))
 
 
-class TestResolvePage(FrappeTestCase):
+class TestResolvePage(IntegrationTestCase):
 	def setUp(self):
 		self.page_index = evidence.build_page_index(PAGES)
 
@@ -207,7 +207,7 @@ class TestResolvePage(FrappeTestCase):
 		self.assertEqual(resolved, {"page_no": 7, "page_approximate": True, "page_score": 0.0})
 
 
-class TestVerifyCitations(FrappeTestCase):
+class TestVerifyCitations(IntegrationTestCase):
 	def setUp(self):
 		self.document = seed_pages()
 
@@ -276,7 +276,7 @@ class TestVerifyCitations(FrappeTestCase):
 		self.assertEqual(evidence.verify_citations("answer with no sources", [])["total"], 0)
 
 
-class TestChunkProvenance(FrappeTestCase):
+class TestChunkProvenance(IntegrationTestCase):
 	def build(self):
 		return chunk.build_chunks(
 			[SECTION_ROW],
@@ -317,7 +317,7 @@ class TestChunkProvenance(FrappeTestCase):
 			self.assertTrue(evidence.locate_quote(piece, markdown)["found"])
 
 
-class TestPageLookup(FrappeTestCase):
+class TestPageLookup(IntegrationTestCase):
 	def test_unknown_documents_read_nothing(self):
 		self.assertEqual(evidence.get_pages_by_document(["NOPE"], [1, 2]), {})
 		self.assertEqual(evidence.get_pages_by_document([], []), {})

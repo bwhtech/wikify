@@ -1,7 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.api import palette
 from wikify.api import projects as projects_api
@@ -20,7 +20,7 @@ def make_import(title: str, project: str) -> str:
 	)
 
 
-class TestPaletteSearch(FrappeTestCase):
+class TestPaletteSearch(IntegrationTestCase):
 	def setUp(self):
 		self.tag = frappe.generate_hash(length=6)
 		self.project = projects_api.create_project(f"Handbook {self.tag}")
@@ -54,7 +54,7 @@ class TestPaletteSearch(FrappeTestCase):
 		self.assertEqual(self.names(self.tag, "imports"), [])
 
 
-class TestExistingRecents(FrappeTestCase):
+class TestExistingRecents(IntegrationTestCase):
 	def setUp(self):
 		self.tag = frappe.generate_hash(length=6)
 		self.project = projects_api.create_project(f"Recents {self.tag}")

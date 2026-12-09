@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import frappe
-from frappe.tests.utils import FrappeTestCase
+from frappe.tests import IntegrationTestCase
 
 from wikify.engine import parse_pdf, remediate_pdf, store
 from wikify.engine.loader.cleanup import clean_pages, strip_outer_markdown_fence
@@ -21,7 +21,7 @@ from wikify.tests.test_parse_pipeline import _make_sample_pdf
 from wikify.tests.test_remediate_pipeline import _MERMAID, _fake_chat
 
 
-class TestStripMarkdownFence(FrappeTestCase):
+class TestStripMarkdownFence(IntegrationTestCase):
 	def test_strips_outer_markdown_fence(self):
 		table = "| a | b |\n|---|---|\n| 1 | 2 |"
 		self.assertEqual(strip_outer_markdown_fence(f"```markdown\n{table}\n```"), table)
@@ -48,7 +48,7 @@ class TestStripMarkdownFence(FrappeTestCase):
 		self.assertEqual(strip_outer_markdown_fence(wrapped), wrapped)
 
 
-class TestSectionizer(FrappeTestCase):
+class TestSectionizer(IntegrationTestCase):
 	def test_numbered_headings_nest_by_their_number(self):
 		pages = [
 			(1, "## 1. Introduction\nbody\n## 1.1 Scope\nscope body"),
@@ -1012,7 +1012,7 @@ class TestSectionizer(FrappeTestCase):
 		self.assertEqual(paths["The Apps"], ["Preparing the New Bench", "The Apps"])
 
 
-class TestEmptySectionsAreFlagged(FrappeTestCase):
+class TestEmptySectionsAreFlagged(IntegrationTestCase):
 	def test_section_without_markdown_is_chunked_as_title_only(self):
 		rows = [
 			{
@@ -1040,7 +1040,7 @@ class TestEmptySectionsAreFlagged(FrappeTestCase):
 		self.assertEqual(chunks[0].text, "Concessional tax rates under section 115BAC(1A)")
 
 
-class TestSectionizeIntegration(FrappeTestCase):
+class TestSectionizeIntegration(IntegrationTestCase):
 	def _sections(self, sd):
 		return frappe.get_all(
 			"Source Section",
@@ -1123,7 +1123,7 @@ def _parents_by_hierarchy_path(sections):
 	return parents
 
 
-class TestSectionTreeKeying(FrappeTestCase):
+class TestSectionTreeKeying(IntegrationTestCase):
 	def setUp(self):
 		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Tree Keying Test"}).insert(
 			ignore_permissions=True
