@@ -385,6 +385,11 @@ function readTreeOpen() {
 	overflow-x: auto;
 	border-collapse: collapse;
 }
+/* A percentage max-width gives a cell image no width of its own, so the cell squeezes it to nothing. */
+.wiki-page-body td img,
+.wiki-page-body th img {
+	max-width: none;
+}
 .wiki-page-body .wikify-change {
 	@apply -ml-3 scroll-mt-6 rounded-r-sm border-l-2 pl-2.5;
 }

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import html
 import re
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import count
 
@@ -13,11 +14,13 @@ from wikify.engine import pdf_utils, regions, store
 FIGURE_DPI = 200
 CROP_PADDING = 4.0
 MERGE_GAP = 2.0
-MIN_FIGURE_SIDE = 72.0
-MIN_FIGURE_AREA = 0.02
+MIN_FIGURE_SIDE = 36.0
 MAX_FIGURE_AREA = 0.85
 MIN_REPEATED_PAGES = 3
 REPEATED_PAGE_SHARE = 0.2
+LOGO_BAND = 0.15
+MAX_LOGO_AREA = 0.05
+WEB_IMAGE_FORMATS = {"jpeg", "png"}
 CAPTION_GAP = 24.0
 MAX_CAPTION_CHARS = 120
 ANCHOR_LENGTHS = (60, 25)
@@ -48,14 +51,41 @@ class Figure:
 	text_before: str = ""
 	text_after: str = ""
 	url: str = ""
+	xref: int = 0
+	after_is_nearer: bool = False
 
 
-def repeated_images(pdf_document) -> set[bytes]:
+def repeated_images(pdf_document) -> dict[bytes, int]:
+	"""Images on many pages (logos, borders), each mapped to the one page it still shows on: the header
+	logo keeps its first page so the wiki shows it once, every other repeated image maps to 0."""
 	pages_seen: Counter = Counter()
+	logo_pages: dict[bytes, list[int]] = defaultdict(list)
 	for page in pdf_document:
-		pages_seen.update({info["digest"] for info in page.get_image_info(hashes=True)})
+		page_box = tuple(float(value) for value in page.rect)
+		infos = page.get_image_info(hashes=True)
+		pages_seen.update({info["digest"] for info in infos})
+		for info in infos:
+			if is_logo_sized(tuple(info["bbox"]), page_box):
+				logo_pages[info["digest"]].append(page.number + 1)
 	threshold = max(MIN_REPEATED_PAGES, pdf_document.page_count * REPEATED_PAGE_SHARE)
-	return {digest for digest, count in pages_seen.items() if count >= threshold}
+	repeated = {digest: 0 for digest, count in pages_seen.items() if count >= threshold}
+	logo = max(
+		(digest for digest in repeated if logo_pages[digest]),
+		key=lambda digest: len(set(logo_pages[digest])),
+		default=None,
+	)
+	if logo:
+		repeated[logo] = logo_pages[logo][0]
+	return repeated
+
+
+def is_logo_sized(box: tuple, page_box: tuple) -> bool:
+	height = (page_box[3] - page_box[1]) or 1.0
+	return (
+		(box[3] - page_box[1]) / height <= LOGO_BAND
+		and min(box[2] - box[0], box[3] - box[1]) >= MIN_FIGURE_SIDE
+		and regions.area_fraction(box, page_box) <= MAX_LOGO_AREA
+	)
 
 
 def boxes_touch(box: tuple, other: tuple) -> bool:
@@ -85,7 +115,7 @@ def merge_touching(boxes: list[tuple]) -> list[tuple]:
 def is_figure_sized(box: tuple, page_box: tuple) -> bool:
 	if box[2] - box[0] < MIN_FIGURE_SIDE or box[3] - box[1] < MIN_FIGURE_SIDE:
 		return False
-	return MIN_FIGURE_AREA <= regions.area_fraction(box, page_box) <= MAX_FIGURE_AREA
+	return regions.area_fraction(box, page_box) <= MAX_FIGURE_AREA
 
 
 def body_text_blocks(page, page_box: tuple) -> list[tuple[tuple, str]]:
@@ -102,10 +132,16 @@ def overlaps_horizontally(box: tuple, other: tuple) -> bool:
 	return min(box[2], other[2]) > max(box[0], other[0])
 
 
-def nearest_block(candidates: list[tuple[tuple, str]], figure_box: tuple, key) -> str:
+def nearest_block(candidates: list[tuple[tuple, str]], figure_box: tuple, key) -> tuple[tuple, str] | None:
 	aligned = [block for block in candidates if overlaps_horizontally(block[0], figure_box)]
 	pool = aligned or candidates
-	return min(pool, key=key)[1] if pool else ""
+	return min(pool, key=key) if pool else None
+
+
+def is_after_nearer(figure_box: tuple, before: tuple | None, after: tuple | None) -> bool:
+	if not (before and after):
+		return bool(after)
+	return after[0][1] - figure_box[3] < figure_box[1] - before[0][3]
 
 
 def find_caption(blocks: list[tuple[tuple, str]], figure_box: tuple) -> str:
@@ -122,36 +158,58 @@ def find_caption(blocks: list[tuple[tuple, str]], figure_box: tuple) -> str:
 	return ""
 
 
-def find_figures(page, repeated: set[bytes]) -> list[Figure]:
+def find_figures(page, repeated: dict[bytes, int]) -> list[Figure]:
 	page_box = tuple(float(value) for value in page.rect)
-	boxes = []
-	for info in page.get_image_info(hashes=True):
-		if info["digest"] in repeated:
+	pieces = []
+	for info in page.get_image_info(hashes=True, xrefs=True):
+		is_logo = repeated.get(info["digest"]) == page.number + 1
+		if info["digest"] in repeated and not is_logo:
 			continue
 		box = tuple(float(value) for value in (page.rect & info["bbox"]))
-		if regions.area(box) and not regions.is_furniture(box, page_box):
-			boxes.append(box)
+		if regions.area(box) and (is_logo or not regions.is_furniture(box, page_box)):
+			pieces.append((box, info))
 	figure_boxes = sorted(
-		(box for box in merge_touching(boxes) if is_figure_sized(box, page_box)),
+		(box for box in merge_touching([box for box, _ in pieces]) if is_figure_sized(box, page_box)),
 		key=lambda box: (box[1], box[0]),
 	)
+	if not figure_boxes:
+		return []
 
 	blocks = body_text_blocks(page, page_box)
+	lines = text_line_boxes(page)
 	figures = []
 	for figure_box in figure_boxes:
 		outside = [block for block in blocks if regions.overlap_fraction(block[0], [figure_box]) < 0.5]
 		above = [block for block in outside if block[0][3] <= figure_box[1] + EDGE_TOLERANCE]
 		below = [block for block in outside if block[0][1] >= figure_box[3] - EDGE_TOLERANCE]
+		before = nearest_block(above, figure_box, key=lambda block: -block[0][3])
+		after = nearest_block(below, figure_box, key=lambda block: block[0][1])
 		figures.append(
 			Figure(
 				bbox=figure_box,
 				page_size=(page.rect.width, page.rect.height),
 				caption=find_caption(outside, figure_box),
-				text_before=nearest_block(above, figure_box, key=lambda block: -block[0][3]),
-				text_after=nearest_block(below, figure_box, key=lambda block: block[0][1]),
+				text_before=before[1] if before else "",
+				text_after=after[1] if after else "",
+				xref=embedded_xref(figure_box, pieces, lines),
+				after_is_nearer=is_after_nearer(figure_box, before, after),
 			)
 		)
 	return figures
+
+
+def embedded_xref(figure_box: tuple, pieces: list[tuple[tuple, dict]], lines: list[tuple]) -> int:
+	"""The one embedded image a figure is, when its own bytes show what the page shows: a single upright
+	image, whole on the page, with no text drawn over it. Else 0, and the figure is cropped from the page."""
+	inside = [(box, info) for box, info in pieces if regions.overlap_fraction(box, [figure_box]) > 0.99]
+	if len(inside) != 1:
+		return 0
+	box, info = inside[0]
+	scale_x, skew_y, skew_x, scale_y = info["transform"][:4]
+	upright = scale_x > 0 and scale_y > 0 and not skew_x and not skew_y
+	whole = box == tuple(float(value) for value in info["bbox"])
+	covered = any(regions.overlap_fraction(line, [box]) >= 0.5 for line in lines)
+	return info["xref"] if upright and whole and not covered else 0
 
 
 def text_line_boxes(page) -> list[tuple]:
@@ -180,15 +238,34 @@ def figure_clip(page, figure: Figure) -> fitz.Rect:
 	return page.rect & fitz.Rect(box[0] - CROP_PADDING, top, box[2] + CROP_PADDING, bottom)
 
 
-def crop_figure(page, figure: Figure) -> bytes:
-	return pdf_utils.render_png(page, dpi=FIGURE_DPI, clip=figure_clip(page, figure))
-
-
-def page_figures(page, repeated: set[bytes], page_name: str, page_no: int) -> list[Figure]:
+def page_figures(page, repeated: dict[bytes, int], page_name: str, page_no: int) -> list[Figure]:
 	figures = find_figures(page, repeated)
 	for figure in figures:
-		figure.url = store.save_crop_file(page_name, page_no, crop_figure(page, figure)).file_url
+		content, extension = figure_image(page, figure)
+		figure.url = store.save_figure_file(page_name, page_no, content, extension).file_url
 	return figures
+
+
+def figure_image(page, figure: Figure) -> tuple[bytes, str]:
+	embedded = embedded_image(page.parent, figure.xref) if figure.xref else None
+	return embedded or (crop_figure(page, figure), "png")
+
+
+def embedded_image(pdf_document, xref: int) -> tuple[bytes, str] | None:
+	"""The image's own pixels: its stored bytes when a browser shows them as they are, else a PNG of them."""
+	extracted = pdf_document.extract_image(xref)
+	if extracted["ext"] in WEB_IMAGE_FORMATS and extracted["colorspace"] in (1, 3) and not extracted["smask"]:
+		return extracted["image"], extracted["ext"]
+	pixmap = fitz.Pixmap(pdf_document, xref)
+	if not pixmap.colorspace:
+		return None
+	if pixmap.colorspace.n not in (1, 3):
+		pixmap = fitz.Pixmap(fitz.csRGB, pixmap)
+	return pixmap.tobytes("png"), "png"
+
+
+def crop_figure(page, figure: Figure) -> bytes:
+	return pdf_utils.render_png(page, dpi=FIGURE_DPI, clip=figure_clip(page, figure))
 
 
 def figure_hint(figures: list[Figure]) -> str:
@@ -207,8 +284,9 @@ def figure_hint(figures: list[Figure]) -> str:
 		f"as images, numbered top to bottom:\n{positions}\n"
 		"Mark where each picture sits in the reading order with its token on a line of its own, "
 		"followed by the picture's printed title when it has one: [[FIGURE 1]] or "
-		"[[FIGURE 1: Admissions per year]]. Use every token exactly once and never write Markdown "
-		"image tags.\n"
+		"[[FIGURE 1: Admissions per year]]. Use every token exactly once, where its position above "
+		"says it is, and never write Markdown or HTML image tags. A picture that is not in this list, "
+		"such as a logo repeated in the page header, gets no token.\n"
 		"- A chart, graph, plot, photo, map or illustration is fully shown by its image: write only "
 		"its token. Never turn its bars, lines, axis ticks, legend or data labels into a table, a list "
 		"or numbers — the page does not print those values, so anything you write would be invented.\n"
@@ -218,8 +296,11 @@ def figure_hint(figures: list[Figure]) -> str:
 	)
 
 
-def figure_tag(figure: Figure, number: int, page_no: int, title: str = "") -> str:
+def figure_tag(figure: Figure, number: int, page_no: int, title: str = "", in_html: bool = False) -> str:
 	alt = " ".join((figure.caption or title or f"Figure {page_no}.{number}").split())
+	if in_html:
+		# Markdown inside an HTML block is printed as-is, so a figure in a table cell needs a real tag.
+		return f'<img src="{figure.url}" alt="{html.escape(alt)}">'
 	return f"![{alt.replace('[', '(').replace(']', ')')}]({figure.url})"
 
 
@@ -305,11 +386,16 @@ def enclosing_block(markdown: str, index: int) -> tuple[int, int] | None:
 			line_end = markdown.find("\n", closing)
 			return opening, len(markdown) if line_end == -1 else line_end
 	table_start = markdown.rfind("<table", 0, index + 1)
-	if table_start != -1 and markdown.rfind("</table>", 0, index) < table_start:
+	if in_html_table(markdown, index):
 		table_end = markdown.find("</table>", index)
 		if table_end != -1:
 			return table_start, table_end + len("</table>")
 	return None
+
+
+def in_html_table(markdown: str, index: int) -> bool:
+	table_start = markdown.rfind("<table", 0, index + 1)
+	return table_start != -1 and markdown.rfind("</table>", 0, index) < table_start
 
 
 def line_bounds(markdown: str, index: int) -> tuple[int, int]:
@@ -335,10 +421,14 @@ def anchor_position(markdown: str, figure: Figure) -> int | None:
 	plain, positions = searchable(markdown)
 	before, after = normalized(figure.text_before), normalized(figure.text_after)
 	for length in ANCHOR_LENGTHS:
-		tail, head = before[-length:], after[:length]
-		if len(tail) >= MIN_ANCHOR_CHARS and (found := plain.find(tail)) != -1:
-			return line_bounds(markdown, positions[found + len(tail) - 1])[1]
-		if len(head) >= MIN_ANCHOR_CHARS and (found := plain.find(head)) != -1:
+		anchors = [(before[-length:], True), (after[:length], False)]
+		if figure.after_is_nearer:
+			anchors.reverse()
+		for snippet, follows_snippet in anchors:
+			if len(snippet) < MIN_ANCHOR_CHARS or (found := plain.find(snippet)) == -1:
+				continue
+			if follows_snippet:
+				return line_bounds(markdown, positions[found + len(snippet) - 1])[1]
 			return line_bounds(markdown, positions[found])[0]
 	return None
 
@@ -370,7 +460,9 @@ def place_figures(markdown: str, figures: list[Figure], page_no: int) -> str:
 		if not 1 <= number <= len(figures) or number in placed or figures[number - 1].url in markdown:
 			return ""
 		placed.add(number)
-		return figure_tag(figures[number - 1], number, page_no, match.group(2) or "")
+		return figure_tag(
+			figures[number - 1], number, page_no, match.group(2) or "", in_html_table(markdown, match.start())
+		)
 
 	text = FIGURE_TOKEN_RE.sub(swap_token, markdown or "")
 	for number, figure in enumerate(figures, start=1):

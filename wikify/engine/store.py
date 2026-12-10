@@ -200,19 +200,21 @@ def get_page(source_document: str, page_no: int) -> dict | None:
 	)
 
 
-def save_crop_file(page_name: str, page_no: int, png_bytes: bytes):
+def save_figure_file(page_name: str, page_no: int, content: bytes, extension: str):
 	existing = frappe.db.get_value(
 		"File",
 		{
 			"attached_to_doctype": "Source Page",
 			"attached_to_name": page_name,
-			"content_hash": get_content_hash(png_bytes),
+			"content_hash": get_content_hash(content),
 		},
 		"name",
 	)
 	if existing:
 		return frappe.get_doc("File", existing)
-	return save_file(f"page-{page_no:04d}-crop.png", png_bytes, "Source Page", page_name, is_private=1)
+	return save_file(
+		f"page-{page_no:04d}-figure.{extension}", content, "Source Page", page_name, is_private=1
+	)
 
 
 def get_canonical_composites(source_document: str) -> list[float | None]:
