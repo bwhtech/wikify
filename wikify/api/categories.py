@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 
 from wikify import categories
+from wikify.api.permission import assert_readable
 from wikify.jobs._util import log
 
 FILTER_FIELDS = [
@@ -34,6 +35,46 @@ def get_filters() -> list[dict]:
 	for row in filters:
 		row["values"] = [value for value in values if value.filter == row.name]
 	return filters
+
+
+@frappe.whitelist()
+def get_import_values(import_name: str) -> dict:
+	"""The import's effective values per filter, and where each filter's values came from."""
+	imp = frappe.get_doc("Wikify Import", import_name)
+	imp.check_permission("read")
+	assert_readable(imp.project, imp.source_document)
+	links = categories.effective_values([import_name])[import_name]
+	labels = dict(
+		frappe.get_all(
+			"Wikify Category",
+			filters={"name": ["in", [link["category"] for rows in links.values() for link in rows]]},
+			fields=["name", "label"],
+			as_list=1,
+		)
+	)
+	return {
+		"can_write": imp.has_permission("write"),
+		"project_name": imp.project_name,
+		"filters": {name: describe(rows, labels) for name, rows in links.items()},
+	}
+
+
+def describe(rows: list[dict], labels: dict[str, str]) -> dict:
+	if rows[0].get("inherited"):
+		source = "project"
+	elif rows[0]["added_by"] == "Wikify":
+		source = "wikify"
+	else:
+		source = "user"
+	return {
+		"values": [row["category"] for row in rows],
+		"source": source,
+		"picks": [
+			{"label": labels.get(row["category"]), "page_no": row["page_no"], "evidence": row["evidence"]}
+			for row in rows
+			if row["evidence"]
+		],
+	}
 
 
 @frappe.whitelist(methods=["POST"])

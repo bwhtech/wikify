@@ -28,8 +28,9 @@ KIND_OF_EVENT = {
 	"assistant": "assistant",
 	"publish": "publish",
 	"import.error": "import",
+	"categories.set": "categories",
 }
-GROUPED_KINDS = {"review", "assistant", "legacy"}
+GROUPED_KINDS = {"review", "assistant", "categories", "legacy"}
 
 STAGE_LABELS = {
 	"parse": "Reading pages",
@@ -153,6 +154,7 @@ def run_title(run: Run, imports: int) -> str:
 		"fix_all": "Ran Auto-fix",
 		"review": "Reviewed spots",
 		"publish": "Published the wiki",
+		"categories": "Changed categories",
 		"legacy": "Earlier activity",
 	}[run.kind]
 
@@ -467,6 +469,20 @@ def publish_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	]
 
 
+def categories_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	return [
+		{
+			"id": f"{run.id}-{entry['idx_seq']}",
+			"icon": "categories",
+			"title": "Changed categories",
+			"summary": f"{entry['meta'].get('filter')}: {', '.join(entry['meta'].get('values') or []) or 'Not set'}",
+			"status": "done",
+			"start": entry["creation"],
+		}
+		for entry in run.entries
+	]
+
+
 def legacy_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	"""One plain step per streak of one stage, showing its last message."""
 	blocks: list[list[dict]] = []
@@ -503,6 +519,7 @@ KINDS = {
 	"review": review_steps,
 	"assistant": assistant_steps,
 	"publish": publish_steps,
+	"categories": categories_steps,
 	"legacy": legacy_steps,
 }
 

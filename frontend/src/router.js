@@ -45,12 +45,12 @@ const routes = [
 		props: true,
 	},
 	...Object.entries({
-		overview: "wiki",
 		review: "wiki",
 		pdf: "wiki",
 		pages: "wiki",
 		tree: "wiki",
-		logs: "activity",
+		activity: "overview",
+		logs: "overview",
 	}).map(([old, tab]) => ({
 		path: `/import/:name/${old}`,
 		redirect: (to) => ({
@@ -64,8 +64,18 @@ const routes = [
 		name: "ImportDetail",
 		component: () => import("@/pages/ImportDetail.vue"),
 		props: true,
-		beforeEnter: (to) =>
-			to.query.item ? { ...to, query: spotQuery(to.query), replace: true } : true,
+		beforeEnter: (to) => {
+			const spotLink = to.query.spot || to.query.item;
+			if (spotLink && (!to.params.tab || to.params.tab === "overview")) {
+				return {
+					...to,
+					params: { ...to.params, tab: "wiki" },
+					query: spotQuery(to.query),
+					replace: true,
+				};
+			}
+			return to.query.item ? { ...to, query: spotQuery(to.query), replace: true } : true;
+		},
 	},
 	// No component: the page the dialog was opened over stays mounted behind it.
 	{ path: "/settings", redirect: `/settings/${DEFAULT_SETTINGS_TAB}` },

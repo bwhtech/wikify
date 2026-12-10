@@ -20,6 +20,7 @@ const ICONS = {
 	undo: "lucide-undo-2",
 	assistant: "lucide-sparkles",
 	publish: "lucide-globe",
+	categories: "lucide-tag",
 	earlier: "lucide-history",
 	error: "lucide-circle-x",
 };

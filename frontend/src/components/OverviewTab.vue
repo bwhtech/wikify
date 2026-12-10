@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Button, LoadingIndicator, dayjs, useCall } from "frappe-ui";
 import { useIntervalFn, useThrottleFn } from "@vueuse/core";
 import ActivityTimeline from "@/components/activity/ActivityTimeline.vue";
+import CategoriesSection from "@/components/categories/CategoriesSection.vue";
 import { clock, duration, errorText } from "@/utils/format";
 import { useSocket } from "@/socket";
 
@@ -110,6 +111,13 @@ onUnmounted(() => {
 				</p>
 			</div>
 		</div>
+
+		<CategoriesSection
+			v-if="!(status === 'Failed' && !stats?.sections)"
+			:import-name="importName"
+			:status="status"
+			@changed="refresh"
+		/>
 
 		<section aria-labelledby="timeline-heading">
 			<div class="mb-4 flex items-center justify-between gap-2">

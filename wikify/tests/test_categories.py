@@ -1,12 +1,16 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 
+from unittest.mock import patch
+
 import frappe
+from frappe.share import add as share
 from frappe.tests import IntegrationTestCase
 
 from wikify import categories
+from wikify.api import categories as categories_api
 from wikify.categories import effective_values, set_values, values_of
-from wikify.tests._projects import make_project
+from wikify.tests._projects import make_project, make_user
 
 
 def make_filter(label: str, **values) -> str:
@@ -43,7 +47,7 @@ def make_import(project: str) -> str:
 	)
 
 
-class TestCategories(IntegrationTestCase):
+class CategoriesTestCase(IntegrationTestCase):
 	def setUp(self):
 		self.department = make_filter("Department")
 		self.campus = make_filter("Campus", allow_multiple=1)
@@ -57,6 +61,8 @@ class TestCategories(IntegrationTestCase):
 	def effective(self, filter_name):
 		return [row["category"] for row in effective_values([self.imp])[self.imp].get(filter_name, [])]
 
+
+class TestCategories(CategoriesTestCase):
 	def test_import_inherits_project_values(self):
 		set_values("Wikify Project", self.project, self.department, [self.finance])
 
@@ -112,6 +118,62 @@ class TestCategories(IntegrationTestCase):
 		frappe.delete_doc("Wikify Import", self.imp)
 
 		self.assertIsNone(frappe.db.get_value("Wikify Category", value, "created_from"))
+
+
+class TestImportValuesApi(CategoriesTestCase):
+	def sources(self):
+		return {
+			name: (found["source"], found["values"])
+			for name, found in categories_api.get_import_values(self.imp)["filters"].items()
+		}
+
+	def test_says_where_each_filter_got_its_values(self):
+		set_values("Wikify Project", self.project, self.department, [self.finance])
+		set_values("Wikify Import", self.imp, self.campus, [self.north])
+
+		self.assertEqual(
+			self.sources(),
+			{self.department: ("project", [self.finance]), self.campus: ("user", [self.north])},
+		)
+
+	def test_wikify_picks_carry_their_page_and_quote(self):
+		categories.replace_rows(
+			"Wikify Import",
+			self.imp,
+			self.campus,
+			[{"category": self.north, "added_by": "Wikify", "page_no": 3, "evidence": "North hostel"}],
+		)
+
+		found = categories_api.get_import_values(self.imp)["filters"][self.campus]
+		self.assertEqual(found["source"], "wikify")
+		self.assertEqual(
+			found["picks"], [{"label": "North Campus", "page_no": 3, "evidence": "North hostel"}]
+		)
+
+	def test_setting_import_values_logs_the_change(self):
+		with patch("wikify.api.categories.log") as log:
+			categories_api.set_values("Wikify Import", self.imp, self.campus, [self.north, self.south])
+
+		self.assertEqual(log.call_args.kwargs["event"], "categories.set")
+		self.assertEqual(
+			log.call_args.kwargs["meta"],
+			{"filter": self.campus, "values": ["North Campus", "South Campus"]},
+		)
+
+	def test_a_reader_sees_the_values_but_cannot_change_them(self):
+		user = make_user("categories-reader@example.com")
+		share("Wikify Project", self.project, user, read=1)
+		share("Wikify Import", self.imp, user, read=1)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
+
+		self.assertFalse(categories_api.get_import_values(self.imp)["can_write"])
+		with self.assertRaises(frappe.PermissionError):
+			categories_api.set_values("Wikify Import", self.imp, self.campus, [self.north])
+
+	def test_only_projects_and_imports_take_values(self):
+		with self.assertRaises(frappe.ValidationError):
+			categories_api.set_values("User", "Administrator", self.campus, [self.north])
 
 
 class TestSeedFilters(IntegrationTestCase):

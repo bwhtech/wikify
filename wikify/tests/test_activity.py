@@ -185,6 +185,17 @@ class TestOtherRuns(unittest.TestCase):
 		self.assertEqual(runs[3]["steps"][0]["summary"], "Undid the fix")
 		self.assertEqual(runs[4]["steps"][0]["summary"], "Readers can see 2 pages")
 
+	def test_each_category_change_is_its_own_step(self):
+		log = Log().import_run()
+		log.add("categories.set", {"filter": "Department", "values": ["Finance"]}, run=None)
+		log.add("categories.set", {"filter": "Campus", "values": []}, run=None)
+		runs = fold(log.rows, context())
+		self.assertEqual([run["title"] for run in runs], ["Imported the PDF", "Changed categories"])
+		self.assertEqual(
+			[(step["title"], step["summary"]) for step in runs[1]["steps"]],
+			[("Changed categories", "Department: Finance"), ("Changed categories", "Campus: Not set")],
+		)
+
 	def test_steps_that_did_work_say_how_long_it_took(self):
 		log = Log().add("review.fixed", {"title": "Heading", "outcome": "Fixed"}, run=None)
 		log.add("review.fix_all", {"spots": 2}, run="f1", minutes=10)
