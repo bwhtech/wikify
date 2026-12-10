@@ -296,11 +296,22 @@ class TestLintFixHelpers(IntegrationTestCase):
 		self.assertEqual(close_fences(fixed), fixed)
 		self.assertEqual(lint_markdown(fixed), [])
 
-	def test_pad_ragged_rows_pads_short_rows_and_leaves_the_rest(self):
+	def test_pad_ragged_rows_pads_every_row_to_the_widest(self):
 		from wikify.engine.lint import pad_ragged_rows
 
 		markdown = "| a | b | c |\n|---|---|---|\n| 1 | 2 |\n| 1 | 2 | 3 | 4 |"
 		fixed = pad_ragged_rows(markdown)
-		self.assertEqual(fixed.split("\n")[2], "| 1 | 2 | |")
-		self.assertEqual(fixed.split("\n")[3], "| 1 | 2 | 3 | 4 |")
+		self.assertEqual(
+			fixed.split("\n"),
+			["| a | b | c | |", "|---|---|---| --- |", "| 1 | 2 | | |", "| 1 | 2 | 3 | 4 |"],
+		)
+		self.assertEqual(lint_markdown(fixed), [])
 		self.assertEqual(pad_ragged_rows(fixed), fixed)
+
+	def test_pad_ragged_rows_widens_a_header_narrower_than_its_rows(self):
+		from wikify.engine.lint import pad_ragged_rows
+
+		markdown = "| Tick |\n|---|\n| Hand wash | - |\n| PD exchange | - |"
+		fixed = pad_ragged_rows(markdown)
+		self.assertEqual(fixed.split("\n")[:2], ["| Tick | |", "|---| --- |"])
+		self.assertEqual(lint_markdown(fixed), [])

@@ -144,19 +144,23 @@ def close_fences(markdown: str) -> str:
 
 
 def pad_ragged_rows(markdown: str) -> str:
-	"""Pad table rows that have fewer cells than their header. Longer rows are left alone."""
+	"""Pad every table row, header and separator included, to the widest row. GFM drops
+	cells past the header's count, so a short header has to grow too."""
 	lines = (markdown or "").split("\n")
 	for start, block in _table_blocks(lines):
 		if len(block) < 3 or not _SEPARATOR_RE.match(block[1]):
 			continue
-		header_cells = _cell_count(block[0])
-		for offset, row in enumerate(block[2:], start=2):
-			missing = header_cells - _cell_count(row)
-			if missing > 0 and not _SEPARATOR_RE.match(row):
+		rows = [
+			(offset, row) for offset, row in enumerate(block) if offset == 1 or not _SEPARATOR_RE.match(row)
+		]
+		width = max(_cell_count(row) for _, row in rows)
+		for offset, row in rows:
+			missing = width - _cell_count(row)
+			if missing > 0:
 				body = row.rstrip()
 				if body.endswith("|") and not body.endswith("\\|"):
 					body = body[:-1]
-				lines[start + offset] = body + "|" + " |" * missing
+				lines[start + offset] = body + "|" + (" --- |" if offset == 1 else " |") * missing
 	return "\n".join(lines)
 
 

@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { Button, LoadingIndicator, dayjs, useCall } from "frappe-ui";
 import { useIntervalFn, useThrottleFn } from "@vueuse/core";
 import ActivityTimeline from "@/components/activity/ActivityTimeline.vue";
-import { clock, duration } from "@/utils/format";
+import { clock, duration, errorText } from "@/utils/format";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -126,7 +126,7 @@ onUnmounted(() => {
 				<LoadingIndicator class="size-5 text-ink-gray-5" />
 			</div>
 			<p v-else-if="activity.error" class="text-p-sm text-ink-red-6">
-				{{ activity.error.messages?.[0] || "Could not load the activity" }}
+				{{ errorText(activity.error, "Could not load the activity") }}
 			</p>
 			<p v-else-if="!runs.length" class="text-p-sm text-ink-gray-5">
 				Nothing has happened yet.
