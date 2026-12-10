@@ -97,6 +97,11 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 				resolved.source_document = resolved.source_document or sd
 				sections.append(block)
 
+	for att in attachments:
+		if att.get("type") == "spot" and att.get("name"):
+			shown = {a.get("name") for a in attachments if a.get("type") == "wiki_page"}
+			sections.append(_render_spot(att["name"], resolved.source_document, shown))
+
 	if not resolved.project and resolved.source_document:
 		resolved.project = frappe.db.get_value("Source Document", resolved.source_document, "project")
 
@@ -153,3 +158,23 @@ def _render_wiki_page(name: str) -> tuple[str, str | None]:
 	if not frappe.db.exists("Wiki Document", name):
 		return "", None
 	return f"## Wiki page `{name}`\n{_truncate(describe_wiki_page(name))}", document_of_page(name)
+
+
+def _render_spot(issue_id: str, source_document: str | None, shown: set) -> str:
+	from wikify.agent.tools.wiki import describe_wiki_page
+	from wikify.engine.review.queue import ReviewQueue
+
+	found = source_document and ReviewQueue(source_document).find(issue_id)
+	if not found:
+		return ""
+	target = found["target"]
+	lines = [f"## Review spot to fix: {found['title']}", found["reason"]]
+	if pages := found["pages"]:
+		lines.append(f"PDF pages: {pages[0]}-{pages[-1]}." if len(pages) > 1 else f"PDF page: {pages[0]}.")
+	if wiki_document := target.get("wiki_document"):
+		lines.append(
+			f"On wiki page `{wiki_document}` attached above."
+			if wiki_document in shown
+			else _truncate(describe_wiki_page(wiki_document))
+		)
+	return "\n".join(lines)

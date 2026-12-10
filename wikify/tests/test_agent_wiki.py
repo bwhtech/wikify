@@ -83,11 +83,11 @@ class TestAgentWikiTools(IntegrationTestCase):
 		self.assertIn(f"- Alpha (group) [p.1-2] `{self.page['Alpha']}`", tree)
 		self.assertIn(f"  - Alpha One [p.1] `{self.page['Alpha One']}`", tree)
 
-	def test_reading_a_page_names_broken_markup(self):
-		store.set_wiki_content(self.page["Beta"], "| a | b |\n| 1 | 2 |")
+	def test_reading_a_page_quotes_the_broken_line(self):
+		store.set_wiki_content(self.page["Beta"], "|**Tick**|\n\nText\n\n| | | |")
 		text = wiki._read_wiki_page(self.ctx, {"wiki_document": self.page["Beta"]})
 		self.assertIn("PDF pages: p.3", text)
-		self.assertIn("Broken markup", text)
+		self.assertIn("line 5 `| | | |`: orphaned table row", text)
 
 	def test_an_edit_writes_the_wiki_and_can_be_undone(self):
 		out = wiki._edit_wiki_page(
@@ -200,6 +200,29 @@ class TestAgentWikiTools(IntegrationTestCase):
 		resolved = resolve_attachments([{"type": "wiki_page", "name": self.page["Beta"]}])
 		self.assertEqual(resolved.source_document, self.sd.name)
 		self.assertIn("Third body", resolved.block)
+
+	def test_an_attached_spot_quotes_its_broken_line(self):
+		store.set_wiki_content(self.page["Beta"], "Third body\n\n| | | |")
+		section = frappe.db.get_value("Source Section", {"wiki_document": self.page["Beta"]})
+		resolved = resolve_attachments(
+			[
+				{"type": "document", "name": self.sd.name},
+				{"type": "spot", "name": f"section_lint:{section}"},
+			]
+		)
+		self.assertIn("## Review spot to fix: A table row is cut off from its table", resolved.block)
+		self.assertIn("line 3 `| | | |`: orphaned table row", resolved.block)
+
+	def test_an_edit_reports_the_broken_markup_left(self):
+		store.set_wiki_content(self.page["Beta"], "|**Tick**|\n\n| | | |")
+		out = wiki._edit_wiki_page(
+			self.ctx, {"wiki_document": self.page["Beta"], "find": "|**Tick**|", "replace": "**Tick**"}
+		)
+		self.assertIn("Broken markup left on the page: line 3 `| | | |`", out)
+		out = wiki._edit_wiki_page(
+			self.ctx, {"wiki_document": self.page["Beta"], "find": "\n\n| | | |", "replace": ""}
+		)
+		self.assertIn("No broken markup left.", out)
 
 	def session(self):
 		from wikify.agent import session
