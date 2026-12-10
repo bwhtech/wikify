@@ -116,7 +116,19 @@ def _strip_footer_blocks(md: str) -> str:
 					drop.add(j)
 	if not drop:
 		return md
+	drop |= _rows_left_alone(lines, drop)
 	return "\n".join(line for k, line in enumerate(lines) if k not in drop)
+
+
+def _rows_left_alone(lines: list[str], drop: set[int]) -> set[int]:
+	"""The one row a stripped footer leaves of its table. Alone it renders as plain pipes."""
+	alone: set[int] = set()
+	for is_table, group in groupby(range(len(lines)), key=lambda index: _is_table_row(lines[index])):
+		block = list(group)
+		kept = [index for index in block if index not in drop]
+		if is_table and len(kept) == 1 and len(block) > 1:
+			alone.update(kept)
+	return alone
 
 
 def _is_table_row(line: str) -> bool:

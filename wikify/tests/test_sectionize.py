@@ -426,6 +426,15 @@ class TestSectionizer(IntegrationTestCase):
 		self.assertEqual([s.title for s in secs], ["IMMEDIATE PRE-OPERATIVE PROTOCOLS", "5.1 Definitions:"])
 		self.assertIn("**are carried out as below:**\n- PreHD: WBC\n**Drug list:**", secs[0].markdown)
 
+	def test_clean_pages_strips_the_rest_of_a_signoff_footer_table(self):
+		html = (
+			"<table><tr><td>**Prepared by: Dr. A & Dr. B**</td><td>**Issued by: QMC**</td>"
+			"<td>**Approved by: Dr. C**</td></tr></table>"
+		)
+		wrapped = "|**Prepared by: Dr. A**|**Issued by: QMC**|**Approved by: Dr. C**|\n|---|---|---|\n|**& Dr. B**|||"
+		cleaned = dict(clean_pages([(1, f"real body\n\n{html}"), (2, f"more body\n\n{wrapped}")]))
+		self.assertEqual(cleaned, {1: "real body", 2: "more body"})
+
 	def test_clean_pages_strips_signoff_footer_written_as_text(self):
 		pipes = "Prepared by: Dr. A, Dr. B | Issued by: QMC | Approved by: Dr. C"
 		merged = "**Prepared by: Dr. A, Dr. Issued by: QMC Approved by: Dr. C B** "
