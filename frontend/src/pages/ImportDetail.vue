@@ -6,7 +6,7 @@ import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
-import { plural } from "@/utils/format";
+import { errorText, plural } from "@/utils/format";
 import ActivityTab from "@/components/activity/ActivityTab.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
@@ -150,7 +150,7 @@ async function confirmPublish() {
 		async onConfirm() {
 			await publishCall.submit({ import_name: props.name });
 			if (publishCall.error) {
-				throw new Error(publishCall.error?.messages?.[0] || "Could not publish the wiki");
+				throw new Error(errorText(publishCall.error, "Could not publish the wiki"));
 			}
 			toast.success("Wiki published");
 			imp.reload();
@@ -167,7 +167,7 @@ const retryCall = useCall({
 async function retry() {
 	await retryCall.submit({ import_name: props.name });
 	if (retryCall.error) {
-		toast.error(retryCall.error.messages?.[0] || "Could not retry the import");
+		toast.error(errorText(retryCall.error, "Could not retry the import"));
 		return;
 	}
 	imp.reload();

@@ -4,7 +4,7 @@ import { Badge, Button, LoadingIndicator, Tooltip, dayjs, dialog, toast } from "
 import SpotActions from "@/components/workspace/SpotActions.vue";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
-import { plural } from "@/utils/format";
+import { errorText, plural } from "@/utils/format";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -110,7 +110,7 @@ function confirmFixAll() {
 		async onConfirm() {
 			await fixAllCall.submit({ import_name: props.importName });
 			if (fixAllCall.error)
-				throw new Error(fixAllCall.error.messages?.[0] || "Could not start Auto-fix");
+				throw new Error(errorText(fixAllCall.error, "Could not start Auto-fix"));
 			fixing.value = { done: 0, total: fixAllCall.data.count };
 		},
 	});

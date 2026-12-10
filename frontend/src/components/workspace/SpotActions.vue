@@ -6,6 +6,7 @@ import { issueLocation } from "@/components/review/meta";
 import { setPage, setWikiPage } from "@/data/agentContext";
 import { askAgent } from "@/data/agentPanel";
 import { useSocket } from "@/socket";
+import { errorText } from "@/utils/format";
 
 const props = defineProps({
 	importName: { type: String, required: true },
@@ -148,7 +149,7 @@ function attachAgentContext(found) {
 			</div>
 		</div>
 		<p v-else-if="detail.error" class="text-p-sm text-ink-gray-6">
-			{{ detail.error.messages?.[0] || "Could not load this spot" }}
+			{{ errorText(detail.error, "Could not load this spot") }}
 		</p>
 		<div v-else-if="issue" class="space-y-3">
 			<div>

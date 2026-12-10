@@ -21,3 +21,9 @@ export function duration(start, end) {
 export function clock(value) {
 	return dayjs(value).format("HH:mm");
 }
+
+// useCall errors carry the server message as "<ExceptionType>: <message>".
+export function errorText(error, fallback) {
+	const prefix = `${error?.type}: `;
+	return error?.message?.startsWith(prefix) ? error.message.slice(prefix.length) : fallback;
+}

@@ -1,4 +1,5 @@
 import { toast, useCall } from "frappe-ui";
+import { errorText } from "@/utils/format";
 
 export function reviewCall(method) {
 	return useCall({
@@ -12,7 +13,7 @@ export function reviewCall(method) {
 export async function submitCall(call, params) {
 	await call.submit(params);
 	if (call.error) {
-		toast.error(call.error.messages?.[0] || "Something went wrong");
+		toast.error(errorText(call.error, "Something went wrong"));
 		return null;
 	}
 	return call.data;

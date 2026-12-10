@@ -1,4 +1,5 @@
 import { dialog, toast } from "frappe-ui";
+import { errorText } from "@/utils/format";
 
 // `deleteCall` is the `delete` useCall of a Wikify Import useList or useDoc.
 export function confirmDeleteDocument({ title, deleteCall, params, onDeleted }) {
@@ -9,9 +10,7 @@ export function confirmDeleteDocument({ title, deleteCall, params, onDeleted }) 
 		async onConfirm() {
 			await deleteCall.submit(params);
 			if (deleteCall.error) {
-				throw new Error(
-					deleteCall.error?.messages?.[0] || "Could not delete the document"
-				);
+				throw new Error(errorText(deleteCall.error, "Could not delete the document"));
 			}
 			toast.success("Document deleted");
 			onDeleted?.();
