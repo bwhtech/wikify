@@ -69,6 +69,46 @@ class TestFigureDetection(IntegrationTestCase):
 		self.assertEqual(chart.text_before, TEXT_BEFORE)
 		self.assertEqual(chart.text_after, TEXT_AFTER)
 
+	def test_keeps_the_header_logo_once_on_its_first_page(self):
+		logo = solid_pixmap(80, 80, (20, 40, 160))
+		document = fitz.open()
+		for page_no in range(1, 4):
+			page = document.new_page(width=612, height=792)
+			page.insert_image(fitz.Rect(40, 30, 100, 90), pixmap=logo)
+			page.insert_text((120, 60), "NEPHROLOGY MANUAL", fontsize=14)
+			page.insert_text((72, 300), f"Body text of page {page_no}.", fontsize=11)
+
+		repeated = images.repeated_images(document)
+		found = [images.find_figures(page, repeated) for page in document]
+
+		self.assertEqual([len(figures) for figures in found], [1, 0, 0])
+		self.assertEqual(fitz.Rect(found[0][0].bbox), fitz.Rect(40, 30, 100, 90))
+
+	def test_saves_the_embedded_image_bytes_unless_text_is_drawn_over_it(self):
+		photo = solid_pixmap(120, 90, (30, 140, 60)).tobytes("jpeg")
+		document = fitz.open()
+		page = document.new_page(width=612, height=792)
+		page.insert_image(CHART_RECT, stream=photo)
+		[figure] = images.find_figures(page, {})
+
+		self.assertEqual(images.figure_image(page, figure), (photo, "jpeg"))
+
+		page.insert_text((CHART_RECT.x0 + 20, CHART_RECT.y0 + 40), "Label drawn on the photo", fontsize=11)
+		[figure] = images.find_figures(page, {})
+
+		self.assertEqual(figure.xref, 0)
+		self.assertTrue(images.figure_image(page, figure)[0].startswith(b"\x89PNG"))
+
+	def test_keeps_a_small_form_logo_and_skips_a_checkbox_glyph(self):
+		document = fitz.open()
+		page = document.new_page(width=612, height=792)
+		page.insert_image(fitz.Rect(60, 370, 105, 415), pixmap=solid_pixmap(54, 54, (20, 40, 160)))
+		page.insert_image(fitz.Rect(108, 446, 127, 459), pixmap=solid_pixmap(20, 14, (0, 0, 0)))
+
+		[figure] = images.find_figures(page, {})
+
+		self.assertEqual([round(value) for value in figure.bbox], [60, 370, 105, 415])
+
 	def test_the_crop_leaves_out_a_title_line_its_padding_would_cut_in_half(self):
 		document = fitz.open()
 		page = document.new_page(width=612, height=792)
@@ -78,7 +118,7 @@ class TestFigureDetection(IntegrationTestCase):
 		page.insert_image(CHART_RECT, pixmap=solid_pixmap(600, 400, (200, 60, 30)))
 		title_bottom = images.text_line_boxes(page)[0][3]
 
-		clip = images.figure_clip(page, images.find_figures(page, set())[0])
+		clip = images.figure_clip(page, images.find_figures(page, {})[0])
 
 		self.assertGreater(title_bottom, CHART_RECT.y0 - images.CROP_PADDING)
 		self.assertEqual(clip.y0, title_bottom)
@@ -97,6 +137,16 @@ class TestFigurePlacement(IntegrationTestCase):
 			f"## Discharge\n\n{TEXT_AFTER}",
 		)
 
+	def test_a_figure_far_below_its_preceding_text_goes_before_the_text_right_under_it(self):
+		markdown = f"- {TEXT_BEFORE}\n- Second bullet.\n\n{TEXT_AFTER}"
+
+		placed = images.place_figures(markdown, [chart_figure(after_is_nearer=True)], 2)
+
+		self.assertEqual(
+			placed,
+			f"- {TEXT_BEFORE}\n- Second bullet.\n\n![Figure 2.1](/private/files/chart.png)\n\n{TEXT_AFTER}",
+		)
+
 	def test_a_figure_after_a_table_row_lands_below_the_whole_table(self):
 		markdown = f"<table>\n<tr><td>{TEXT_BEFORE}</td></tr>\n<tr><td>Second row</td></tr>\n</table>\n\nClosing note."
 
@@ -112,6 +162,17 @@ class TestFigurePlacement(IntegrationTestCase):
 
 		self.assertEqual(
 			placed, f"{TEXT_BEFORE}\n\n![Admissions per year](/private/files/chart.png)\n\n{TEXT_AFTER}"
+		)
+
+	def test_a_token_in_a_table_cell_becomes_an_html_image(self):
+		markdown = '<table>\n<tr><td rowspan="2">[[FIGURE 1: CMC "logo"]]</td><th>NEPHROLOGY MANUAL</th></tr>\n</table>'
+
+		placed = images.place_figures(markdown, [chart_figure()], 1)
+
+		self.assertEqual(
+			placed,
+			'<table>\n<tr><td rowspan="2"><img src="/private/files/chart.png" alt="CMC &quot;logo&quot;"></td>'
+			"<th>NEPHROLOGY MANUAL</th></tr>\n</table>",
 		)
 
 	def test_a_printed_caption_wins_over_the_vlm_title(self):
