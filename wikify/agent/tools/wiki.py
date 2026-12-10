@@ -125,9 +125,18 @@ def _read_wiki_page(ctx: Ctx, args: dict) -> str:
 	return describe_wiki_page(args.get("wiki_document"))
 
 
-def describe_wiki_page(name: str | None) -> str:
+def broken_markup(content: str) -> str:
+	"""Lint issues with each broken line quoted, so the model can copy it into `find`."""
 	from wikify.engine.lint import lint_markdown
 
+	lines = content.split("\n")
+	return "; ".join(
+		f"line {i['line']} `{lines[i['line'] - 1]}`: {i['message']}" if i["line"] else i["message"]
+		for i in lint_markdown(content)
+	)
+
+
+def describe_wiki_page(name: str | None) -> str:
 	doc = name and frappe.db.get_value(
 		"Wiki Document", name, ["title", "route", "content", "is_group"], as_dict=True
 	)
@@ -138,8 +147,8 @@ def describe_wiki_page(name: str | None) -> str:
 	meta = [f"Wiki page '{doc.title}' `{name}` at /{doc.route}"]
 	if section:
 		meta.append(f"PDF pages: {page_range(section) or 'none'}.")
-	if lint := lint_markdown(doc.content or ""):
-		meta.append("Broken markup: " + "; ".join(f"line {i['line']}: {i['message']}" for i in lint))
+	if broken := broken_markup(doc.content or ""):
+		meta.append(f"Broken markup: {broken}")
 	body = doc.content or "(empty)"
 	return (
 		"\n".join(meta)
@@ -170,8 +179,12 @@ def write_page(
 	after = store.set_wiki_content(wiki_document, content)
 	title = frappe.db.get_value("Wiki Document", wiki_document, "title")
 	record(imp, f"{what} on '{title}'", wiki_document, before, after, instruction, spot)
-	return _("{0} on '{1}' ({2} to {3} chars). The user can undo it from the review's Done list.").format(
+	done = _("{0} on '{1}' ({2} to {3} chars). The user can undo it from the review's Done list.").format(
 		what, title, len(before), len(after)
+	)
+	broken = broken_markup(after)
+	return f"{done} " + (
+		_("Broken markup left on the page: {0}").format(broken) if broken else _("No broken markup left.")
 	)
 
 
