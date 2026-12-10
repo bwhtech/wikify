@@ -5,12 +5,15 @@ from __future__ import annotations
 import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
+from wikify.categories import seed_filters
+
 WIKI_TITLE_DOCTYPES = ("Wiki Document", "Wiki Revision Item")
 WIDE_TEXT_COLUMNS = ("text", "mediumtext", "longtext")
 
 
 def after_install() -> None:
 	add_wiki_title_customizations()
+	seed_filters()
 
 
 def after_app_install(app_name: str) -> None:

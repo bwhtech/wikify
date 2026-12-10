@@ -1,0 +1,114 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:label",
+ "creation": "2026-12-10 00:00:00",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "label",
+  "plural_label",
+  "icon",
+  "sort_order",
+  "description",
+  "options_section",
+  "ai_can_add",
+  "allow_multiple",
+  "show_in_list",
+  "show_in_numbers",
+  "empty_label"
+ ],
+ "fields": [
+  {
+   "fieldname": "label",
+   "fieldtype": "Data",
+   "label": "Label",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "plural_label",
+   "fieldtype": "Data",
+   "label": "Plural Label"
+  },
+  {
+   "default": "lucide-tag",
+   "fieldname": "icon",
+   "fieldtype": "Data",
+   "label": "Icon"
+  },
+  {
+   "default": "0",
+   "fieldname": "sort_order",
+   "fieldtype": "Int",
+   "label": "Sort Order",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "fieldname": "options_section",
+   "fieldtype": "Section Break",
+   "label": "Options"
+  },
+  {
+   "default": "0",
+   "fieldname": "ai_can_add",
+   "fieldtype": "Check",
+   "label": "Wikify Can Add Values"
+  },
+  {
+   "default": "0",
+   "fieldname": "allow_multiple",
+   "fieldtype": "Check",
+   "label": "Allow Multiple Values"
+  },
+  {
+   "default": "0",
+   "fieldname": "show_in_list",
+   "fieldtype": "Check",
+   "label": "Show in List"
+  },
+  {
+   "default": "0",
+   "fieldname": "show_in_numbers",
+   "fieldtype": "Check",
+   "label": "Show in Numbers"
+  },
+  {
+   "default": "Not set",
+   "fieldname": "empty_label",
+   "fieldtype": "Data",
+   "label": "Empty Label"
+  }
+ ],
+ "links": [],
+ "modified": "2026-12-10 00:00:00",
+ "modified_by": "Administrator",
+ "module": "Wikify",
+ "name": "Wikify Filter",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "sort_order",
+ "sort_order": "ASC",
+ "states": [],
+ "title_field": "label"
+}
