@@ -20,7 +20,8 @@ Top to bottom, inside the page scroll:
 
 1. **Page header.** Title "Home". On the right: a search input with placeholder
    "Search wiki pages", and the solid **Upload PDF** button, which opens the existing
-   `NewImportDialog`. On phones the button shows only its icon, with the label as
+   `NewImportDialog`. Every import needs a project, so opened from Home the dialog
+   first asks for one. On phones the button shows only its icon, with the label as
    `aria-label`.
 2. **Filter bar**, sticky at the top of the scroll area, with a bottom border.
    - One `MultiSelect` per group, in this order: Project, then each Wikify Filter by
@@ -47,8 +48,9 @@ Top to bottom, inside the page scroll:
   in the list.
 - Search matches the page title, case-insensitive, and also narrows the counts.
 - State lives in the URL query: `?department=<category>&campus=<category>&q=<text>`. A
-  group with several values repeats its key. Keys are the Wikify Filter names and
-  `project`. Unknown keys and values are ignored. Back and forward restore the filters.
+  group with several values repeats its key. Keys are `project` and each Wikify Filter
+  name in snake case (`frappe.scrub`, so Document type is `document_type`). Unknown keys
+  and values are ignored. Back and forward restore the filters.
 
 ## 4. Number strip
 
@@ -68,7 +70,8 @@ item is a label (`text-sm text-ink-gray-5`) and a value
   the unfiltered count. The total for a filter item is the number of values the filter
   has.
 - Each item's tooltip names the value with the most matching pages, for example "Most
-  in Student Affairs (13)".
+  in Student Affairs (13)". Pages has no such value, so its tooltip reads "About <n> per
+  document".
 - Loading: each value is a `Skeleton` (`h-6 w-12`).
 
 ## 5. Results
@@ -124,11 +127,13 @@ frappe-ui `List` in table mode, `row-height` 56. Columns:
   "pages": [
     {"name", "title", "route", "modified", "excerpt",
      "import": {"name", "title", "project"},
-     "values": {"<filter>": [{"name", "label"}]}}
+     "values": {"<group key>": [{"name", "label"}]}}
   ],
   "has_more": bool,
-  "numbers": [{"key", "label", "value", "total", "top": {"label", "count"}}],
-  "groups": [{"key", "label", "icon", "options": [{"name", "label", "count"}]}]
+  "numbers": [{"key", "label", "value", "total", "top": {"label", "count"} | null}],
+  "groups": [{"key", "label", "plural_label", "icon", "selected": [<name>],
+              "show_in_list", "show_in_numbers", "empty_label",
+              "options": [{"name", "label", "count"}]}]
 }
 ```
 

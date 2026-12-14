@@ -10,7 +10,12 @@ import {
 const routes = [
 	{
 		path: "/",
-		redirect: "/projects",
+		redirect: "/home",
+	},
+	{
+		path: "/home",
+		name: "Home",
+		component: () => import("@/pages/Home.vue"),
 	},
 	{
 		path: "/projects",
