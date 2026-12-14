@@ -103,7 +103,8 @@ frappe-ui `List` in table mode, `row-height` 56. Columns:
   two lines at most,
 - one badge per **Show in list** filter: outline badges with the filter's icon for a
   filter with one value, subtle badges for the first two values of a filter with more,
-  and a `+n` badge for the rest,
+  and a `+n` badge for the rest. A filter with no value shows its **Empty label** as an
+  outline badge, as the list does,
 - a footer with "Updated <relative time>".
 
 ### Order, paging and states

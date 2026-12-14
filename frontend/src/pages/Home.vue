@@ -1,12 +1,13 @@
 <script setup>
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { watchDebounced } from "@vueuse/core";
-import { Button, TextInput, call, toast, useCall } from "frappe-ui";
+import { useStorage, watchDebounced } from "@vueuse/core";
+import { Button, TabButtons, TextInput, call, toast, useCall } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import NewImportDialog from "@/components/NewImportDialog.vue";
 import HomeFilters from "@/components/home/HomeFilters.vue";
 import HomeNumbers from "@/components/home/HomeNumbers.vue";
+import HomePageGrid from "@/components/home/HomePageGrid.vue";
 import HomePageList from "@/components/home/HomePageList.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
@@ -16,6 +17,11 @@ const route = useRoute();
 const router = useRouter();
 const isMobile = useIsMobile();
 const showUpload = ref(false);
+const view = useStorage("wikify.home.view", "list");
+const VIEWS = [
+	{ label: "List", value: "list", icon: "lucide-list" },
+	{ label: "Grid", value: "grid", icon: "lucide-layout-grid" },
+];
 
 onMounted(clearAgentContext);
 
@@ -123,9 +129,15 @@ function clearAll() {
 		</AppPageHeader>
 
 		<div
-			class="sticky top-0 z-10 border-b border-outline-gray-1 bg-surface-base px-3 py-3 sm:px-5"
+			class="sticky top-0 z-10 flex items-start gap-3 border-b border-outline-gray-1 bg-surface-base px-3 py-3 sm:px-5"
 		>
-			<HomeFilters :groups="groups" @update="setGroup" @clear="clearAll" />
+			<HomeFilters
+				class="min-w-0 flex-1"
+				:groups="groups"
+				@update="setGroup"
+				@clear="clearAll"
+			/>
+			<TabButtons v-model="view" :options="VIEWS" aria-label="View" />
 		</div>
 
 		<div class="space-y-5 px-3 pt-5 pb-40 sm:px-5">
@@ -166,7 +178,13 @@ function clearAll() {
 			</div>
 
 			<template v-else>
-				<HomePageList :pages="pages" :groups="groups" :loading="!home.data" />
+				<HomePageGrid
+					v-if="view === 'grid'"
+					:pages="pages"
+					:groups="groups"
+					:loading="!home.data"
+				/>
+				<HomePageList v-else :pages="pages" :groups="groups" :loading="!home.data" />
 				<div v-if="hasMore" class="flex justify-center">
 					<Button label="Load more" :loading="loadingMore" @click="loadMore" />
 				</div>

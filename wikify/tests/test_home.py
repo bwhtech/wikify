@@ -4,7 +4,7 @@
 import frappe
 from frappe.share import add as share
 
-from wikify.api.home import get_home
+from wikify.api.home import excerpt, get_home
 from wikify.categories import set_values
 from wikify.tests._projects import make_project, make_user
 from wikify.tests.test_categories import CategoriesTestCase, make_import
@@ -121,6 +121,9 @@ class TestHome(CategoriesTestCase):
 		self.assertEqual(
 			[value["name"] for value in page["values"][self.key(self.campus)]], [self.north, self.south]
 		)
+
+	def test_excerpt_decodes_entities(self):
+		self.assertEqual(excerpt("# Fees &amp; dues\n\nTom's *rate* & more"), "Fees & dues Tom's rate & more")
 
 	def test_a_reader_sees_only_pages_of_imports_they_can_read(self):
 		user = make_user("home-reader@example.com")

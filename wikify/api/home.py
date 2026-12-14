@@ -4,6 +4,7 @@ See specs/1.0/01-home.md."""
 from __future__ import annotations
 
 from collections import Counter
+from html import unescape
 
 import frappe
 from frappe.utils import cint, md_to_html, strip_html_tags
@@ -212,5 +213,5 @@ def page_rows(
 
 
 def excerpt(markdown: str | None) -> str:
-	text = strip_html_tags(md_to_html((markdown or "")[:1000]) or "")
+	text = unescape(strip_html_tags(md_to_html((markdown or "")[:1000]) or ""))
 	return " ".join(text.split())[:200]
