@@ -18,6 +18,14 @@ export function duration(start, end) {
 	return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
 
+export function ago(when) {
+	const minutes = dayjs().diff(dayjs(when), "minute");
+	if (minutes < 1) return "now";
+	if (minutes < 60) return `${minutes}m`;
+	const hours = Math.floor(minutes / 60);
+	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+}
+
 export function clock(value) {
 	return dayjs(value).format("HH:mm");
 }

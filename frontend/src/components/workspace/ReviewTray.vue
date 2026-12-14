@@ -4,7 +4,7 @@ import { Badge, Button, LoadingIndicator, Tooltip, dayjs, dialog, toast } from "
 import SpotActions from "@/components/workspace/SpotActions.vue";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
-import { errorText, plural } from "@/utils/format";
+import { ago, errorText, plural } from "@/utils/format";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -167,14 +167,6 @@ onUnmounted(() => {
 function decisionLabel(decision) {
 	if (decision.action === "accepted") return "Marked as fine";
 	return decision.outcome || "Fix applied";
-}
-
-function ago(when) {
-	const minutes = dayjs().diff(dayjs(when), "minute");
-	if (minutes < 1) return "now";
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
 const handle = "flex h-12 cursor-grab touch-none select-none items-center";

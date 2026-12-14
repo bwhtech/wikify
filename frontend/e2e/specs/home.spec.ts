@@ -49,7 +49,7 @@ test.describe("1.0 Home", () => {
 			await pickProject(page);
 			await expect(page).toHaveURL(new RegExp(`project=${run.project}`));
 
-			const pagesNumber = page.getByText("Pages", { exact: true }).locator("..");
+			const pagesNumber = page.locator("dl > div", { has: page.getByText("Pages", { exact: true }) });
 			await expect(pagesNumber).toHaveText(new RegExp(`^Pages\\s*${run.pages.length}\\s*/`));
 			await expect(rows(page)).toHaveCount(Math.min(run.pages.length, 50));
 			await expect(page.getByText(DRAFT)).toHaveCount(0);
@@ -97,11 +97,11 @@ test.describe("1.0 Home", () => {
 			await page.goto(`/wikify/home?project=${run.project}`);
 			await page.getByRole("radio", { name: "Grid" }).click();
 			const card = rows(page).first();
-			await expect(card).toContainText(/Updated .+ ago/);
+			await expect(card).toContainText(/· .+ ago/);
 
 			await page.reload();
 			await expect(page.getByRole("radio", { name: "Grid" })).toBeChecked();
-			await expect(rows(page).first()).toContainText(/Updated .+ ago/);
+			await expect(rows(page).first()).toContainText(/· .+ ago/);
 
 			await page.getByRole("radio", { name: "List" }).click();
 			expect(await page.evaluate(() => localStorage.getItem("wikify.home.view"))).toBe("list");

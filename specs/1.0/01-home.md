@@ -19,20 +19,27 @@ prototype's Upload dialog and its `/categories` page are not part of Home. See
 Top to bottom, inside the page scroll:
 
 1. **Page header.** Title "Home". On the right: a search input with placeholder
-   "Search wiki pages", and the solid **Upload PDF** button, which opens the existing
+   "Search pages" (accessible name "Search wiki pages") and a ghost clear button while it
+   has text, and the solid **Upload PDF** button, which opens the existing
    `NewImportDialog`. Every import needs a project, so opened from Home the dialog
    first asks for one. On phones the button shows only its icon, with the label as
    `aria-label`.
-2. **Filter bar**, sticky at the top of the scroll area, with a bottom border.
+2. **Filter bar**, sticky at the top of the scroll area from `sm` up, with a bottom border.
    - One `MultiSelect` per group, in this order: Project, then each Wikify Filter by
-     `sort_order`. The placeholder is the group name. Each option shows its count as a
-     suffix.
+     `sort_order`. The button always shows the group name, followed by the number of
+     picked values when there are any. Each option shows its count as a suffix. Groups
+     with fewer than 8 options have no search box. The menu footer has only **Clear**,
+     shown when the group has values.
    - The view switch (`TabButtons`, icons `lucide-list` and `lucide-layout-grid`, labels
      List and Grid as accessible text) sits at the right end.
    - With any filter on, a second row shows one removable chip per value
      (`Button size="sm" variant="outline"`, the filter's icon on the left, `lucide-x` on
      the right) and a ghost **Clear all**.
-   - Phones: the selects wrap into two columns.
+   - Phones: the selects sit in one row that scrolls sideways under a fade, and a
+     hairline divider separates the view switch.
+   - While loading, the bar shows the groups from the last visit (saved in
+     `localStorage` under `wikify.home.shape`), dimmed and disabled. A first visit shows
+     skeleton pills.
 3. **Number strip.** See section 4.
 4. **Results.** The list or the grid. See section 5.
 
@@ -54,9 +61,10 @@ Top to bottom, inside the page scroll:
 
 ## 4. Number strip
 
-One bordered strip, `grid-cols-2 sm:grid-cols-3 xl:grid-cols-<n>` with `xl:divide-x`. Each
-item is a label (`text-sm text-ink-gray-5`) and a value
-(`text-2xl font-semibold tabular-nums`).
+One row of items with `divide-x` from `sm` up, no outer border. Phones show a 3-column grid,
+or 2 columns when exactly four items show, so no item sits alone on a row.
+Each item is a label (`text-sm text-ink-gray-5`) and a value
+(`text-base sm:text-lg font-semibold tabular-nums`).
 
 | Item | Value |
 |---|---|
@@ -65,14 +73,16 @@ item is a label (`text-sm text-ink-gray-5`) and a value
 | Projects | Projects with at least one matching page |
 | One item per filter with **Show in numbers** on | Distinct values of that filter across the matching imports. The label is the filter's plural label. |
 
-- With any filter or search on, each value is followed by `/ <total>` in
-  `text-sm font-normal text-ink-gray-5`. The total for Pages, Documents and Projects is
+- When the Pages value differs from its total, each value is followed by `/ <total>` in
+  `text-sm font-normal text-ink-gray-5`. The check reads the numbers on screen, not the
+  URL, so a refetch never shows "294 / 294". While filtered, items with a value of 0 are
+  hidden, and so is the item of any group that has a picked value. The total for Pages, Documents and Projects is
   the unfiltered count. The total for a filter item is the number of values the filter
   has.
-- Each item's tooltip names the value with the most matching pages, for example "Most
-  in Student Affairs (13)". Pages has no such value, so its tooltip reads "About <n> per
-  document".
-- Loading: each value is a `Skeleton` (`h-6 w-12`).
+- The strip is hidden when no page matches.
+- Loading: each value is a `Skeleton`. The labels come from the last visit. A first
+  visit shows Pages, Documents and Projects plus two unlabeled placeholders, and the
+  list shows three placeholder columns.
 
 ## 5. Results
 
@@ -82,14 +92,26 @@ frappe-ui `List` in table mode, `row-height` 56. Columns:
 
 | Column | Width | Content |
 |---|---|---|
-| Page | `minmax(0,2.2fr)` | Page title (`text-base text-ink-gray-8`), and under it the import title with `lucide-file-text` (`text-sm text-ink-gray-5`) |
-| One column per filter with **Show in list** on, by `sort_order` | `minmax(0,1fr)` | The values, comma separated. When empty, the filter's **Empty label** ("All campuses" for Campus, "Not set" by default). |
+| Page | `minmax(0,2.2fr)` | Page title (`text-base-medium text-ink-gray-9`), and under it the import title with `lucide-file-text` (`text-sm text-ink-gray-5`) |
+| One column per filter with **Show in list** on, by `sort_order`, except a filter with exactly one picked value | `minmax(0,1fr)` | The values, comma separated. When empty, the filter's **Empty label** ("All campuses" for Campus, "Not set" by default) in `text-ink-gray-5`. |
 | Updated | `6.5rem`, right aligned | `modified` of the page, relative ("2 days ago") |
 
 - Every cell truncates with the full text in `title`.
 - The row is a link to `/<route>` (D3).
-- Below 760 px the table scrolls sideways inside its own box. The page never scrolls
-  sideways.
+- Filter columns share the width by the length of their two longest option labels (or
+  the Empty label), from `1fr` up to `1.6fr`, so a long value is not cut next to a column
+  of short words. Options do not change with the search or filters, so columns stay put.
+  The weight is saved with the layout, so the loading state has the same columns. A
+  lone filter column is `minmax(0,16rem)` and sits next to Updated.
+- Columns are 1rem apart (`--list-gap`). Rows are `data-interactive`, so the dividers
+  fade on hover, with a press tint and a focus ring on the link.
+- Phones: no table. Each row is the title (two lines at most), then the import title with
+  `lucide-file-text`, the filter values after a dimmed "/" (", " inside a filter, " · " between filters), and a short relative date
+  ("4d", full date on hover). The document name keeps its full width up to 60% of the
+  line, the values take the rest and wrap to a second line at most, and the date stays at the
+  right edge of the first line. When every row comes from one document, the
+  document name drops out and the values get the whole line, the same way a filter with
+  one picked value drops its column. Empty labels are left out on phones to save room.
 - `ListHeader` gets `px-3` so its cells line up with the row cells.
 
 ### Grid
@@ -97,26 +119,36 @@ frappe-ui `List` in table mode, `row-height` 56. Columns:
 `grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4`. Each card is a link to
 `/<route>` with:
 
-- the import title (`text-xs text-ink-gray-5`),
-- the page title (`text-base-semibold`, two lines at most),
+- the page title (`text-base-medium text-ink-gray-9`, two lines at most),
+- the import title with `lucide-file-text` and the relative date after a "·"
+  (`text-xs text-ink-gray-5`),
 - an excerpt: the first 200 characters of the page's markdown with the markup removed,
   two lines at most,
-- one badge per **Show in list** filter: outline badges with the filter's icon for a
-  filter with one value, subtle badges for the first two values of a filter with more,
-  and a `+n` badge for the rest. A filter with no value shows its **Empty label** as an
-  outline badge, as the list does,
-- a footer with "Updated <relative time>".
+- one badge per **Show in list** filter (the same columns as the list), with the
+  filter's icon and the values comma separated, truncated. Values use a subtle badge. A
+  filter with no value shows its **Empty label** as an outline badge, as the list does.
+  The badges get the full card width.
 
 ### Order, paging and states
 
 - Order: the newest `modified` first.
 - The API returns 50 pages at a time. A **Load more** button under the results fetches
-  the next 50. Changing a filter or the search starts again from the first page.
-- Loading: 8 skeleton rows in the list, 6 skeleton cards in the grid.
+  the next 50, with "<shown> of <matching>" under it. Changing a filter or the search starts again from the first page.
+- Loading: 8 skeleton rows in the list, 6 skeleton cards in the grid. Each skeleton card
+  has the same border, height and lines as a real card.
+- Refetch: the old list and numbers stay, at 60% opacity, until the new data lands.
+  Switching List and Grid fades (150ms in, 100ms out).
 - No published pages at all: an empty state "No wiki pages yet" with "Upload a PDF.
-  Wikify turns it into a wiki and sorts it for you." and the Upload PDF button.
-- Filters match nothing: "No pages match these filters", "Remove a filter or search for
-  something else.", and a **Clear filters** button.
+  Wikify turns it into a wiki and sorts it for you." and the solid Upload PDF button.
+  The header button, search, filter bar and numbers are hidden.
+- Nothing matches: the title and button depend on what is on. Search only: "No pages
+  match “<q>”", "Try another word.", **Clear search**. Filters only: "No pages match
+  these filters", "Remove a filter to see more.", **Clear filters**. Both: "No pages
+  match", "Change the search or remove a filter.", **Clear all**. The copy follows the results on
+  screen, so it does not change before they do, and the panel dims while new results load.
+- Load fails: "Could not load pages", "Something went wrong. Try again in a moment.",
+  and **Try again**. The search, filter bar and numbers are hidden. A failed refetch
+  keeps the old list and shows a toast.
 - The view choice is saved in `localStorage` under `wikify.home.view` (D4).
 
 ## 6. API

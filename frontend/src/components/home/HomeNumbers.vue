@@ -4,47 +4,53 @@ import { Skeleton } from "frappe-ui";
 
 const props = defineProps({
 	numbers: { type: Array, default: () => [] },
-	filtered: { type: Boolean, default: false },
 });
 
-const LOADING = ["Pages", "Documents", "Projects"].map((label) => ({ key: label, label }));
+// A first visit has no saved shape, so the filter-backed items show unlabeled placeholders.
+const LOADING = ["Pages", "Documents", "Projects", "", ""].map((label, index) => ({
+	key: index,
+	label,
+}));
 
-// Literal class names so Tailwind generates them.
-const XL_COLUMNS = {
-	3: "xl:grid-cols-3",
-	4: "xl:grid-cols-4",
-	5: "xl:grid-cols-5",
-	6: "xl:grid-cols-6",
-	7: "xl:grid-cols-7",
-	8: "xl:grid-cols-8",
-};
-
-const items = computed(() => (props.numbers.length ? props.numbers : LOADING));
+// Read from the numbers on screen, not the URL, so a refetch never shows "294 / 294".
+const filtered = computed(() => {
+	const pages = props.numbers.find((item) => item.key === "pages");
+	return pages?.value != null && pages.value !== pages.total;
+});
+const items = computed(() => {
+	if (!props.numbers.length) return LOADING;
+	if (!filtered.value) return props.numbers;
+	return props.numbers.filter((item) => item.key === "pages" || item.value !== 0);
+});
 const format = (n) => new Intl.NumberFormat().format(n);
-
-function hint(item) {
-	if (item.key === "pages") {
-		const documents = props.numbers.find((number) => number.key === "documents")?.value;
-		return documents ? `About ${Math.round(item.value / documents)} per document` : "";
-	}
-	return item.top ? `Most in ${item.top.label} (${format(item.top.count)})` : "";
-}
 </script>
 
 <template>
-	<div
-		class="grid grid-cols-2 divide-outline-gray-2 rounded-lg border border-outline-gray-1 sm:grid-cols-3 xl:divide-x"
-		:class="XL_COLUMNS[Math.min(items.length, 8)]"
+	<dl
+		class="grid gap-x-4 gap-y-3 sm:flex sm:gap-0 sm:divide-x sm:divide-outline-gray-1"
+		:class="items.length === 4 ? 'grid-cols-2' : 'grid-cols-3'"
 	>
-		<div v-for="item in items" :key="item.key" class="px-4 py-3" :title="hint(item)">
-			<p class="text-sm text-ink-gray-5">{{ item.label }}</p>
-			<Skeleton v-if="item.value == null" class="mt-1.5 h-6 w-12 rounded" />
-			<p v-else class="mt-1 text-2xl font-semibold tabular-nums text-ink-gray-9">
-				{{ format(item.value) }}
-				<span v-if="filtered" class="text-sm font-normal text-ink-gray-5">
-					/ {{ format(item.total) }}
+		<div
+			v-for="item in items"
+			:key="item.key"
+			class="flex min-w-0 flex-col gap-0.5 sm:min-w-40 sm:px-5 sm:pr-10 sm:py-0.5 sm:first:pl-0"
+		>
+			<dt class="flex h-5 items-center text-sm text-ink-gray-5">
+				<Skeleton v-if="!item.label" class="h-3 w-16 rounded" />
+				<span v-else class="truncate">{{ item.label }}</span>
+			</dt>
+			<dd class="h-6 sm:h-7">
+				<Skeleton v-if="item.value == null" class="mt-1 h-4 w-10 rounded sm:h-5" />
+				<span
+					v-else
+					class="text-base font-semibold sm:text-lg tabular-nums text-ink-gray-9"
+				>
+					{{ format(item.value) }}
+					<span v-if="filtered" class="text-sm font-normal text-ink-gray-5">
+						/ {{ format(item.total) }}
+					</span>
 				</span>
-			</p>
+			</dd>
 		</div>
-	</div>
+	</dl>
 </template>
