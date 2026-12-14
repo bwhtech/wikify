@@ -21,6 +21,7 @@ from wikify.jobs._util import (
 	publish_progress,
 	start_run,
 )
+from wikify.jobs.categorize import categorize
 from wikify.jobs.generate import build_draft
 
 
@@ -155,6 +156,9 @@ def run(import_name: str) -> None:  # noqa: C901
 			meta={"pages": page_count, "sections": n_sections, "mean": mean_score},
 			event="parse.done",
 		)
+
+		publish_progress(import_name, 100, "Sorting into categories")
+		categorize(import_name)
 
 		publish_progress(import_name, 100, "Building wiki")
 		build_draft(imp, stage_cb=stage_cb)

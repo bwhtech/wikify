@@ -29,6 +29,7 @@ KIND_OF_EVENT = {
 	"publish": "publish",
 	"import.error": "import",
 	"categories.set": "categories",
+	"categorize.start": "categorize",
 }
 GROUPED_KINDS = {"review", "assistant", "categories", "legacy"}
 
@@ -140,6 +141,8 @@ def run_state(run: Run, ctx: Context, latest_job: bool, latest_of_kind: bool) ->
 		return "running"
 	if run.kind == "fix_all" and latest_of_kind and ctx.fixing:
 		return "running"
+	if run.kind == "categorize" and not run.has("categorize.done", "categorize.error") and fresh:
+		return "running"
 	return "done"
 
 
@@ -155,6 +158,7 @@ def run_title(run: Run, imports: int) -> str:
 		"review": "Reviewed spots",
 		"publish": "Published the wiki",
 		"categories": "Changed categories",
+		"categorize": "Sorted into categories",
 		"legacy": "Earlier activity",
 	}[run.kind]
 
@@ -164,16 +168,14 @@ def run_title(run: Run, imports: int) -> str:
 
 def import_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	parsed = (run.first("parse.done") or {}).get("meta", {})
-	built = run.has("build.done")
-	stages = [
-		read_stage(run),
-		improve_stage(run),
-		sections_stage(run, parsed),
-		build_stage(run),
-	]
-	if built or parsed:
-		for stage in stages[:-1] if not built else stages:
+	stages = [read_stage(run), improve_stage(run), sections_stage(run, parsed)]
+	if parsed or run.has("build.done"):
+		for stage in stages:
 			stage["finished"] = True
+	# Shown once it starts, so imports parsed before 1.0 show no such step.
+	if run.has(*CATEGORIZE_EVENTS):
+		stages.append(categorize_stage(run))
+	stages.append(build_stage(run))
 	return sequence(run, stages, state, retry=state == "failed" and ctx.status == "Failed")
 
 
@@ -278,6 +280,32 @@ def sections_stage(run: Run, parsed: dict) -> dict:
 		"finished": run.has("sections.done"),
 		"end": last_time(run, "sections.done"),
 		"summary": f"Under {plural(top, 'top-level heading')}" if top else None,
+	}
+
+
+CATEGORIZE_EVENTS = ("categorize.start", "categorize.done", "categorize.error")
+
+
+def categorize_stage(run: Run) -> dict:
+	done = (run.last("categorize.done") or {}).get("meta", {})
+	error = (run.last("categorize.error") or {}).get("meta", {}).get("error")
+	picks, skipped = done.get("picks", []), done.get("skipped", [])
+	new = sum(1 for pick in picks if pick.get("is_new"))
+	summary = plural(len(picks), "value") + (f", {new} new" if new else "") if done else None
+	return {
+		"key": "categorize",
+		"icon": "categorize",
+		"titles": (
+			"Could not sort into categories" if error else "Sorted into categories",
+			"Sorting into categories",
+			"Sort into categories",
+			"Could not sort into categories",
+		),
+		"finished": run.has("categorize.done", "categorize.error") or run.has("build.done"),
+		"end": last_time(run, "categorize.done", "categorize.error"),
+		"summary": summary,
+		"note": f"{error}. Set the values on the Overview." if error else None,
+		"detail": {"type": "categories", "picks": picks, "skipped": skipped} if picks or skipped else None,
 	}
 
 
@@ -469,6 +497,10 @@ def publish_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	]
 
 
+def categorize_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	return sequence(run, [categorize_stage(run)], state)
+
+
 def categories_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	return [
 		{
@@ -520,6 +552,7 @@ KINDS = {
 	"assistant": assistant_steps,
 	"publish": publish_steps,
 	"categories": categories_steps,
+	"categorize": categorize_steps,
 	"legacy": legacy_steps,
 }
 

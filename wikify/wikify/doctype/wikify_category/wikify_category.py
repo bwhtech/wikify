@@ -7,6 +7,8 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
+from wikify.engine.categorize import normalize
+
 
 class WikifyCategory(Document):
 	def validate(self) -> None:
@@ -27,7 +29,3 @@ def find_value(filter_name: str, label: str, exclude: str | None = None) -> str 
 		if row.name != exclude and normalize(row.label) == wanted:
 			return row.name
 	return None
-
-
-def normalize(label: str) -> str:
-	return "".join(label.split()).casefold()

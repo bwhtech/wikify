@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from "vue";
-import { Button } from "frappe-ui";
+import { Badge, Button } from "frappe-ui";
 import { plural } from "@/utils/format";
 
 defineProps({ detail: { type: Object, required: true } });
@@ -74,6 +74,30 @@ const shown = (rows) => (showAll.value ? rows : rows.slice(0, FIRST));
 				:label="`Show all ${detail.pages.length} pages`"
 				@click="showAll = true"
 			/>
+		</template>
+
+		<template v-else-if="detail.type === 'categories'">
+			<div class="divide-y divide-outline-gray-1">
+				<div
+					v-for="pick in detail.picks"
+					:key="`${pick.filter}-${pick.value}`"
+					class="py-1.5 text-sm"
+				>
+					<div class="flex items-center gap-2">
+						<span class="text-ink-gray-5">{{ pick.filter }}</span>
+						<span class="text-ink-gray-8">{{ pick.value }}</span>
+						<Badge v-if="pick.is_new" theme="violet" label="New" />
+					</div>
+					<p class="mt-0.5 text-p-sm text-ink-gray-6">
+						<span class="tabular-nums">p.{{ pick.page_no }}</span
+						>: "{{ pick.evidence }}"
+					</p>
+				</div>
+			</div>
+			<p v-if="detail.skipped.length" class="mt-2 text-p-sm text-ink-gray-5">
+				Not added, because only an admin adds values to these filters:
+				{{ detail.skipped.map((skip) => `${skip.value} (${skip.filter})`).join(", ") }}
+			</p>
 		</template>
 	</div>
 </template>

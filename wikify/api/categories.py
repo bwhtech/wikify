@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify import categories
 from wikify.api.permission import assert_readable
+from wikify.jobs import categorize
 from wikify.jobs._util import log
 
 FILTER_FIELDS = [
@@ -52,8 +54,11 @@ def get_import_values(import_name: str) -> dict:
 			as_list=1,
 		)
 	)
+	can_write = imp.has_permission("write")
 	return {
-		"can_write": imp.has_permission("write"),
+		"can_write": can_write,
+		"can_suggest": bool(can_write and imp.source_document and imp.status != "Processing"),
+		"sorting": is_job_enqueued(categorize.job_id(import_name)),
 		"project_name": imp.project_name,
 		"filters": {name: describe(rows, labels) for name, rows in links.items()},
 	}
@@ -75,6 +80,15 @@ def describe(rows: list[dict], labels: dict[str, str]) -> dict:
 			if row["evidence"]
 		],
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+def suggest_again(import_name: str) -> None:
+	imp = frappe.get_doc("Wikify Import", import_name)
+	imp.check_permission("write")
+	if imp.status == "Processing" or not imp.source_document:
+		frappe.throw(_("Wikify sorts the document after it reads it."))
+	categorize.enqueue(import_name)
 
 
 @frappe.whitelist(methods=["POST"])

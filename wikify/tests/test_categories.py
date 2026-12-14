@@ -1,6 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 
+import json
 from unittest.mock import patch
 
 import frappe
@@ -10,6 +11,9 @@ from frappe.tests import IntegrationTestCase
 from wikify import categories
 from wikify.api import categories as categories_api
 from wikify.categories import effective_values, set_values, values_of
+from wikify.engine.categorize import Pick
+from wikify.engine.store import apply_picks
+from wikify.jobs import categorize as categorize_job
 from wikify.tests._projects import make_project, make_user
 
 
@@ -174,6 +178,119 @@ class TestImportValuesApi(CategoriesTestCase):
 	def test_only_projects_and_imports_take_values(self):
 		with self.assertRaises(frappe.ValidationError):
 			categories_api.set_values("User", "Administrator", self.campus, [self.north])
+
+
+class TestApplyPicks(CategoriesTestCase):
+	def links(self):
+		return frappe.get_all(
+			"Wikify Category Link",
+			filters={"parent": self.imp},
+			fields=["filter", "category", "added_by", "page_no", "evidence"],
+			order_by="idx asc",
+		)
+
+	def test_picks_never_touch_a_filter_the_user_set(self):
+		set_values("Wikify Import", self.imp, self.campus, [self.south])
+
+		apply_picks(
+			self.imp,
+			[
+				Pick(self.campus, "North Campus", False, 2, "north hostels"),
+				Pick(self.department, "Finance", False, 1, "Finance office"),
+			],
+		)
+
+		self.assertEqual(
+			[(row.filter, row.category, row.added_by) for row in self.links()],
+			[(self.campus, self.south, "User"), (self.department, self.finance, "Wikify")],
+		)
+
+	def test_new_values_wait_for_review_and_old_picks_are_replaced(self):
+		apply_picks(self.imp, [Pick(self.department, "Finance", False, 1, "Finance office")])
+
+		stored = apply_picks(self.imp, [Pick(self.campus, "East Campus", True, 3, "east wing")])
+
+		[link] = self.links()
+		self.assertEqual((link.filter, link.page_no, link.evidence), (self.campus, 3, "east wing"))
+		value = frappe.get_doc("Wikify Category", link.category)
+		self.assertEqual((value.label, value.added_by, value.needs_review), ("East Campus", "Wikify", 1))
+		self.assertEqual(value.created_from, self.imp)
+		self.assertTrue(stored[0]["is_new"])
+
+	def test_a_pick_matching_an_existing_label_reuses_it(self):
+		stored = apply_picks(self.imp, [Pick(self.campus, "north campus", True, 1, "north")])
+
+		self.assertEqual(stored[0]["category"], self.north)
+		self.assertFalse(stored[0]["is_new"])
+
+
+class TestCategorizeJob(CategoriesTestCase):
+	def categorize(self, call_model):
+		with (
+			patch("wikify.jobs.categorize.log") as log,
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.jobs.categorize.call_model", call_model),
+			patch("wikify.engine.store.get_category_filters", return_value=[self.campus_spec()]),
+		):
+			categorize_job.categorize(self.imp)
+		return [call.kwargs for call in log.call_args_list]
+
+	def campus_spec(self):
+		return {
+			"name": self.campus,
+			"description": "",
+			"allow_multiple": 1,
+			"ai_can_add": 0,
+			"values": ["North Campus"],
+		}
+
+	def test_logs_the_picks_and_the_labels_it_did_not_add(self):
+		answer = {
+			"picks": [
+				{"filter": self.campus, "value": "North Campus", "page_no": 2, "evidence": "north"},
+				{"filter": self.campus, "value": "Riverside", "page_no": 2, "evidence": "river"},
+			]
+		}
+		start, done = self.categorize(lambda prompt: json.dumps(answer))
+
+		self.assertEqual((start["event"], done["event"]), ("categorize.start", "categorize.done"))
+		self.assertEqual([found["value"] for found in done["meta"]["picks"]], ["North Campus"])
+		self.assertEqual(done["meta"]["skipped"], [{"filter": self.campus, "value": "Riverside"}])
+		self.assertEqual(values_of("Wikify Import", self.imp, self.campus), [self.north])
+
+	def test_a_model_failure_logs_an_error_and_keeps_the_old_values(self):
+		apply_picks(self.imp, [Pick(self.campus, "South Campus", False, 1, "south")])
+
+		def fail(prompt):
+			raise TimeoutError("model timed out")
+
+		_, error = self.categorize(fail)
+
+		self.assertEqual(error["event"], "categorize.error")
+		self.assertEqual(error["meta"], {"error": "model timed out"})
+		self.assertEqual(values_of("Wikify Import", self.imp, self.campus), [self.south])
+
+
+class TestSuggestAgain(CategoriesTestCase):
+	def test_enqueues_one_sort_job_on_the_long_queue(self):
+		frappe.db.set_value("Wikify Import", self.imp, "source_document", self.make_document())
+		with patch("frappe.enqueue") as enqueue:
+			categories_api.suggest_again(self.imp)
+
+		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.categorize.run")
+		self.assertEqual(enqueue.call_args.kwargs["queue"], "long")
+		self.assertEqual(enqueue.call_args.kwargs["job_id"], categorize_job.job_id(self.imp))
+
+	def test_refuses_an_import_that_has_not_been_read(self):
+		with self.assertRaises(frappe.ValidationError):
+			categories_api.suggest_again(self.imp)
+
+	def make_document(self):
+		return (
+			frappe.get_doc({"doctype": "Source Document", "title": "Handbook", "import": self.imp})
+			.insert(ignore_permissions=True)
+			.name
+		)
 
 
 class TestSeedFilters(IntegrationTestCase):

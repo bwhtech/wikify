@@ -21,6 +21,7 @@ const ICONS = {
 	assistant: "lucide-sparkles",
 	publish: "lucide-globe",
 	categories: "lucide-tag",
+	categorize: "lucide-tags",
 	earlier: "lucide-history",
 	error: "lucide-circle-x",
 };
