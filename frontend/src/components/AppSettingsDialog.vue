@@ -20,6 +20,7 @@ import {
 } from "frappe-ui";
 import CategoriesSettings from "@/components/categories/CategoriesSettings.vue";
 import SettingRow from "@/components/settings/SettingRow.vue";
+import { useIsMobile } from "@/composables/useMediaQuery";
 import { settings as settingsDialog } from "@/data/settingsRoute";
 import { visibleSettingsTabs } from "@/data/settingsTabs";
 
@@ -44,7 +45,23 @@ const newKey = ref("");
 const replacingKey = ref(false);
 const showKeyInput = computed(() => !keyIsSet.value || replacingKey.value);
 
+const isMobile = useIsMobile();
 const isDeveloperMode = !!window.developer_mode;
+
+// The dialog's focus trap lands on the active nav tab, which paints a focus ring before the
+// user has done anything. Start on the panel instead; Tab still reaches the nav.
+watch(
+	() => settingsDialog.open,
+	(open) => {
+		if (!open) return;
+		setTimeout(() =>
+			document
+				.querySelector('[role="dialog"] [role="tabpanel"][data-state="active"]')
+				?.focus({ preventScroll: true })
+		);
+	},
+	{ immediate: true }
+);
 const isSystemManager = !!window.is_system_manager;
 
 const MODEL_FIELDS = [
@@ -188,8 +205,27 @@ const PANELS = [
 		v-model:tab="settingsDialog.tab"
 		:unmount-on-hide="false"
 	>
-		<SettingsSidebar>
-			<SettingsNavGroup label="Wikify">
+		<SettingsSidebar class="max-sm:max-h-none">
+			<div v-if="isMobile" class="flex items-center gap-1">
+				<div class="-my-1 flex min-w-0 flex-1 gap-1 overflow-x-auto p-1">
+					<SettingsNavItem
+						v-for="tab in visibleSettingsTabs()"
+						:key="tab.value"
+						:value="tab.value"
+						class="shrink-0 max-sm:w-auto"
+					>
+						{{ tab.label }}
+					</SettingsNavItem>
+				</div>
+				<Button
+					size="md"
+					variant="ghost"
+					icon="lucide-x"
+					label="Close settings"
+					@click="settingsDialog.open = false"
+				/>
+			</div>
+			<SettingsNavGroup v-else label="Wikify">
 				<SettingsNavItem
 					v-for="tab in visibleSettingsTabs()"
 					:key="tab.value"
@@ -354,15 +390,28 @@ const PANELS = [
 	viewport-aware; the `h-` on the same element already computes the right size.
 -->
 <style>
-/* On phones the panel is `w-screen h-[100dvh]` inside a dialog with 1rem padding and 2rem margins,
-   and its 4.4rem side padding leaves about 200px for the content. */
+/* On phones the settings dialog becomes a full-screen sheet: frappe-ui's overlay padding and
+   card margins would leave the app's bottom bar peeking under it, and its 4.4rem side padding
+   leaves about 200px for the content. */
 @media (max-width: 639px) {
+	div:has(> [role="dialog"] > [data-orientation="vertical"]) {
+		padding: 0;
+	}
+	[role="dialog"]:has(> [data-orientation="vertical"]) {
+		margin: 0;
+		border-radius: 0;
+	}
 	[role="dialog"] > [data-orientation="vertical"] {
 		width: 100%;
-		height: calc(100dvh - 6rem);
+		height: 100dvh;
+		padding-top: env(safe-area-inset-top, 0px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
 	}
 	[role="dialog"] > [data-orientation="vertical"] .px-\[4\.4rem\] {
 		padding-inline: 1rem;
+	}
+	[role="dialog"] > [data-orientation="vertical"] .pt-10 {
+		padding-top: 1.25rem;
 	}
 }
 @media (min-width: 640px) and (max-height: 688px) {

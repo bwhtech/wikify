@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from frappe.utils import get_fullname
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify import categories
@@ -58,9 +59,18 @@ def add_counts(values: list[dict]) -> None:
 			as_list=1,
 		)
 	)
+	owners = dict(
+		frappe.get_all(
+			"Wikify Category",
+			filters={"name": ["in", [value.name for value in values]]},
+			fields=["name", "owner"],
+			as_list=1,
+		)
+	)
 	for value in values:
 		value["documents"] = counts.get(value.name, 0)
 		value["created_from_title"] = titles.get(value.created_from)
+		value["added_by_name"] = get_fullname(owners.get(value.name))
 
 
 def document_counts() -> dict[str, int]:
@@ -96,6 +106,15 @@ def keep(category: str) -> None:
 	value = frappe.get_doc("Wikify Category", category)
 	value.needs_review = 0
 	value.save()
+
+
+@frappe.whitelist(methods=["POST"])
+def keep_all() -> int:
+	frappe.only_for(ADMIN)
+	names = frappe.get_all("Wikify Category", filters={"needs_review": 1}, pluck="name")
+	for name in names:
+		keep(name)
+	return len(names)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -151,6 +170,12 @@ def save_filter(name: str | None = None, values: dict | None = None) -> str:
 def delete_filter(name: str) -> None:
 	frappe.only_for(ADMIN)
 	frappe.delete_doc("Wikify Filter", name)
+
+
+@frappe.whitelist()
+def unsorted_count() -> int:
+	frappe.only_for(ADMIN)
+	return len(categorize.unsorted_imports())
 
 
 @frappe.whitelist(methods=["POST"])
