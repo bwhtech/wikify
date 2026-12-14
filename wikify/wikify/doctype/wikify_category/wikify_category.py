@@ -7,7 +7,7 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 
-from wikify.engine.categorize import normalize
+from wikify.categories import find_value
 
 
 class WikifyCategory(Document):
@@ -20,12 +20,3 @@ class WikifyCategory(Document):
 				_("{0} already has the value {1}.").format(frappe.bold(self.filter), frappe.bold(self.label)),
 				frappe.DuplicateEntryError,
 			)
-
-
-def find_value(filter_name: str, label: str, exclude: str | None = None) -> str | None:
-	"""The name of the filter's value whose label matches, ignoring case and spaces."""
-	wanted = normalize(label)
-	for row in frappe.get_all("Wikify Category", filters={"filter": filter_name}, fields=["name", "label"]):
-		if row.name != exclude and normalize(row.label) == wanted:
-			return row.name
-	return None

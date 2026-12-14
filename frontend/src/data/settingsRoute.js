@@ -1,5 +1,5 @@
 import { computed, shallowRef } from "vue";
-import { SETTINGS_TABS } from "@/data/settingsTabs";
+import { SETTINGS_TABS, visibleSettingsTabs } from "@/data/settingsTabs";
 
 export const SETTINGS_ROUTE_NAME = "Settings";
 export const DEFAULT_SETTINGS_TAB = SETTINGS_TABS[0].value;
@@ -8,7 +8,7 @@ let router = null;
 const backgroundRoute = shallowRef(null);
 
 export function isSettingsTab(tab) {
-	return SETTINGS_TABS.some((settingsTab) => settingsTab.value === tab);
+	return visibleSettingsTabs().some((settingsTab) => settingsTab.value === tab);
 }
 
 export function attachSettingsRouter(instance) {

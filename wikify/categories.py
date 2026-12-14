@@ -92,6 +92,19 @@ def effective_values(imports: list[str]) -> dict[str, dict[str, list[dict]]]:
 	return result
 
 
+def find_value(filter_name: str, label: str, exclude: str | None = None) -> str | None:
+	"""The name of the filter's value whose label matches, ignoring case and spaces."""
+	wanted = normalize(label)
+	for row in frappe.get_all("Wikify Category", filters={"filter": filter_name}, fields=["name", "label"]):
+		if row.name != exclude and normalize(row.label) == wanted:
+			return row.name
+	return None
+
+
+def normalize(label: str) -> str:
+	return "".join(label.split()).casefold()
+
+
 def values_of(doctype: str, name: str, filter_name: str) -> list[str]:
 	return frappe.get_all(
 		"Wikify Category Link",

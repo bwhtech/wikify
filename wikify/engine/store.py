@@ -4,9 +4,8 @@ import frappe
 from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
-from wikify.categories import replace_rows
+from wikify.categories import find_value, replace_rows
 from wikify.engine.verify.harness import get_verdict
-from wikify.wikify.doctype.wikify_category.wikify_category import find_value
 
 
 def create_document(

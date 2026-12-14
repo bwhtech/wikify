@@ -214,7 +214,7 @@ the project or System Manager.
 
 | Method | Purpose |
 |---|---|
-| `get_filters()` | Filters with their values, value counts and `needs_review` |
+| `get_filters(with_counts)` | Filters with their values and `needs_review`, for any signed-in user. `with_counts` is for System Managers: it adds each value's document count and the title of the import it came from. |
 | `get_import_values(import_name)` | The import's effective values per filter, where they came from (project, Wikify, user), Wikify's page numbers and quotes, and whether the user can change them. The Overview reads this. |
 | `set_values(doctype, name, filter, values)` | Set a project's or an import's values for one filter (`added_by = User`). Applies the rule in section 3. Logs `categories.set` for an import. |
 | `suggest_again(import_name)` | Section 4 |

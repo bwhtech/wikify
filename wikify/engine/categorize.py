@@ -9,6 +9,7 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
 
+from wikify.categories import normalize
 from wikify.engine.loader.context import context_block
 
 OUTLINE_LINES = 200
@@ -159,7 +160,3 @@ def as_page(value) -> int | None:
 	except (TypeError, ValueError):
 		return None
 	return page if page > 0 else None
-
-
-def normalize(label: str) -> str:
-	return "".join(label.split()).casefold()

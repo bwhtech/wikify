@@ -33,6 +33,43 @@ def run(import_name: str) -> None:
 	categorize(import_name)
 
 
+def enqueue_sort_existing() -> None:
+	frappe.enqueue(
+		"wikify.jobs.categorize.sort_existing",
+		queue="long",
+		timeout=IMPORT_JOB_TIMEOUT * 10,
+		job_id="wikify_sort_existing",
+		deduplicate=True,
+		enqueue_after_commit=True,
+	)
+
+
+def sort_existing() -> None:
+	"""One import at a time, so a large library does not fill every worker."""
+	for import_name in unsorted_imports():
+		start_run()
+		categorize(import_name)
+
+
+def unsorted_imports() -> list[str]:
+	sorted_imports = frappe.get_all(
+		"Wikify Category Link",
+		filters={"parenttype": "Wikify Import", "added_by": "Wikify"},
+		pluck="parent",
+		distinct=True,
+	)
+	return frappe.get_all(
+		"Wikify Import",
+		filters={
+			"source_document": ["is", "set"],
+			"status": ["!=", "Processing"],
+			"name": ["not in", sorted_imports or [""]],
+		},
+		order_by="creation asc",
+		pluck="name",
+	)
+
+
 def categorize(import_name: str) -> None:
 	"""Never raises: a failure is logged and the caller carries on."""
 	imp = frappe.get_doc("Wikify Import", import_name)
