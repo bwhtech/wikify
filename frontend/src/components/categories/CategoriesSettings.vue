@@ -106,7 +106,8 @@ const sorting = ref(false);
 const changed = ref(null);
 
 function serverMessage(error) {
-	return (error.messages || []).join(" ").replace(/<[^>]+>/g, "");
+	const html = (error.messages || []).join(" ");
+	return new DOMParser().parseFromString(html, "text/html").body.textContent.trim();
 }
 
 function reloadAll() {

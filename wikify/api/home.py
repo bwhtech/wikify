@@ -13,6 +13,21 @@ from wikify.categories import effective_values
 
 PROJECT = "project"
 MAX_LIMIT = 100
+PAGES_FROM = """from `tabSource Document` sd
+	join `tabWiki Document` root on root.name = sd.wiki_root_group
+	join `tabWiki Document` page on page.lft > root.lft and page.rgt < root.rgt
+	where sd.name in %(sources)s and page.is_group = 0 and page.is_published = 1"""
+PAGE_COUNTS = (
+	"select sd.name, count(*), sum(coalesce(page.title, '') like %(search)s) "
+	+ PAGES_FROM
+	+ " group by sd.name"
+)
+PAGE_ROWS = (
+	"select page.name, page.title, page.route, page.modified, page.content, sd.name as source "
+	+ PAGES_FROM
+	+ " and coalesce(page.title, '') like %(search)s"
+	+ " order by page.modified desc, page.name asc limit %(limit)s offset %(start)s"
+)
 
 
 @frappe.whitelist()
@@ -62,18 +77,10 @@ def page_counts(sources: list[str], search: str) -> dict[str, tuple[int, int]]:
 	if not sources:
 		return {}
 	rows = frappe.db.sql(
-		f"""select sd.name, count(*), sum(coalesce(page.title, '') like %(search)s)
-		{PAGES_FROM}
-		group by sd.name""",
+		PAGE_COUNTS,
 		{"sources": tuple(sources), "search": like(search)},
 	)
 	return {source: (cint(total), cint(matched)) for source, total, matched in rows}
-
-
-PAGES_FROM = """from `tabSource Document` sd
-	join `tabWiki Document` root on root.name = sd.wiki_root_group
-	join `tabWiki Document` page on page.lft > root.lft and page.rgt < root.rgt
-	where sd.name in %(sources)s and page.is_group = 0 and page.is_published = 1"""
 
 
 def like(search: str) -> str:
@@ -182,10 +189,7 @@ def page_rows(
 		return [], False
 	by_source = {imp.source_document: imp for imp in matching}
 	rows = frappe.db.sql(
-		f"""select page.name, page.title, page.route, page.modified, page.content, sd.name as source
-		{PAGES_FROM} and coalesce(page.title, '') like %(search)s
-		order by page.modified desc, page.name asc
-		limit %(limit)s offset %(start)s""",
+		PAGE_ROWS,
 		{"sources": tuple(by_source), "search": like(search), "limit": limit + 1, "start": max(start, 0)},
 		as_dict=True,
 	)
