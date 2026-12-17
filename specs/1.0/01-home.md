@@ -48,8 +48,7 @@ Top to bottom, inside the page scroll:
 - Groups: **Project**, then every Wikify Filter. Options are the filter's Wikify
   Categories, sorted by count, then by name.
 - Matching: OR inside one group, AND across groups (D6). A page matches a filter value
-  when its import's effective values include it (see inheritance in
-  [`02-categories.md`](02-categories.md) section 3).
+  when its import holds it ([`02-categories.md`](02-categories.md) section 3).
 - An option's count is the number of pages that would match if the user picked only that
   value in that group, with every other group unchanged. Options with a count of 0 stay
   in the list.
@@ -139,7 +138,7 @@ frappe-ui `List` in table mode, `row-height` 56. Columns:
 - Refetch: the old list and numbers stay, at 60% opacity, until the new data lands.
   Switching List and Grid fades (150ms in, 100ms out).
 - No published pages at all: an empty state "No wiki pages yet" with "Upload a PDF.
-  Wikify turns it into a wiki and sorts it for you." and the solid Upload PDF button.
+  Wikify turns it into a wiki." and the solid Upload PDF button.
   The header button, search, filter bar and numbers are hidden.
 - Nothing matches: the title and button depend on what is on. Search only: "No pages
   match “<q>”", "Try another word.", **Clear search**. Filters only: "No pages match
@@ -175,8 +174,8 @@ How it works:
 1. Readable imports: `frappe.get_list("Wikify Import", filters={"status": "Published"})`
    with the import's `project`, `wiki_space` and the Source Document's
    `wiki_root_group`. `get_list` applies the user's permissions.
-2. Effective values per import: one query over `Wikify Category Link` rows for these
-   imports and their projects, then the inheritance rule. Done in Python.
+2. Values per import: one query over the `Wikify Category Link` rows of these imports
+   (`import_values`).
 3. Page counts per import: one SQL query joins `tabWiki Document` to the root groups by
    `lft`/`rgt`, with `is_group = 0` and `is_published = 1`, grouped by import. The search
    adds a `title like` condition.
@@ -186,8 +185,7 @@ How it works:
    desc. The excerpt is built only for these rows.
 
 Ceiling: step 2 to 4 hold every readable published import in memory. That is fine for a
-few thousand imports. Past that, store the effective values on the import and filter in
-SQL.
+few thousand imports. Past that, filter by import values in SQL.
 
 ## 7. Permissions
 

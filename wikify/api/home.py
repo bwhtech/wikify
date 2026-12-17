@@ -9,7 +9,7 @@ from html import unescape
 import frappe
 from frappe.utils import cint, md_to_html, strip_html_tags
 
-from wikify.categories import effective_values
+from wikify.categories import import_values
 
 PROJECT = "project"
 MAX_LIMIT = 100
@@ -62,14 +62,10 @@ def readable_imports(search: str) -> list[dict]:
 	)
 	counts = page_counts([imp.source_document for imp in imports], search)
 	imports = [imp for imp in imports if imp.source_document in counts]
-	values = effective_values([imp.name for imp in imports])
+	values = import_values([imp.name for imp in imports])
 	for imp in imports:
 		imp.total, imp.pages = counts[imp.source_document]
-		imp["values"] = {
-			filter_name: [link["category"] for link in links]
-			for filter_name, links in values.get(imp.name, {}).items()
-		}
-		imp["values"][PROJECT] = [imp.project]
+		imp["values"] = {**values.get(imp.name, {}), PROJECT: [imp.project]}
 	return imports
 
 

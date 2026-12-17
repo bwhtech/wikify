@@ -6,10 +6,7 @@
  "engine": "InnoDB",
  "field_order": [
   "filter",
-  "label",
-  "added_by",
-  "needs_review",
-  "created_from"
+  "label"
  ],
  "fields": [
   {
@@ -28,26 +25,6 @@
    "label": "Label",
    "reqd": 1,
    "in_list_view": 1
-  },
-  {
-   "default": "User",
-   "fieldname": "added_by",
-   "fieldtype": "Select",
-   "label": "Added By",
-   "options": "User\nWikify"
-  },
-  {
-   "default": "0",
-   "fieldname": "needs_review",
-   "fieldtype": "Check",
-   "label": "Needs Review",
-   "in_standard_filter": 1
-  },
-  {
-   "fieldname": "created_from",
-   "fieldtype": "Link",
-   "label": "Created From",
-   "options": "Wikify Import"
   }
  ],
  "links": [],

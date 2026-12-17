@@ -40,10 +40,10 @@ class TestHome(CategoriesTestCase):
 		self.other_imp = make_import(self.other_project)
 		self.publish(self.imp, ["Fees", "Refund policy", "Scholarships"])
 		self.publish(self.other_imp, ["Hostel rules", "Mess timings"])
-		set_values("Wikify Import", self.imp, self.department, [self.finance])
-		set_values("Wikify Import", self.imp, self.campus, [self.north, self.south])
-		set_values("Wikify Import", self.other_imp, self.department, [self.academic])
-		set_values("Wikify Import", self.other_imp, self.campus, [self.south])
+		set_values(self.imp, self.department, [self.finance])
+		set_values(self.imp, self.campus, [self.north, self.south])
+		set_values(self.other_imp, self.department, [self.academic])
+		set_values(self.other_imp, self.campus, [self.south])
 		self.addCleanup(frappe.set_user, "Administrator")
 
 	def publish(self, imp: str, titles: list[str]) -> None:

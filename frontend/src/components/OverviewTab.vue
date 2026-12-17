@@ -112,12 +112,7 @@ onUnmounted(() => {
 			</div>
 		</div>
 
-		<CategoriesSection
-			v-if="!(status === 'Failed' && !stats?.sections)"
-			:import-name="importName"
-			:status="status"
-			@changed="refresh"
-		/>
+		<CategoriesSection :import-name="importName" />
 
 		<section aria-labelledby="timeline-heading">
 			<div class="mb-4 flex items-center justify-between gap-2">

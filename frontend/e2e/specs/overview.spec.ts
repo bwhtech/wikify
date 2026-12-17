@@ -53,7 +53,7 @@ test.describe("1.0 Overview tab", () => {
 	);
 
 	test(
-		"O-02 a Campus set by hand says so after a reload and adds a timeline step @functional @overview",
+		"O-02 a Campus set on the Overview stays after a reload @functional @overview",
 		{ tag: ["@functional", "@overview"] },
 		async ({ page, api }) => {
 			await page.goto(`/wikify/import/${run.import}/overview`);
@@ -63,13 +63,12 @@ test.describe("1.0 Overview tab", () => {
 			await expect
 				.poll(async () =>
 					(await api.call("wikify.api.categories.get_import_values", { import_name: run.import }))
-						.filters.Campus?.values,
+						.values.Campus,
 				)
 				.toEqual([run.campus]);
 
 			await page.reload();
-			await expect(page.getByText("Set on this document")).toBeVisible();
-			await expect(page.getByText("Changed categories").first()).toBeVisible();
+			await expect(page.getByRole("button", { name: /^Campus/ })).toContainText(CAMPUS);
 		},
 	);
 });

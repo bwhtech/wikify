@@ -89,12 +89,7 @@ def delete_file(name: str) -> None:
 
 
 def delete_project(name: str) -> None:
-	_finalized(lambda: _delete_project_rows(name))
-
-
-def _delete_project_rows(name: str) -> None:
-	frappe.db.delete("Wikify Category Link", {"parenttype": "Wikify Project", "parent": name})
-	frappe.db.delete("Wikify Project", {"name": name})
+	_finalized(lambda: frappe.db.delete("Wikify Project", {"name": name}))
 
 
 def register_session_sweep(testcase) -> None:

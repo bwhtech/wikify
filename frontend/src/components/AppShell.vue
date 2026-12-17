@@ -24,7 +24,6 @@ import AppSettingsDialog from "@/components/AppSettingsDialog.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
 import { DESTINATIONS } from "@/data/navigation";
-import { useAdminFilters } from "@/data/categoryFilters";
 import { openSettings, visibleRoute } from "@/data/settingsRoute";
 
 const route = useRoute();
@@ -51,15 +50,6 @@ const appLogo = (src) =>
 	markRaw({
 		render: () => h("img", { src, alt: "", class: "size-4 rounded-sm object-contain" }),
 	});
-const adminFilters = window.is_system_manager ? useAdminFilters() : null;
-const valuesToReview = computed(() =>
-	(adminFilters?.data || []).some((filter) => filter.values.some((value) => value.needs_review))
-);
-const reviewDot = () =>
-	h("span", {
-		class: "ml-auto size-2 shrink-0 rounded-full bg-surface-violet-7",
-		title: "Wikify added values to review",
-	});
 const checkMark = ({ selected }) =>
 	selected ? h("span", { class: "lucide-check size-4 shrink-0 text-ink-gray-7" }) : null;
 
@@ -76,8 +66,7 @@ const menuItems = computed(() => [
 	{
 		label: "Settings",
 		icon: "lucide-settings",
-		slots: valuesToReview.value ? { suffix: reviewDot } : undefined,
-		onClick: () => openSettings(valuesToReview.value ? "categories" : undefined),
+		onClick: () => openSettings(),
 	},
 	{
 		label: "Toggle theme",

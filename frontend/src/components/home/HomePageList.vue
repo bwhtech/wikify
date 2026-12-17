@@ -22,7 +22,7 @@ const widths = computed(() => [
 	...columns.value.map((group) =>
 		columns.value.length === 1 ? "minmax(0,16rem)" : `minmax(0,${group.weight || 1}fr)`
 	),
-	"6.5rem",
+	"8rem",
 ]);
 
 // The Documents tile already names a lone document, so phone rows give its room to the values.

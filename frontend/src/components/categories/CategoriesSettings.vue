@@ -1,8 +1,7 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useScroll } from "@vueuse/core";
 import {
-	Badge,
 	Button,
 	Dropdown,
 	Select,
@@ -16,11 +15,9 @@ import {
 	useCall,
 } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
-import SettingRow from "@/components/settings/SettingRow.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
-import { useAdminFilters, useCategoryFilters } from "@/data/categoryFilters";
+import { useCategoryFilters } from "@/data/categoryFilters";
 
-const REVIEW_PREVIEW = 3;
 const ICONS = [
 	["Building", "lucide-building-2"],
 	["Map pin", "lucide-map-pin"],
@@ -35,15 +32,14 @@ const ICONS = [
 	["Shield", "lucide-shield"],
 	["Layers", "lucide-layers"],
 ].map(([label, value]) => ({ label, value, icon: value }));
-const FLAGS = ["allow_multiple", "ai_can_add", "show_in_list", "show_in_numbers"];
+const FLAGS = ["allow_multiple", "show_in_list", "show_in_numbers"];
 
-const filters = useAdminFilters();
-const sharedFilters = useCategoryFilters();
-onMounted(() => filters.reload());
-const unsorted = useCall({
-	url: "/api/v2/method/wikify.api.categories.unsorted_count",
+const filters = useCall({
+	url: "/api/v2/method/wikify.api.categories.get_filters",
 	method: "GET",
+	params: { with_counts: 1 },
 });
+const sharedFilters = useCategoryFilters();
 
 const body = ref(null);
 const { y: scrollTop } = useScroll(computed(() => body.value?.viewportElement));
@@ -61,48 +57,18 @@ const tabs = computed(() =>
 	}))
 );
 const filterLabel = (name) => filters.data?.find((filter) => filter.name === name)?.label || name;
-const toReview = computed(() =>
-	(filters.data || []).flatMap((filter) => filter.values.filter((value) => value.needs_review))
-);
-const showAllReview = ref(false);
-const reviewOpen = ref(true);
 const size = computed(() => (isMobile.value ? "md" : "sm"));
-const reviewEnabled = computed(() => (filters.data || []).some((filter) => filter.ai_can_add));
-const visibleReview = computed(() =>
-	showAllReview.value ? toReview.value : toReview.value.slice(0, REVIEW_PREVIEW)
-);
-const hiddenReviewCount = computed(() => toReview.value.length - visibleReview.value.length);
-const reviewItems = computed(() =>
-	visibleReview.value.flatMap((value, index, list) =>
-		index && list[index - 1].filter === value.filter
-			? [{ key: value.name, value }]
-			: [
-					{ key: `group:${value.filter}`, group: filterLabel(value.filter) },
-					{ key: value.name, value },
-			  ]
-	)
-);
-const sourceOf = (value) =>
-	value.created_from_title?.toLowerCase() === value.label.toLowerCase()
-		? null
-		: value.created_from_title;
 const rows = computed(() =>
 	[...(active.value?.values || [])].sort(
 		(a, b) => b.documents - a.documents || a.label.localeCompare(b.label)
 	)
 );
 const columns = computed(() =>
-	isMobile.value
-		? ["minmax(0,1fr)", "5rem", "2.5rem"]
-		: ["minmax(0,1fr)", "6.5rem", "6rem", "2.5rem"]
+	isMobile.value ? ["minmax(0,1fr)", "5rem", "2.5rem"] : ["minmax(0,1fr)", "6rem", "2.5rem"]
 );
 const lower = (text) => text.toLowerCase();
 const documents = (count) => `${count} ${count === 1 ? "document" : "documents"}`;
-const usage = (count) => (count ? documents(count) : "Not used yet");
 
-const pending = ref(new Set());
-const keepingAll = ref(false);
-const sorting = ref(false);
 const changed = ref(null);
 
 function serverMessage(error) {
@@ -111,7 +77,7 @@ function serverMessage(error) {
 }
 
 function reloadAll() {
-	return Promise.all([filters.reload(), sharedFilters.reload(), unsorted.reload()]);
+	return Promise.all([filters.reload(), sharedFilters.reload()]);
 }
 
 async function run(method, args) {
@@ -128,34 +94,6 @@ async function run(method, args) {
 function flash(name) {
 	changed.value = null;
 	requestAnimationFrame(() => (changed.value = name));
-}
-
-async function keep(value) {
-	pending.value.add(value.name);
-	try {
-		await run("keep", { category: value.name });
-	} catch (error) {
-		toast.error(error.message);
-	} finally {
-		pending.value.delete(value.name);
-	}
-}
-
-function keepAll() {
-	dialog.confirm({
-		title: `Keep all ${toReview.value.length} values?`,
-		message: "Each one joins its filter. You can still rename, merge or remove it later.",
-		confirmLabel: "Keep all",
-		onConfirm: async () => {
-			keepingAll.value = true;
-			try {
-				const count = await run("keep_all", {});
-				toast.success(`Kept ${count} ${count === 1 ? "value" : "values"}`);
-			} finally {
-				keepingAll.value = false;
-			}
-		},
-	});
 }
 
 function rename(value) {
@@ -227,7 +165,6 @@ function addValue() {
 			const created = await run("/api/v2/document/Wikify Category", {
 				filter: filter.name,
 				label: values.label,
-				added_by: "User",
 			});
 			flash(created?.name);
 		},
@@ -255,16 +192,7 @@ function editFilter() {
 				name: "description",
 				label: "Description",
 				type: "textarea",
-				description: "Wikify reads this when it picks values.",
 				defaultValue: filter.description || "",
-			},
-			{
-				name: "ai_can_add",
-				label: "Wikify can add new values",
-				type: "checkbox",
-				description:
-					"New values wait for review. When off, Wikify only picks from this list.",
-				defaultValue: Boolean(filter.ai_can_add),
 			},
 			{
 				name: "allow_multiple",
@@ -326,49 +254,21 @@ function newFilter() {
 	dialog.prompt({
 		title: "New filter",
 		message: "Groups documents on Home, like Department or Campus.",
-		fields: [
-			{ name: "label", label: "Name", required: true, placeholder: "Audience" },
-			{
-				name: "ai_can_add",
-				label: "Wikify can add new values",
-				type: "checkbox",
-				defaultValue: true,
-			},
-		],
+		fields: [{ name: "label", label: "Name", required: true, placeholder: "Audience" }],
 		confirmLabel: "Add filter",
 		onConfirm: async ({ values }) => {
 			activeName.value = await run("save_filter", {
-				values: { label: values.label, ai_can_add: values.ai_can_add ? 1 : 0 },
+				values: { label: values.label },
 			});
 		},
 	});
 }
 
-async function sortExisting() {
-	sorting.value = true;
-	try {
-		const count = await run("sort_existing", {});
-		if (count) toast.success(`Sorting ${documents(count)}. Progress shows on each Overview.`);
-	} catch (error) {
-		toast.error(error.message);
-	} finally {
-		await unsorted.reload();
-		sorting.value = false;
-	}
-}
-
-const actions = (value, { inTray = false } = {}) => {
-	const options = [
-		...(value.needs_review && !inTray
-			? [{ label: "Keep", icon: "lucide-check", onClick: () => keep(value) }]
-			: []),
-		{ label: "Rename", icon: "lucide-pencil", onClick: () => rename(value) },
-		{ label: "Merge into", icon: "lucide-merge", onClick: () => merge(value) },
-		{ label: "Remove", icon: "lucide-trash-2", theme: "red", onClick: () => remove(value) },
-	];
-	const source = sourceOf(value);
-	return source ? [{ group: `From ${source}`, options }] : options;
-};
+const actions = (value) => [
+	{ label: "Rename", icon: "lucide-pencil", onClick: () => rename(value) },
+	{ label: "Merge into", icon: "lucide-merge", onClick: () => merge(value) },
+	{ label: "Remove", icon: "lucide-trash-2", theme: "red", onClick: () => remove(value) },
+];
 </script>
 
 <template>
@@ -426,183 +326,6 @@ const actions = (value, { inTray = false } = {}) => {
 		</div>
 
 		<div v-else-if="active" class="pt-4 [contain:inline-size]">
-			<Transition name="review-section" mode="out-in" appear>
-				<section
-					v-if="toReview.length"
-					class="grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr]"
-					aria-labelledby="review-heading"
-				>
-					<div
-						class="min-h-0 min-w-0 transition-[padding] duration-200 motion-reduce:transition-none"
-						:class="isMobile && !reviewOpen ? 'pb-6' : 'pb-10'"
-					>
-						<div class="flex items-center gap-2 max-sm:min-h-11 sm:h-7">
-							<h3
-								id="review-heading"
-								class="flex min-w-0 flex-1 self-stretch text-base-semibold text-ink-gray-8"
-							>
-								<component
-									:is="isMobile ? 'button' : 'span'"
-									class="flex items-center gap-2 text-left"
-									v-bind="
-										isMobile
-											? {
-													type: 'button',
-													'aria-expanded': reviewOpen,
-													'aria-controls': 'review-body',
-											  }
-											: {}
-									"
-									@click="isMobile && (reviewOpen = !reviewOpen)"
-								>
-									<span
-										class="lucide-sparkles size-4 text-ink-violet-8"
-										aria-hidden="true"
-									/>
-									To review
-									<span class="inline-grid [&>*]:col-start-1 [&>*]:row-start-1">
-										<Transition name="count">
-											<Badge
-												:key="toReview.length"
-												class="tabular-nums"
-												:label="String(toReview.length)"
-												theme="violet"
-												variant="subtle"
-											/>
-										</Transition>
-									</span>
-									<span
-										v-if="isMobile"
-										class="lucide-chevron-down size-4 text-ink-gray-5 transition-transform duration-200 motion-reduce:transition-none"
-										:class="reviewOpen && 'rotate-180'"
-										aria-hidden="true"
-									/>
-								</component>
-							</h3>
-							<Button
-								:size="size"
-								v-if="toReview.length > 1 && (!isMobile || reviewOpen)"
-								variant="ghost"
-								label="Keep all"
-								:disabled="pending.size > 0"
-								:loading="keepingAll"
-								@click="keepAll"
-							/>
-						</div>
-						<div
-							id="review-body"
-							class="grid grid-cols-[minmax(0,1fr)] transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.77,0,0.175,1)] motion-reduce:transition-none"
-							:class="
-								!isMobile || reviewOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
-							"
-							:inert="isMobile && !reviewOpen"
-						>
-							<div class="min-h-0 overflow-hidden">
-								<p class="mt-1 text-p-sm text-ink-gray-5">
-									Wikify added these while reading PDFs.
-								</p>
-								<TransitionGroup
-									tag="ul"
-									name="review-row"
-									class="relative mt-3 overflow-hidden rounded-lg bg-surface-gray-1 p-1 dark:ring-1 dark:ring-inset dark:ring-outline-gray-2"
-								>
-									<template
-										v-for="{ key, group, value } in reviewItems"
-										:key="key"
-									>
-										<li
-											v-if="group"
-											role="presentation"
-											class="px-3 pb-1 pt-4 text-sm-medium text-ink-gray-6 first:pt-2"
-										>
-											{{ group }}
-										</li>
-										<li
-											v-else
-											class="flex w-full items-center gap-2 rounded-md py-2 pl-3 pr-1"
-											:class="value.name === changed && 'row-changed'"
-										>
-											<div class="min-w-0 flex-1">
-												<p
-													class="text-base-medium [overflow-wrap:anywhere] max-sm:line-clamp-2 sm:truncate text-ink-gray-8"
-												>
-													{{ value.label }}
-												</p>
-												<p
-													class="mt-0.5 truncate text-sm tabular-nums text-ink-gray-5"
-												>
-													{{ usage(value.documents) }}
-												</p>
-											</div>
-											<Button
-												:size="size"
-												label="Keep"
-												icon-left="lucide-check"
-												:loading="pending.has(value.name)"
-												:disabled="keepingAll"
-												@click="keep(value)"
-											/>
-											<Dropdown
-												:options="actions(value, { inTray: true })"
-												align="end"
-											>
-												<template #group-label="{ group }">
-													<span
-														class="max-w-56 truncate sm:max-w-72"
-														:title="group.group"
-														>{{ group.group }}</span
-													>
-												</template>
-												<Button
-													:size="size"
-													variant="ghost"
-													icon="lucide-ellipsis"
-													:label="`More actions for ${value.label}`"
-													:disabled="
-														keepingAll || pending.has(value.name)
-													"
-												/>
-											</Dropdown>
-										</li>
-									</template>
-								</TransitionGroup>
-								<div
-									v-if="hiddenReviewCount > 0 || showAllReview"
-									class="mt-2 flex items-center"
-								>
-									<Button
-										:size="size"
-										variant="ghost"
-										:icon-left="
-											showAllReview
-												? 'lucide-chevron-up'
-												: 'lucide-chevron-down'
-										"
-										:label="
-											showAllReview
-												? 'Show less'
-												: `Show ${hiddenReviewCount} more`
-										"
-										@click="showAllReview = !showAllReview"
-									/>
-								</div>
-							</div>
-						</div>
-					</div>
-				</section>
-				<div
-					v-else-if="reviewEnabled"
-					class="grid grid-cols-[minmax(0,1fr)] grid-rows-[1fr]"
-				>
-					<div class="min-h-0 min-w-0 pb-10">
-						<p class="flex items-center gap-2 text-p-sm text-ink-gray-5">
-							<span class="lucide-circle-check size-4" aria-hidden="true" />
-							All caught up. New values from Wikify show up here.
-						</p>
-					</div>
-				</div>
-			</Transition>
-
 			<section class="space-y-4" aria-labelledby="filters-heading">
 				<div class="flex min-h-7 items-center gap-2">
 					<h3 id="filters-heading" class="text-base-semibold text-ink-gray-8">
@@ -673,7 +396,6 @@ const actions = (value, { inTray = false } = {}) => {
 					<List :columns="columns" :row-height="44">
 						<ListHeader>
 							<ListHeaderCell>Name</ListHeaderCell>
-							<ListHeaderCell v-if="!isMobile">Added by</ListHeaderCell>
 							<ListHeaderCell class="justify-end">Documents</ListHeaderCell>
 							<ListHeaderCell />
 						</ListHeader>
@@ -683,33 +405,6 @@ const actions = (value, { inTray = false } = {}) => {
 									<span class="truncate text-base text-ink-gray-8">{{
 										item.label
 									}}</span>
-									<Badge
-										v-if="item.needs_review"
-										label="New"
-										theme="violet"
-										variant="subtle"
-										class="ml-2"
-									/>
-								</ListCell>
-								<ListCell v-if="!isMobile">
-									<span
-										class="flex min-w-0 items-center gap-1.5 text-sm text-ink-gray-7"
-									>
-										<span
-											:class="
-												item.added_by === 'Wikify'
-													? 'lucide-sparkles text-ink-violet-8'
-													: 'lucide-user'
-											"
-											class="size-3.5 shrink-0"
-											aria-hidden="true"
-										/>
-										<span class="truncate">{{
-											item.added_by === "Wikify"
-												? "Wikify"
-												: item.added_by_name
-										}}</span>
-									</span>
 								</ListCell>
 								<ListCell class="justify-end">
 									<span class="text-sm tabular-nums text-ink-gray-7">
@@ -718,13 +413,6 @@ const actions = (value, { inTray = false } = {}) => {
 								</ListCell>
 								<ListCell class="justify-end">
 									<Dropdown :options="actions(item)" align="end">
-										<template #group-label="{ group }">
-											<span
-												class="max-w-56 truncate sm:max-w-72"
-												:title="group.group"
-												>{{ group.group }}</span
-											>
-										</template>
 										<Button
 											:size="size"
 											variant="ghost"
@@ -757,100 +445,17 @@ const actions = (value, { inTray = false } = {}) => {
 					/>
 				</div>
 			</section>
-
-			<section
-				v-if="unsorted.data || unsorted.error"
-				class="mt-10 border-t border-outline-gray-1 pt-6"
-			>
-				<SettingRow
-					:title="
-						unsorted.error
-							? 'Could not count unsorted documents'
-							: 'Unsorted documents'
-					"
-					info="Wikify picks values for each document it has not sorted yet, one at a time. Values you set stay."
-				>
-					<Button
-						:size="size"
-						v-if="unsorted.error"
-						variant="ghost"
-						icon-left="lucide-rotate-cw"
-						label="Try again"
-						:loading="unsorted.loading"
-						@click="unsorted.reload()"
-					/>
-					<Button
-						:size="size"
-						v-else
-						:label="`Sort ${documents(unsorted.data)}`"
-						icon-left="lucide-sparkles"
-						:loading="sorting"
-						@click="sortExisting"
-					/>
-				</SettingRow>
-			</section>
 		</div>
 	</SettingsBody>
 </template>
 
 <style scoped>
-.review-row-enter-active,
-.review-row-leave-active,
-.review-row-move {
-	transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
-		transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.review-row-leave-active {
-	position: absolute;
-	inset-inline: 0.25rem;
-	transition-duration: 150ms;
-}
-.review-row-enter-from {
-	opacity: 0;
-	transform: translateY(4px);
-}
-.review-row-leave-to {
-	opacity: 0;
-	transform: translateX(8px);
-}
-.review-section-enter-active,
-.review-section-leave-active {
-	overflow: hidden;
-	transition: grid-template-rows 250ms cubic-bezier(0.77, 0, 0.175, 1),
-		opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.review-section-enter-from,
-.review-section-leave-to {
-	grid-template-rows: 0fr;
-	opacity: 0;
-}
-.count-enter-active,
-.count-leave-active {
-	transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1);
-}
-.count-enter-from,
-.count-leave-to {
-	opacity: 0;
-}
 .row-changed {
 	animation: row-changed 1200ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 @keyframes row-changed {
 	from {
 		background-color: rgb(var(--surface-gray-3));
-	}
-}
-@media (prefers-reduced-motion: reduce) {
-	.review-row-enter-from,
-	.review-row-leave-to {
-		transform: none;
-	}
-	.review-row-move {
-		transition: none;
-	}
-	.review-section-enter-active,
-	.review-section-leave-active {
-		transition: opacity 200ms ease;
 	}
 }
 </style>

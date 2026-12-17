@@ -6,8 +6,9 @@ import { cloneImport, createProject, escapeRegExp, type WikiPage, wikiPages } fr
 const NAME = `${PREFIX} home ${Date.now()}`;
 const PUBLISHED = `${NAME} published`;
 const DRAFT = `${NAME} draft`;
+const CAMPUS = `${NAME} campus`;
 
-const run = { project: "", import: "", pages: [] as (WikiPage & { route: string })[] };
+const run = { project: "", import: "", campus: "", pages: [] as (WikiPage & { route: string })[] };
 
 async function pickProject(page: Page) {
 	await page.getByRole("button", { name: "Project", exact: true }).click();
@@ -31,6 +32,11 @@ test.describe("1.0 Home", () => {
 		await cloneImport(api, fixture.source.import, { title: DRAFT, project: run.project });
 		await api.call("wikify.api.imports.publish", { import_name: published.import });
 		run.import = published.import;
+		run.campus = (
+			await api.call("frappe.client.insert", {
+				doc: { doctype: "Wikify Category", filter: "Campus", label: CAMPUS },
+			})
+		).name;
 		const leaves = (await wikiPages(api, published.wikiSpace)).filter((row) => !row.is_group);
 		run.pages = await Promise.all(
 			leaves.map(async (row) => ({
@@ -105,6 +111,21 @@ test.describe("1.0 Home", () => {
 
 			await page.getByRole("radio", { name: "List" }).click();
 			expect(await page.evaluate(() => localStorage.getItem("wikify.home.view"))).toBe("list");
+		},
+	);
+
+	test(
+		"H-05 a Campus set on a document filters Home to its pages @functional @home",
+		{ tag: ["@functional", "@home"] },
+		async ({ page, api }) => {
+			await api.call("wikify.api.categories.set_values", {
+				import_name: run.import,
+				filter: "Campus",
+				values: [run.campus],
+			});
+
+			await page.goto(`/wikify/home?campus=${run.campus}`);
+			await expect(rows(page)).toHaveCount(Math.min(run.pages.length, 50));
 		},
 	);
 });

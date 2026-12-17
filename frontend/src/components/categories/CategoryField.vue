@@ -6,7 +6,6 @@ import { sameValues } from "@/data/categoryFilters";
 const model = defineModel({ type: Array, default: () => [] });
 const props = defineProps({
 	filter: { type: Object, required: true },
-	description: { type: String, default: "" },
 	disabled: { type: Boolean, default: false },
 });
 // Fires once per edit: when the single select changes, or when the multi select closes.
@@ -28,11 +27,8 @@ const single = computed({
 
 let openedWith = null;
 function onOpen(open) {
-	if (open) {
-		openedWith = [...model.value];
-	} else if (openedWith && !sameValues(openedWith, model.value)) {
-		emit("commit", model.value);
-	}
+	if (open) openedWith = [...model.value];
+	else if (openedWith && !sameValues(openedWith, model.value)) emit("commit", model.value);
 }
 </script>
 
@@ -41,30 +37,19 @@ function onOpen(open) {
 		v-if="filter.allow_multiple"
 		v-model="model"
 		:label="filter.label"
-		:description="description"
 		:options="options"
 		:placeholder="filter.empty_label"
 		:disabled="disabled"
 		@update:open="onOpen"
 	>
-		<template #label
-			><slot name="label">{{ filter.label }}</slot></template
-		>
 		<template #summary="{ displayValue, summary }">{{ displayValue || summary }}</template>
-		<template v-if="$slots.description" #description><slot name="description" /></template>
 	</MultiSelect>
 	<Select
 		v-else
 		v-model="single"
 		:label="filter.label"
-		:description="description"
 		:options="[{ label: 'Not set', value: '' }, ...options]"
 		placeholder="Not set"
 		:disabled="disabled"
-	>
-		<template #label
-			><slot name="label">{{ filter.label }}</slot></template
-		>
-		<template v-if="$slots.description" #description><slot name="description" /></template>
-	</Select>
+	/>
 </template>

@@ -4,7 +4,6 @@ import frappe
 from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
-from wikify.categories import find_value, replace_rows
 from wikify.engine.verify.harness import get_verdict
 
 
@@ -591,69 +590,3 @@ def reopen_decisions(source_document: str, issue_id: str) -> None:
 	filters = {"source_document": source_document, "issue_id": issue_id}
 	frappe.db.delete("Wikify Review Decision", {**filters, "action": "accepted"})
 	frappe.db.set_value("Wikify Review Decision", {**filters, "action": "applied"}, "fingerprint", "")
-
-
-def get_category_filters() -> list[dict]:
-	filters = frappe.get_all(
-		"Wikify Filter",
-		fields=["name", "description", "allow_multiple", "ai_can_add"],
-		order_by="sort_order asc, label asc",
-	)
-	values = frappe.get_all("Wikify Category", fields=["filter", "label"], order_by="label asc")
-	for row in filters:
-		row["values"] = [value.label for value in values if value.filter == row.name]
-	return filters
-
-
-def get_categorize_sections(source_document: str) -> list[dict]:
-	return frappe.get_all(
-		"Source Section",
-		filters={"source_document": source_document},
-		fields=["title", "level", "page_start", "page_end", "markdown", "parent_source_section"],
-		order_by="lft asc",
-	)
-
-
-def apply_picks(import_name: str, picks) -> list[dict]:
-	"""Store Wikify's picks on an import. A filter the user set keeps the user's values.
-	Returns the picks that were stored, with the value names and whether each was created."""
-	user_filters = set(
-		frappe.get_all(
-			"Wikify Category Link",
-			filters={"parenttype": "Wikify Import", "parent": import_name, "added_by": "User"},
-			pluck="filter",
-		)
-	)
-	frappe.db.delete(
-		"Wikify Category Link", {"parenttype": "Wikify Import", "parent": import_name, "added_by": "Wikify"}
-	)
-	stored = []
-	for filter_name in dict.fromkeys(pick.filter for pick in picks):
-		if filter_name in user_filters:
-			continue
-		rows = []
-		for pick in (pick for pick in picks if pick.filter == filter_name):
-			name = find_value(filter_name, pick.value)
-			created = not name
-			if created:
-				name = new_category(filter_name, pick.value, import_name)
-			rows.append(
-				{"category": name, "added_by": "Wikify", "page_no": pick.page_no, "evidence": pick.evidence}
-			)
-			stored.append({**vars(pick), "category": name, "is_new": created})
-		replace_rows("Wikify Import", import_name, filter_name, rows)
-	return stored
-
-
-def new_category(filter_name: str, label: str, import_name: str) -> str:
-	doc = frappe.get_doc(
-		{
-			"doctype": "Wikify Category",
-			"filter": filter_name,
-			"label": label,
-			"added_by": "Wikify",
-			"needs_review": 1,
-			"created_from": import_name,
-		}
-	)
-	return doc.insert(ignore_permissions=True).name

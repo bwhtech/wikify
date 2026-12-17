@@ -185,69 +185,6 @@ class TestOtherRuns(unittest.TestCase):
 		self.assertEqual(runs[3]["steps"][0]["summary"], "Undid the fix")
 		self.assertEqual(runs[4]["steps"][0]["summary"], "Readers can see 2 pages")
 
-	def test_each_category_change_is_its_own_step(self):
-		log = Log().import_run()
-		log.add("categories.set", {"filter": "Department", "values": ["Finance"]}, run=None)
-		log.add("categories.set", {"filter": "Campus", "values": []}, run=None)
-		runs = fold(log.rows, context())
-		self.assertEqual([run["title"] for run in runs], ["Imported the PDF", "Changed categories"])
-		self.assertEqual(
-			[(step["title"], step["summary"]) for step in runs[1]["steps"]],
-			[("Changed categories", "Department: Finance"), ("Changed categories", "Campus: Not set")],
-		)
-
-	def test_sorting_is_a_step_between_sections_and_the_wiki(self):
-		log = Log().import_run(until="build")
-		log.add("categorize.start")
-		pick = {"filter": "Category", "value": "Hostel", "is_new": True, "page_no": 1, "evidence": "Hostel"}
-		log.add("categorize.done", {"picks": [pick], "skipped": [{"filter": "Campus", "value": "East"}]})
-		log.add("build.done", {"pages": 2, "groups": 1})
-		[run] = fold(log.rows, context())
-		self.assertEqual(
-			[step["title"] for step in run["steps"]],
-			[
-				"Read 3 pages",
-				"Improved 2 pages",
-				"Split into 2 sections",
-				"Sorted into categories",
-				"Built the wiki",
-			],
-		)
-		step = run["steps"][3]
-		self.assertEqual(step["summary"], "1 value, 1 new")
-		self.assertEqual(step["detail"]["skipped"], [{"filter": "Campus", "value": "East"}])
-
-	def test_a_sorting_error_is_a_warning_and_the_import_goes_on(self):
-		log = Log().import_run(until="build")
-		log.add("categorize.start")
-		log.add("categorize.error", {"error": "No model key is set up"}, level="warn")
-		log.add("build.done", {"pages": 2, "groups": 1})
-		[run] = fold(log.rows, context())
-		self.assertEqual(
-			titles(run)[3:], [("warn", "Could not sort into categories"), ("done", "Built the wiki")]
-		)
-		self.assertEqual(run["steps"][3]["note"], "No model key is set up. Set the values on the Overview.")
-
-	def test_an_import_from_before_categories_shows_no_sorting_step(self):
-		[run] = fold(Log().import_run().rows, context())
-		self.assertNotIn("Sorted into categories", [step["title"] for step in run["steps"]])
-
-	def test_a_running_sort_shows_as_running_before_the_build(self):
-		log = Log().import_run(until="build").add("categorize.start")
-		[run] = fold(log.rows, context("Processing"))
-		self.assertEqual(
-			titles(run)[3:], [("running", "Sorting into categories"), ("pending", "Build the wiki")]
-		)
-
-	def test_suggest_again_is_its_own_run(self):
-		log = Log().import_run()
-		log.add("categorize.start", run="s1", minutes=40)
-		log.add("categorize.done", {"picks": [], "skipped": []}, run="s1", minutes=41)
-		runs = fold(log.rows, context(minutes=42))
-		self.assertEqual(runs[1]["title"], "Sorted into categories")
-		self.assertEqual(titles(runs[1]), [("done", "Sorted into categories")])
-		self.assertEqual(runs[1]["steps"][0]["summary"], "0 values")
-
 	def test_steps_that_did_work_say_how_long_it_took(self):
 		log = Log().add("review.fixed", {"title": "Heading", "outcome": "Fixed"}, run=None)
 		log.add("review.fix_all", {"spots": 2}, run="f1", minutes=10)

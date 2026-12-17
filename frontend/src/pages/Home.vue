@@ -260,7 +260,7 @@ function clearAll() {
 			<span class="lucide-library size-6 text-ink-gray-4" aria-hidden="true" />
 			<h2 class="mt-3 text-base-semibold text-ink-gray-8">No wiki pages yet</h2>
 			<p class="mt-1 max-w-xs text-balance text-p-sm text-ink-gray-5">
-				Upload a PDF. Wikify turns it into a wiki and sorts it for you.
+				Upload a PDF. Wikify turns it into a wiki.
 			</p>
 			<Button
 				variant="solid"
