@@ -54,7 +54,7 @@ test.describe("upload", () => {
 			const projectName = `${AREA_PREFIX} project`;
 			const [pdf] = writePdfs(testInfo.outputPath("pdfs"), [`${AREA_PREFIX} ui-01`]);
 
-			await page.goto("/wikify/");
+			await page.goto("/wikify/projects");
 			await page.getByRole("button", { name: "New Project" }).first().click();
 			const dialog = page.getByRole("dialog");
 			await dialog.getByLabel("Project name").fill(projectName);
@@ -76,7 +76,7 @@ test.describe("upload", () => {
 			await page.getByRole("dialog").getByRole("button", { name: "Upload", exact: true }).click();
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-/);
 
-			await page.goto("/wikify/");
+			await page.goto("/wikify/projects");
 			await page.getByPlaceholder("Search projects").fill(projectName);
 			const card = page.getByRole("row", { name: new RegExp(escapeRegExp(projectName)) });
 			await expect(card.locator(".tabular-nums")).toHaveText("1");

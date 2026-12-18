@@ -1,6 +1,9 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { Button, Dialog, ErrorMessage, FormControl, toast, useCall, useDoc } from "frappe-ui";
+import ProjectDefaultFields from "@/components/categories/ProjectDefaultFields.vue";
+import { projectFilters, sameValues, useCategoryFilters } from "@/data/categoryFilters";
+import { errorText } from "@/utils/format";
 
 const open = defineModel("open", { type: Boolean, default: false });
 const props = defineProps({
@@ -9,6 +12,13 @@ const props = defineProps({
 const emit = defineEmits(["saved"]);
 
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
+const filters = useCategoryFilters();
+const defaultFilters = computed(() => projectFilters(filters.data));
+const savedDefaults = useCall({
+	url: "/api/v2/method/wikify.api.categories.get_values",
+	method: "GET",
+	params: { doctype: "Wikify Project", name: props.name },
+});
 
 // Model override picker — blank means "use the site default" (Wikify Settings → built-in).
 const agentModels = useCall({
@@ -22,25 +32,30 @@ const modelOptions = computed(() => [
 ]);
 
 // Local editable copy, seeded once the doc arrives (and re-seeded after a save reload).
-const form = ref({
-	project_name: "",
-	description: "",
-	context_prompt: "",
-	agent_model: "",
-	archived: false,
-});
+const form = ref(formValues({}));
+const defaults = ref({});
+
+function formValues(doc) {
+	return {
+		project_name: doc.project_name || "",
+		description: doc.description || "",
+		context_prompt: doc.context_prompt || "",
+		agent_model: doc.agent_model || "",
+		archived: doc.status === "Archived",
+	};
+}
 
 watch(
 	[() => project.doc, open],
 	([doc, isOpen]) => {
-		if (!doc || !isOpen) return;
-		form.value = {
-			project_name: doc.project_name || "",
-			description: doc.description || "",
-			context_prompt: doc.context_prompt || "",
-			agent_model: doc.agent_model || "",
-			archived: doc.status === "Archived",
-		};
+		if (doc && isOpen) form.value = formValues(doc);
+	},
+	{ immediate: true }
+);
+watch(
+	[() => savedDefaults.data, open],
+	([saved, isOpen]) => {
+		if (saved && isOpen) defaults.value = { ...saved.values };
 	},
 	{ immediate: true }
 );
@@ -51,14 +66,29 @@ const save = useCall({
 	immediate: false,
 	onSuccess() {
 		project.reload();
+		savedDefaults.reload();
 		open.value = false;
 		emit("saved");
 		toast.success("Project settings saved");
 	},
 });
 
+function changedDefaults() {
+	return Object.fromEntries(
+		Object.entries(defaults.value).filter(
+			([filter, values]) => !sameValues(values, savedDefaults.data.values[filter])
+		)
+	);
+}
+
 function submit() {
 	if (!form.value.project_name.trim()) return;
+	const changed = changedDefaults();
+	const sameForm = JSON.stringify(form.value) === JSON.stringify(formValues(project.doc));
+	if (sameForm && !Object.keys(changed).length) {
+		open.value = false;
+		return;
+	}
 	save.submit({
 		name: props.name,
 		project_name: form.value.project_name,
@@ -66,6 +96,7 @@ function submit() {
 		context_prompt: form.value.context_prompt,
 		agent_model: form.value.agent_model,
 		status: form.value.archived ? "Archived" : "Active",
+		defaults: changed,
 	});
 }
 </script>
@@ -110,13 +141,35 @@ function submit() {
 					</p>
 				</div>
 
-				<FormControl
-					v-model="form.archived"
-					label="Archive this project"
-					type="checkbox"
-				/>
+				<template v-if="defaultFilters.length">
+					<ProjectDefaultFields
+						v-if="savedDefaults.data"
+						v-model="defaults"
+						:filters="defaultFilters"
+						:reload-filters="filters.reload"
+						help="New documents start with these values. Existing documents stay the same."
+					/>
+					<p v-else-if="savedDefaults.error" class="text-p-sm text-ink-red-6">
+						{{
+							errorText(
+								savedDefaults.error,
+								"Could not load the values for new documents"
+							)
+						}}
+					</p>
+				</template>
 
-				<ErrorMessage :message="save.error?.message" />
+				<div class="border-t border-outline-gray-1 pt-5">
+					<FormControl
+						v-model="form.archived"
+						label="Archive this project"
+						type="checkbox"
+					/>
+				</div>
+
+				<ErrorMessage
+					:message="save.error && errorText(save.error, 'Could not save the settings')"
+				/>
 			</div>
 		</template>
 

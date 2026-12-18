@@ -45,5 +45,6 @@ def get_boot():
 			"max_file_size": get_max_file_size(),
 			"system_timezone": get_system_timezone(),
 			"developer_mode": bool(frappe.conf.developer_mode),
+			"is_system_manager": "System Manager" in frappe.get_roles(),
 		}
 	)

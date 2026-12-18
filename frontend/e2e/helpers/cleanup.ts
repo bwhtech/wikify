@@ -87,4 +87,5 @@ export async function deleteTestProjects(api: Api, prefix: string): Promise<void
 		filters: { space_name: ["like", `${prefix}%`] },
 	});
 	for (const space of spaces) await deleteWikiSpace(api, space.name);
+	await deleteByPrefix(api, "Wikify Category", "label", prefix);
 }

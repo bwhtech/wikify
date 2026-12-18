@@ -14,7 +14,9 @@
   "description_section",
   "description",
   "context_section",
-  "context_prompt"
+  "context_prompt",
+  "categories_section",
+  "categories"
  ],
  "fields": [
   {
@@ -72,11 +74,23 @@
    "fieldname": "context_prompt",
    "fieldtype": "Long Text",
    "label": "Context Prompt"
+  },
+  {
+   "fieldname": "categories_section",
+   "fieldtype": "Section Break",
+   "label": "Categories"
+  },
+  {
+   "description": "Copied onto each new import of this project.",
+   "fieldname": "categories",
+   "fieldtype": "Table",
+   "label": "Categories",
+   "options": "Wikify Category Link"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-30 12:40:34.763893",
+ "modified": "2026-12-18 12:00:00",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Project",

@@ -1,14 +1,28 @@
 <script setup>
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
-import { Dialog, FormControl, Button, ErrorMessage, toast } from "frappe-ui";
+import { Dialog, FormControl, Button, ErrorMessage, toast, useList } from "frappe-ui";
 import { usePdfUpload } from "@/composables/usePdfUpload";
 import UploadQueue from "@/components/UploadQueue.vue";
 
 const open = defineModel("open", { type: Boolean, default: false });
 const props = defineProps({
-	project: { type: String, required: true },
+	project: { type: String, default: "" },
 });
+
+const pickedProject = ref("");
+const projects = useList({
+	doctype: "Wikify Project",
+	fields: ["name", "project_name"],
+	filters: { status: ["!=", "Archived"] },
+	orderBy: "project_name asc",
+	limit: 500,
+	immediate: !props.project,
+});
+const projectOptions = computed(() =>
+	(projects.data || []).map((project) => ({ label: project.project_name, value: project.name }))
+);
+const targetProject = computed(() => props.project || pickedProject.value);
 
 const router = useRouter();
 const fileInput = ref(null);
@@ -32,7 +46,11 @@ const {
 // takes filenames as titles and stays put.
 const single = computed(() => rows.value.length === 1);
 const canStart = computed(
-	() => !busy.value && uploaded.value.length > 0 && (!single.value || !!rows.value[0].title)
+	() =>
+		!busy.value &&
+		!!targetProject.value &&
+		uploaded.value.length > 0 &&
+		(!single.value || !!rows.value[0].title)
 );
 
 /** Queue the picked/dropped files and start uploading right away. */
@@ -54,7 +72,7 @@ function onDrop(e) {
 
 async function submit() {
 	const wasSingle = single.value;
-	const names = await start(props.project);
+	const names = await start(targetProject.value);
 	if (!names.length) return;
 	open.value = false;
 	resetQueue();
@@ -74,6 +92,14 @@ async function submit() {
 	>
 		<template #default>
 			<div class="space-y-4">
+				<FormControl
+					v-if="!project"
+					v-model="pickedProject"
+					label="Project"
+					type="select"
+					placeholder="Pick a project"
+					:options="projectOptions"
+				/>
 				<div>
 					<span class="mb-1.5 block text-xs text-ink-gray-5">PDFs</span>
 					<input

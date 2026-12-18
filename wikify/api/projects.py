@@ -3,9 +3,13 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from wikify import categories
+
 
 @frappe.whitelist(methods=["POST"])
-def create_project(project_name: str, description: str = "") -> str:
+def create_project(
+	project_name: str, description: str = "", defaults: dict[str, list[str]] | None = None
+) -> str:
 	project_name = (project_name or "").strip()
 	if not project_name:
 		frappe.throw(_("Project name is required."))
@@ -13,6 +17,7 @@ def create_project(project_name: str, description: str = "") -> str:
 	proj.project_name = project_name
 	proj.description = description
 	proj.insert()
+	set_defaults(proj.name, defaults)
 	return proj.name
 
 
@@ -24,6 +29,7 @@ def update_project(
 	context_prompt: str | None = None,
 	agent_model: str | None = None,
 	status: str | None = None,
+	defaults: dict[str, list[str]] | None = None,
 ) -> str:
 	proj = frappe.get_doc("Wikify Project", name)
 	if project_name is not None:
@@ -40,7 +46,13 @@ def update_project(
 	if status is not None:
 		proj.status = status
 	proj.save()
+	set_defaults(proj.name, defaults)
 	return proj.name
+
+
+def set_defaults(project: str, defaults: dict[str, list[str]] | None) -> None:
+	for filter_name, values in (defaults or {}).items():
+		categories.set_values(project, filter_name, values, categories.PROJECT)
 
 
 @frappe.whitelist()

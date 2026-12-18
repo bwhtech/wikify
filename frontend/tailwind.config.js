@@ -14,6 +14,14 @@ export default {
 		"./node_modules/frappe-ui/src/**/*.{vue,js,ts,jsx,tsx}",
 		"./node_modules/frappe-ui/frappe/**/*.{vue,js,ts,jsx,tsx}",
 	],
+	// Filter icons come from the database, so no source file names them.
+	safelist: [
+		"lucide-building-2",
+		"lucide-map-pin",
+		"lucide-tag",
+		"lucide-file-text",
+		"lucide-folder",
+	],
 	theme: {
 		extend: {
 			transitionTimingFunction: {

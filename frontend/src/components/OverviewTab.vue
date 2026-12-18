@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Button, LoadingIndicator, dayjs, useCall } from "frappe-ui";
+import { Button, LoadingIndicator, dayjs, dayjsLocal, useCall } from "frappe-ui";
 import { useIntervalFn, useThrottleFn } from "@vueuse/core";
 import ActivityTimeline from "@/components/activity/ActivityTimeline.vue";
+import CategoriesSection from "@/components/categories/CategoriesSection.vue";
 import { clock, duration, errorText } from "@/utils/format";
 import { useSocket } from "@/socket";
 
@@ -54,7 +55,9 @@ function time(data) {
 	const title =
 		props.status === "Failed"
 			? `Stopped at ${clock(data.finished_at)}`
-			: `${dayjs(data.started_at).format("D MMM, HH:mm")} to ${clock(data.finished_at)}`;
+			: `${dayjsLocal(data.started_at).format("D MMM, HH:mm")} to ${clock(
+					data.finished_at
+			  )}`;
 	return {
 		label: "Processing time",
 		value: duration(data.started_at, data.finished_at),
@@ -94,7 +97,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-	<div class="mx-auto max-w-[940px] space-y-10 px-3 pt-6 pb-24 sm:px-5">
+	<div class="mx-auto w-full max-w-[940px] space-y-10 px-3 pt-6 pb-24 sm:px-5">
 		<div
 			class="grid grid-cols-2 gap-y-5 sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-outline-gray-2"
 		>
@@ -110,6 +113,8 @@ onUnmounted(() => {
 				</p>
 			</div>
 		</div>
+
+		<CategoriesSection :import-name="importName" />
 
 		<section aria-labelledby="timeline-heading">
 			<div class="mb-4 flex items-center justify-between gap-2">

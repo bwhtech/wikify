@@ -17,3 +17,15 @@
 .menu-content {
   z-index: 50;
 }
+
+/* Chromium draws its own blue clear cross on search inputs; we use a frappe-ui button instead. */
+input[type='search']::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+/* Loading placeholders stop pulsing under reduced motion, app-wide. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse {
+    animation: none;
+  }
+}

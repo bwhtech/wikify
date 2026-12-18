@@ -7,7 +7,7 @@ import { useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { errorText, plural } from "@/utils/format";
-import ActivityTab from "@/components/activity/ActivityTab.vue";
+import OverviewTab from "@/components/OverviewTab.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
 import { setDocument, setProject } from "@/data/agentContext";
@@ -15,7 +15,7 @@ import { recordRecent } from "@/data/commandPalette";
 
 const props = defineProps({
 	name: { type: String, required: true },
-	tab: { type: String, default: "wiki" },
+	tab: { type: String, default: "overview" },
 });
 
 const route = useRoute();
@@ -24,16 +24,16 @@ const router = useRouter();
 const imp = useDoc({ doctype: "Wikify Import", name: props.name });
 
 const tabs = [
+	{ label: "Overview", key: "overview" },
 	{ label: "Pages", key: "wiki" },
-	{ label: "Activity", key: "activity" },
 ];
 const tabKeys = tabs.map((t) => t.key);
 // A link without a tab passes "" rather than undefined, so the prop default never applies.
-const activeTab = ref(Math.max(0, tabKeys.indexOf(props.tab || "wiki")));
+const activeTab = ref(Math.max(0, tabKeys.indexOf(props.tab || "overview")));
 
 // Replace keeps tab switches out of history. Each tab's query (spot, page) is its own.
 watch(activeTab, (i) => {
-	const key = tabKeys[i] ?? "wiki";
+	const key = tabKeys[i] ?? "overview";
 	if (route.params.tab !== key) {
 		router.replace({ name: "ImportDetail", params: { name: props.name, tab: key } });
 	}
@@ -212,7 +212,7 @@ function onProgress(payload) {
 		wikiTab.value?.reload();
 		reloadReview();
 	} else if (statusChanged || !imp.doc.started_at) {
-		// The job stamps started_at as it starts, and the Activity tab shows it.
+		// The job stamps started_at as it starts, and the Overview tab shows it.
 		imp.reload();
 	}
 }
@@ -329,7 +329,7 @@ onUnmounted(() => {
 					@retry="retry"
 					@show-raw="showRaw = true"
 				/>
-				<ActivityTab
+				<OverviewTab
 					v-else
 					:import-name="name"
 					:status="status"
