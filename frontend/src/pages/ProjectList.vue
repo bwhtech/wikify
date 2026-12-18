@@ -216,7 +216,7 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 						v-model="newDefaults"
 						:filters="defaultFilters"
 						:reload-filters="filters.reload"
-						help="You can change these on each document."
+						help="New documents start with these values."
 					/>
 					<ErrorMessage :message="createProject.error?.message" />
 				</div>

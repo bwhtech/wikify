@@ -102,11 +102,11 @@ A project holds defaults for the filters with **Set on project** on:
 - When an admin turns **Set on project** off, the project keeps its rows. They are hidden
   and not copied.
 
-The defaults are set in the **New Project** and **Project settings** dialogs, under **New
-documents start with**: one field per filter with **Set on project** on. The section is
-hidden when there is none. An empty field shows the filter's `empty_label`. The help text
-sits below the fields and says "You can change these on each document." Project settings
-adds "Documents already in this project stay the same."
+The defaults are set in the **New Project** and **Project settings** dialogs: one field per
+filter with **Set on project** on, and no heading. An empty field shows the filter's
+`empty_label`. The text below the fields says "New documents start with these values."
+Project settings adds "Existing documents stay the same." With no such filter, neither the
+fields nor the text show.
 
 Save in Project settings sends only the filters that changed, in the same request as the
 other fields, so a failed save changes none of them. If nothing changed, Save only closes

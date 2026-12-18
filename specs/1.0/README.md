@@ -53,7 +53,7 @@ The delivery order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 | D11 | Where admins manage filters | A **Filters** tab in the Settings dialog. |
 | D12 | Import tabs | **Overview** (default) and **Pages**. `/import/<name>/activity` redirects to `overview`. `overview?spot=` links from 0.8 still redirect to `wiki` with the spot. |
 | D13 | Per-page categories | Not in 1.0. A wiki page takes its import's values. See open question Q1. |
-| D14 | Names on screen | The Settings tab is **Filters**, because Category is itself one of the filters. The section on the Overview is **Details**. The section in New Project and Project settings is **New documents start with**. The seeded filter stays Category. |
+| D14 | Names on screen | The Settings tab is **Filters**, because Category is itself one of the filters. The section on the Overview is **Details**. The fields in New Project and Project settings have no heading, only a line of text below them. The seeded filter stays Category. |
 
 ## Open questions
 

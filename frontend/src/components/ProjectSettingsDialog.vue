@@ -147,7 +147,7 @@ function submit() {
 						v-model="defaults"
 						:filters="defaultFilters"
 						:reload-filters="filters.reload"
-						help="You can change these on each document. Documents already in this project stay the same."
+						help="New documents start with these values. Existing documents stay the same."
 					/>
 					<p v-else-if="savedDefaults.error" class="text-p-sm text-ink-red-6">
 						{{

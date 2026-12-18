@@ -1,4 +1,5 @@
 <script setup>
+import { useId } from "vue";
 import CategoryField from "@/components/categories/CategoryField.vue";
 
 const defaults = defineModel({ type: Object, default: () => ({}) });
@@ -7,14 +8,13 @@ defineProps({
 	reloadFilters: { type: Function, required: true },
 	help: { type: String, required: true },
 });
+
+const helpId = useId();
 </script>
 
 <template>
-	<section aria-labelledby="project-defaults-heading">
-		<h3 id="project-defaults-heading" class="text-base-semibold text-ink-gray-8">
-			New documents start with
-		</h3>
-		<div class="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-2">
+	<div role="group" :aria-labelledby="helpId">
+		<div class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
 			<CategoryField
 				v-for="filter in filters"
 				:key="filter.name"
@@ -24,6 +24,6 @@ defineProps({
 				@update:model-value="defaults = { ...defaults, [filter.name]: $event }"
 			/>
 		</div>
-		<p class="mt-1.5 text-pretty text-p-sm text-ink-gray-5">{{ help }}</p>
-	</section>
+		<p :id="helpId" class="mt-1.5 text-pretty text-p-sm text-ink-gray-5">{{ help }}</p>
+	</div>
 </template>
