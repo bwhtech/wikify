@@ -17,6 +17,8 @@ import {
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { useCategoryFilters } from "@/data/categoryFilters";
+import { addValueLabel, promptCategoryValue } from "@/utils/addCategoryValue";
+import { serverMessage } from "@/utils/format";
 
 const ICONS = [
 	["Building", "lucide-building-2"],
@@ -78,19 +80,13 @@ const documents = (count) => `${count} ${count === 1 ? "document" : "documents"}
 
 const changed = ref(null);
 
-function serverMessage(error) {
-	const html = (error.messages || []).join(" ");
-	return new DOMParser().parseFromString(html, "text/html").body.textContent.trim();
-}
-
 function reloadAll() {
 	return Promise.all([filters.reload(), sharedFilters.reload()]);
 }
 
 async function run(method, args) {
-	const path = method.startsWith("/") ? method : `wikify.api.categories.${method}`;
 	try {
-		const result = await call(path, args);
+		const result = await call(`wikify.api.categories.${method}`, args);
 		await reloadAll();
 		return result;
 	} catch (error) {
@@ -167,17 +163,11 @@ function remove(value) {
 }
 
 function addValue() {
-	const filter = active.value;
-	dialog.prompt({
-		title: `New ${lower(filter.label)}`,
-		fields: [{ name: "label", label: "Name", required: true }],
-		confirmLabel: "Add",
-		onConfirm: async ({ values }) => {
-			const created = await run("/api/v2/document/Wikify Category", {
-				filter: filter.name,
-				label: values.label,
-			});
-			flash(created?.name);
+	promptCategoryValue({
+		filter: active.value,
+		onAdded: async (name) => {
+			await reloadAll();
+			flash(name);
 		},
 	});
 }
@@ -451,7 +441,7 @@ const actions = (value) => [
 						:size="size"
 						variant="subtle"
 						icon-left="lucide-plus"
-						:label="`Add ${lower(active.label)}`"
+						:label="addValueLabel(active)"
 						@click="addValue"
 					/>
 				</template>
@@ -463,7 +453,7 @@ const actions = (value) => [
 					<Button
 						:size="size"
 						icon-left="lucide-plus"
-						:label="`Add ${lower(active.label)}`"
+						:label="addValueLabel(active)"
 						@click="addValue"
 					/>
 				</div>

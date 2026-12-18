@@ -47,6 +47,16 @@ SEEDED_FILTERS = [
 		"allow_multiple": 0,
 		"show_in_list": 0,
 		"show_in_numbers": 0,
+		"values": [
+			"Policy",
+			"Rules",
+			"Handbook",
+			"Procedure",
+			"Circular",
+			"Form",
+			"Report",
+			"Brochure",
+		],
 	},
 ]
 
@@ -54,10 +64,26 @@ SEEDED_FILTERS = [
 def seed_filters() -> None:
 	if frappe.db.count("Wikify Filter"):
 		return
-	for sort_order, values in enumerate(SEEDED_FILTERS, start=1):
-		frappe.get_doc({"doctype": "Wikify Filter", "sort_order": sort_order, **values}).insert(
+	for sort_order, seed in enumerate(SEEDED_FILTERS, start=1):
+		fields = {key: value for key, value in seed.items() if key != "values"}
+		frappe.get_doc({"doctype": "Wikify Filter", "sort_order": sort_order, **fields}).insert(
 			ignore_permissions=True
 		)
+	seed_values()
+
+
+def seed_values() -> None:
+	"""Give each seeded filter its values, unless it already has any."""
+	for seed in SEEDED_FILTERS:
+		filter_name = seed["label"]
+		if not frappe.db.exists("Wikify Filter", filter_name):
+			continue
+		if frappe.db.exists("Wikify Category", {"filter": filter_name}):
+			continue
+		for label in seed.get("values", []):
+			frappe.get_doc({"doctype": "Wikify Category", "filter": filter_name, "label": label}).insert(
+				ignore_permissions=True
+			)
 
 
 def get_values(names: list[str], doctype: str = IMPORT) -> dict[str, dict[str, list[str]]]:

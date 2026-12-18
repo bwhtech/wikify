@@ -14,3 +14,4 @@ wikify.patches.v1_3.replace_retired_gemini_flash
 wikify.patches.v1_6.seed_category_filters
 wikify.patches.v1_6.empty_campus_means_all
 wikify.patches.v1_6.project_default_filters
+wikify.patches.v1_6.seed_document_types

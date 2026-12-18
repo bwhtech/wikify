@@ -159,6 +159,7 @@ function submit() {
 							:key="filter.name"
 							v-model="defaults[filter.name]"
 							:filter="filter"
+							:reload-filters="filters.reload"
 						/>
 					</div>
 					<p v-else-if="savedDefaults.error" class="mt-4 text-p-sm text-ink-red-6">

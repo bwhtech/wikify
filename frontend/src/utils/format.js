@@ -35,3 +35,9 @@ export function errorText(error, fallback) {
 	const prefix = `${error?.type}: `;
 	return error?.message?.startsWith(prefix) ? error.message.slice(prefix.length) : fallback;
 }
+
+// call() errors carry the server messages as HTML.
+export function serverMessage(error) {
+	const html = (error.messages || []).join(" ");
+	return new DOMParser().parseFromString(html, "text/html").body.textContent.trim();
+}

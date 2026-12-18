@@ -10,7 +10,7 @@ from wikify import categories
 from wikify.api import categories as categories_api
 from wikify.api import projects as projects_api
 from wikify.categories import PROJECT, get_values, set_values, values_of
-from wikify.patches.v1_6 import empty_campus_means_all, project_default_filters
+from wikify.patches.v1_6 import empty_campus_means_all, project_default_filters, seed_document_types
 from wikify.tests._projects import make_project, make_user
 
 
@@ -295,6 +295,8 @@ class TestValueAdmin(CategoriesTestCase):
 				categories_api.remove(self.north)
 			with self.assertRaises(frappe.PermissionError):
 				categories_api.get_filters(with_counts=True)
+			with self.assertRaises(frappe.PermissionError):
+				make_value(self.campus, "West Campus")
 			self.assertTrue(categories_api.get_filters())
 		finally:
 			frappe.set_user("Administrator")
@@ -390,3 +392,57 @@ class TestSeedFilters(IntegrationTestCase):
 			),
 			["Department", "Campus"],
 		)
+
+
+class TestSeedValues(IntegrationTestCase):
+	def setUp(self):
+		frappe.db.delete("Wikify Filter")
+		frappe.db.delete("Wikify Category")
+		categories.seed_filters()
+		self.seeded = [
+			("Document type", label)
+			for label in (
+				"Policy",
+				"Rules",
+				"Handbook",
+				"Procedure",
+				"Circular",
+				"Form",
+				"Report",
+				"Brochure",
+			)
+		]
+
+	def values(self) -> list[tuple[str, str]]:
+		return [
+			(row.filter, row.label) for row in frappe.get_all("Wikify Category", fields=["filter", "label"])
+		]
+
+	def test_only_document_type_gets_values(self):
+		categories.seed_filters()
+
+		self.assertCountEqual(self.values(), self.seeded)
+
+	def test_patch_fills_an_empty_document_type_once(self):
+		frappe.db.delete("Wikify Category")
+
+		seed_document_types.execute()
+		seed_document_types.execute()
+
+		self.assertCountEqual(self.values(), self.seeded)
+
+	def test_patch_leaves_the_list_of_an_admin_alone(self):
+		frappe.db.delete("Wikify Category")
+		make_value("Document type", "Memo")
+
+		seed_document_types.execute()
+
+		self.assertEqual(self.values(), [("Document type", "Memo")])
+
+	def test_patch_skips_a_site_without_the_filter(self):
+		frappe.db.delete("Wikify Category")
+		frappe.db.delete("Wikify Filter")
+
+		seed_document_types.execute()
+
+		self.assertEqual(self.values(), [])

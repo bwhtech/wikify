@@ -52,6 +52,7 @@ async function commit(filter, values) {
 				:key="filter.name"
 				v-model="selected[filter.name]"
 				:filter="filter"
+				:reload-filters="filters.reload"
 				:disabled="!current.data.can_write"
 				@commit="commit(filter, $event)"
 			/>

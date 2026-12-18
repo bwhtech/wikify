@@ -29,11 +29,24 @@ One column, `max-w-[940px]`, `space-y-10`, as the Activity tab is today:
 - Heading "Categories" (`text-base-semibold text-ink-gray-8`). Hidden when no filter
   exists.
 - Body: `grid gap-x-6 gap-y-5 sm:grid-cols-2`. One field per Wikify Filter by
-  `sort_order`: a `MultiSelect` with every value of the filter as options, or a `Select`
-  with a "Not set" option when `allow_multiple` is off.
+  `sort_order`: a `MultiSelect` with every value of the filter as options, or a `Combobox`
+  with a button trigger and a "Not set" option when `allow_multiple` is off. Both have a
+  search box and a footer.
 - A single select saves on change. A multi select saves when it closes, only if the
   values changed. Each save calls `set_values` for that filter.
+- The menu of a single select lists the current value first. It opens with the first row
+  highlighted, so Enter keeps the value.
 - Users without write permission on the import see the same fields, disabled.
+- **Add a value.** A System Manager sees "Add department" (the label of the filter) at the
+  end of the menu. It opens the same prompt as **Add value** in Settings, with the name
+  filled in from the search box. The new value is added to the list and set on this
+  document. On a multi select, the values already picked stay.
+- A name that the filter already has, ignoring case and spaces, is refused. The prompt stays
+  open and shows the error.
+- Tab moves from the search box to the footer. Enter or Space opens the prompt. When the
+  prompt closes, focus returns to the field.
+- A filter with no values says "No values yet". Users who are not a System Manager also see
+  "Ask an admin to add one." and no add row.
 
 ## 4. Phones
 
@@ -45,3 +58,5 @@ scrolls sideways.
 - Playwright: open an import with no tab, expect Overview. Open `/activity`, expect
   `/overview`. Open an old `/overview?spot=<id>` link, expect the Pages tab with the spot.
 - Playwright: set Campus on the Overview, reload, see the value kept.
+- Playwright: add a document type on the Overview, reload, see the value kept. Add the same
+  name again, see the error.

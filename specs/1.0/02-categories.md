@@ -51,7 +51,11 @@ Two more patches help sites that were seeded before these fields existed. One tu
 `empty_means_all` on for Campus. The other turns `set_on_project` on for Department and
 Campus.
 
-No values are seeded. The admin adds departments and campuses.
+Document type is seeded with eight values: Policy, Rules, Handbook, Procedure, Circular,
+Form, Report and Brochure. They are added with the filters. A patch adds them on sites that
+already have the filter, only when Document type has no values at all, so the list of an
+admin is never changed. Department, Campus and Category get no values. The admin adds them
+in Settings or on a document ([`03-overview-tab.md`](03-overview-tab.md) section 3).
 
 ### Wikify Category (new DocType)
 
@@ -75,9 +79,9 @@ Table. The rows on a project are its defaults.
 
 ### Permissions
 
-Wikify Filter and Wikify Category: write for System Manager. Any signed-in user reads the
-labels through `get_filters`. Changing values needs write permission on the import or the
-project that holds them.
+Wikify Filter and Wikify Category: create and write for System Manager. Any signed-in user
+reads the labels through `get_filters`. Changing values needs write permission on the
+import or the project that holds them.
 
 ## 3. Values on documents and project defaults
 
@@ -102,7 +106,11 @@ The defaults are set in the **Project settings** dialog, under **Categories**: o
 per filter with **Set on project** on. The section is hidden when there is none. The help
 text says "New documents start with these values. Existing documents do not change." The
 dialog's Save sends only the filters that changed, in the same request as the other
-fields, so a failed save changes nothing. If nothing changed, Save only closes the dialog.
+fields, so a failed save changes none of them. If nothing changed, Save only closes the
+dialog.
+
+A System Manager can add a value from these fields, as on the Overview. The value is
+created at once. It becomes a default when the dialog is saved.
 
 `set_values` writes the child rows directly, so a running parse job's `db_set` on the
 import never races a full `save()` of it.
@@ -155,13 +163,14 @@ through `wikify.api.projects.update_project(defaults)`, where `defaults` is
 
 - `test_categories.py`: values by filter, documents in one project keep their own
   values, setting one filter keeps the others, single-value and wrong-filter checks, a
-  reader sees but cannot change values, merge, remove, document counts, rename, filter
-  admin, seeding and the patches. Project defaults: copied onto a new document, separate
-  after that, not settable or copied with the flag off, kept to project writers, copied for
-  an uploader who is not an admin, and changed by merge and remove.
+  reader sees but cannot change values, only a System Manager creates a value, merge,
+  remove, document counts, rename, filter admin, seeding the filters and values, and the
+  patches. Project defaults: copied onto a new document, separate after that, not settable
+  or copied with the flag off, kept to project writers, copied for an uploader who is not
+  an admin, and changed by merge and remove.
 - `test_imports_api.py`: single and batch uploads copy the defaults, and Retry keeps the
   import's values.
 - `test_home.py` in [`01-home.md`](01-home.md): pages take their import's values, and a
   user without read on a project sees none of its pages.
-- Playwright: set Campus on the Overview and reload (`overview.spec.ts`). Set Campus on a
-  document, then filter Home by it (`home.spec.ts`).
+- Playwright: set Campus on the Overview and reload, and add a document type there
+  (`overview.spec.ts`). Set Campus on a document, then filter Home by it (`home.spec.ts`).
