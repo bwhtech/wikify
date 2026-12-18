@@ -102,15 +102,18 @@ A project holds defaults for the filters with **Set on project** on:
 - When an admin turns **Set on project** off, the project keeps its rows. They are hidden
   and not copied.
 
-The defaults are set in the **Project settings** dialog, under **Defaults for new
-documents**: one field per filter with **Set on project** on. The section is hidden when
-there is none. The help text says "Existing documents do not change." The
-dialog's Save sends only the filters that changed, in the same request as the other
-fields, so a failed save changes none of them. If nothing changed, Save only closes the
-dialog.
+The defaults are set in the **New Project** and **Project settings** dialogs, under **New
+documents start with**: one field per filter with **Set on project** on. The section is
+hidden when there is none. An empty field shows the filter's `empty_label`. The help text
+sits below the fields and says "You can change these on each document." Project settings
+adds "Documents already in this project stay the same."
+
+Save in Project settings sends only the filters that changed, in the same request as the
+other fields, so a failed save changes none of them. If nothing changed, Save only closes
+the dialog.
 
 A System Manager can add a value from these fields, as on the Overview. The value is
-created at once. It becomes a default when the dialog is saved.
+created at once. It becomes a default when the project is created or saved.
 
 `set_values` writes the child rows directly, so a running parse job's `db_set` on the
 import never races a full `save()` of it.

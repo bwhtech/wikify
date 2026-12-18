@@ -17,7 +17,7 @@ slice cuts through every layer it touches and ends in something you can demo.
 | 49 | Home: `get_home`, `/home` and the `/` redirect, navigation, filter bar with counts and URL state, number strip, list view with links to the wiki, search, Load more, empty and loading states | HITL | 45 | |
 | 50 | Home grid view and the saved view choice, phones, dark mode, Playwright suite for Home and Overview | HITL | 49 | |
 | 51 | An empty Campus matches every campus on Home: `empty_means_all` on Wikify Filter, the patch for seeded sites, matching and option counts, the checkbox in Edit filter | AFK | 48, 49 | |
-| 52 | Project defaults for Department and Campus: `set_on_project` on Wikify Filter, the patch for seeded sites, `categories` on Wikify Project, the copy onto each new import, the "Defaults for new documents" section in Project settings | HITL | 46, 48 | |
+| 52 | Project defaults for Department and Campus: `set_on_project` on Wikify Filter, the patch for seeded sites, `categories` on Wikify Project, the copy onto each new import, the "New documents start with" section in New Project and Project settings | HITL | 46, 48 | |
 | 53 | Values ready to pick: eight seeded values for Document type, the patch for seeded sites, "Add a value" in the category fields on the Overview and in Project settings | HITL | 46, 48, 52 | |
 
 45 ships the data model. 46 lets a user set departments and campuses on each document
@@ -46,6 +46,7 @@ compare them with the prototype (version 6).
 | Add a value from a field on a document's Overview | It is in the list and set on that document, and stays after a reload. On Campus, the values already picked stay. The same name again is refused with an error in the prompt. A user who is not a System Manager has no add row. |
 | Set Department Finance on a document's Overview | It stays after a reload. Home with Department = Finance lists that document's published pages and not its project's other documents. |
 | Set Department Finance in Project settings, then upload a PDF | The new document has Finance. Documents uploaded before do not change. Clear it on the new document, or change the project: neither one changes the other. |
+| Create a project with Department Finance, then upload a PDF | The first document has Finance. |
 | Merge "Hostel life" into "Hostel" in Settings | Every document that had Hostel life now has Hostel once. Hostel life is gone. |
 | Open `/` | Lands on `/home`. The list shows only pages of Published imports. |
 | Filter Department = Student Affairs, Campus = North Campus | Rows, option counts and the number strip agree. Reload keeps the filters. Back clears the last change. |

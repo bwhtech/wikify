@@ -17,6 +17,7 @@ const emit = defineEmits(["commit"]);
 const id = useId();
 const canAdd = Boolean(window.is_system_manager);
 
+const emptyLabel = computed(() => props.filter.empty_label || "Not set");
 const options = computed(() =>
 	props.filter.values.map((value) => ({ label: value.label, value: value.name }))
 );
@@ -47,7 +48,7 @@ const single = computed({
 const firstValue = ref("");
 const singleOptions = computed(() => {
 	if (!options.value.length) return [];
-	const all = [{ label: "Not set", value: "" }, ...options.value];
+	const all = [{ label: emptyLabel.value, value: "" }, ...options.value];
 	const first = all.filter((option) => option.value === firstValue.value);
 	return [...first, ...all.filter((option) => option.value !== firstValue.value)];
 });
@@ -91,7 +92,7 @@ function addValue(label) {
 		v-model:open="open"
 		:label="filter.label"
 		:options="options"
-		:placeholder="filter.empty_label"
+		:placeholder="emptyLabel"
 		:empty-text="emptyText"
 		:disabled="disabled"
 	>
@@ -135,7 +136,7 @@ function addValue(label) {
 		trigger="button"
 		:label="filter.label"
 		:options="singleOptions"
-		placeholder="Not set"
+		:placeholder="emptyLabel"
 		:empty-text="emptyText"
 		:disabled="disabled"
 		@update:open="onSingleOpen"

@@ -132,6 +132,12 @@ class TestProjectDefaults(CategoriesTestCase):
 		self.assertEqual(get_values([imp]), {imp: self.defaults})
 		self.assertEqual(get_values([self.imp]), {})
 
+	def test_a_project_created_with_defaults_gives_them_to_its_first_document(self):
+		project = projects_api.create_project("Created with defaults", defaults=self.defaults)
+		imp = make_import(project)
+
+		self.assertEqual(get_values([imp]), {imp: self.defaults})
+
 	def test_changing_one_document_leaves_the_project_and_other_documents_alone(self):
 		changed, other = make_import(self.project), make_import(self.project)
 

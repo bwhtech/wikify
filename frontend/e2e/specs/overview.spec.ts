@@ -117,4 +117,24 @@ test.describe("1.0 Overview tab", () => {
 			await api.call("wikify.api.categories.remove", { category: created.name });
 		},
 	);
+
+	test(
+		"O-04 a project keeps the Campus picked when it is created @functional @overview",
+		{ tag: ["@functional", "@overview"] },
+		async ({ page }) => {
+			await page.goto("/wikify/projects");
+			await page.getByRole("button", { name: "New Project" }).click();
+			const dialog = page.getByRole("dialog", { name: "New Project" });
+			await dialog.getByLabel("Project name").fill(`${NAME} with a campus`);
+			await dialog.getByRole("button", { name: /^Campus/ }).click();
+			await page.getByRole("option", { name: CAMPUS }).click();
+			await page.keyboard.press("Escape");
+			await dialog.getByRole("button", { name: "Create" }).click();
+			await expect(page).toHaveURL(/\/wikify\/project/);
+
+			await page.getByRole("button", { name: "Project settings" }).click();
+			const settings = page.getByRole("dialog", { name: "Project settings" });
+			await expect(settings.getByRole("button", { name: /^Campus/ })).toContainText(CAMPUS);
+		},
+	);
 });

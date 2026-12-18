@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from "vue";
 import { Button, Dialog, ErrorMessage, FormControl, toast, useCall, useDoc } from "frappe-ui";
-import CategoryField from "@/components/categories/CategoryField.vue";
-import { sameValues, useCategoryFilters } from "@/data/categoryFilters";
+import ProjectDefaultFields from "@/components/categories/ProjectDefaultFields.vue";
+import { projectFilters, sameValues, useCategoryFilters } from "@/data/categoryFilters";
 import { errorText } from "@/utils/format";
 
 const open = defineModel("open", { type: Boolean, default: false });
@@ -13,9 +13,7 @@ const emit = defineEmits(["saved"]);
 
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
 const filters = useCategoryFilters();
-const projectFilters = computed(() =>
-	(filters.data || []).filter((filter) => filter.set_on_project)
-);
+const defaultFilters = computed(() => projectFilters(filters.data));
 const savedDefaults = useCall({
 	url: "/api/v2/method/wikify.api.categories.get_values",
 	method: "GET",
@@ -143,35 +141,31 @@ function submit() {
 					</p>
 				</div>
 
-				<section v-if="projectFilters.length" aria-labelledby="project-categories-heading">
-					<h3 id="project-categories-heading" class="text-base-semibold text-ink-gray-8">
-						Defaults for new documents
-					</h3>
-					<p class="mt-1.5 text-p-sm text-ink-gray-5">
-						Existing documents do not change.
-					</p>
-					<div
+				<template v-if="defaultFilters.length">
+					<ProjectDefaultFields
 						v-if="savedDefaults.data"
-						class="mt-4 grid gap-x-6 gap-y-5 sm:grid-cols-2"
-					>
-						<CategoryField
-							v-for="filter in projectFilters"
-							:key="filter.name"
-							v-model="defaults[filter.name]"
-							:filter="filter"
-							:reload-filters="filters.reload"
-						/>
-					</div>
-					<p v-else-if="savedDefaults.error" class="mt-4 text-p-sm text-ink-red-6">
-						{{ errorText(savedDefaults.error, "Could not load the defaults") }}
+						v-model="defaults"
+						:filters="defaultFilters"
+						:reload-filters="filters.reload"
+						help="You can change these on each document. Documents already in this project stay the same."
+					/>
+					<p v-else-if="savedDefaults.error" class="text-p-sm text-ink-red-6">
+						{{
+							errorText(
+								savedDefaults.error,
+								"Could not load the values for new documents"
+							)
+						}}
 					</p>
-				</section>
+				</template>
 
-				<FormControl
-					v-model="form.archived"
-					label="Archive this project"
-					type="checkbox"
-				/>
+				<div class="border-t border-outline-gray-1 pt-5">
+					<FormControl
+						v-model="form.archived"
+						label="Archive this project"
+						type="checkbox"
+					/>
+				</div>
 
 				<ErrorMessage
 					:message="save.error && errorText(save.error, 'Could not save the settings')"
