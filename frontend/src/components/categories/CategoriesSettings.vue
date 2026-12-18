@@ -32,7 +32,7 @@ const ICONS = [
 	["Shield", "lucide-shield"],
 	["Layers", "lucide-layers"],
 ].map(([label, value]) => ({ label, value, icon: value }));
-const FLAGS = ["allow_multiple", "show_in_list", "show_in_numbers"];
+const FLAGS = ["allow_multiple", "show_in_list", "show_in_numbers", "empty_means_all"];
 
 const filters = useCall({
 	url: "/api/v2/method/wikify.api.categories.get_filters",
@@ -223,6 +223,12 @@ function editFilter() {
 				label: "Label when a document has none",
 				placeholder: "Not set",
 				defaultValue: filter.empty_label,
+			},
+			{
+				name: "empty_means_all",
+				label: "A document with no value matches every value",
+				type: "checkbox",
+				defaultValue: Boolean(filter.empty_means_all),
 			},
 		],
 		confirmLabel: "Save",

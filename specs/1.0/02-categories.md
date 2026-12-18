@@ -33,16 +33,20 @@ Named by `label` (`autoname: field:label`).
 | `show_in_list` | Check | A column in the Home list and a badge on the grid card. |
 | `show_in_numbers` | Check | An item in the Home number strip. |
 | `empty_label` | Data | What Home shows when a document has no value. Default "Not set". |
+| `empty_means_all` | Check | A document with no value matches every value on Home. Default off. |
 | `sort_order` | Int | Order in the filter bar, the list and the Overview. |
 
 Seeded in `after_install` and by a patch, only when the table is empty:
 
-| label | icon | allow_multiple | show_in_list | show_in_numbers | empty_label |
-|---|---|---|---|---|---|
-| Department | `lucide-building-2` | 0 | 1 | 1 | Not set |
-| Campus | `lucide-map-pin` | 1 | 1 | 1 | All campuses |
-| Category | `lucide-tag` | 1 | 1 | 0 | Not set |
-| Document type | `lucide-file-text` | 0 | 0 | 0 | Not set |
+| label | icon | allow_multiple | show_in_list | show_in_numbers | empty_label | empty_means_all |
+|---|---|---|---|---|---|---|
+| Department | `lucide-building-2` | 0 | 1 | 1 | Not set | 0 |
+| Campus | `lucide-map-pin` | 1 | 1 | 1 | All campuses | 1 |
+| Category | `lucide-tag` | 1 | 1 | 0 | Not set | 0 |
+| Document type | `lucide-file-text` | 0 | 0 | 0 | Not set | 0 |
+
+A second patch turns `empty_means_all` on for the seeded Campus filter on sites that were
+seeded before the field existed.
 
 No values are seeded. The admin adds departments and campuses.
 
@@ -92,7 +96,8 @@ A tab in `AppSettingsDialog`, after the existing tabs, for System Managers only.
 1. **Filter switch.** `TabButtons` with one tab per filter. Under it, the filter's
    description. **Edit filter** opens a dialog for label, icon, description, "More than
    one value per document", "Show as a column in the Home list", "Show a count at the
-   top of Home", plural label and empty label.
+   top of Home", plural label, empty label and "A document with no value matches every
+   value".
 2. **Values.** A `List` with Name and Documents (imports that hold the value). The row menu has Rename, Merge into and Remove. **Add value** opens a prompt.
 3. **New filter** opens a prompt for the label.
 

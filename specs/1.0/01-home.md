@@ -49,6 +49,10 @@ Top to bottom, inside the page scroll:
   Categories, sorted by count, then by name.
 - Matching: OR inside one group, AND across groups (D6). A page matches a filter value
   when its import holds it ([`02-categories.md`](02-categories.md) section 3).
+- A document with no value for a filter matches nothing in it, unless the filter has
+  **Empty means all** on. Then the document matches every value. Campus has it on, so a
+  document for "All campuses" shows under North Campus too. Its pages count toward every
+  option of that filter.
 - An option's count is the number of pages that would match if the user picked only that
   value in that group, with every other group unchanged. Options with a count of 0 stay
   in the list.
@@ -70,7 +74,7 @@ Each item is a label (`text-sm text-ink-gray-5`) and a value
 | Pages | Pages that match |
 | Documents | Imports with at least one matching page |
 | Projects | Projects with at least one matching page |
-| One item per filter with **Show in numbers** on | Distinct values of that filter across the matching imports. The label is the filter's plural label. |
+| One item per filter with **Show in numbers** on | Distinct values of that filter that the matching imports hold. An empty value adds nothing, even with **Empty means all** on. The label is the filter's plural label. |
 
 - When the Pages value differs from its total, each value is followed by `/ <total>` in
   `text-sm font-normal text-ink-gray-5`. The check reads the numbers on screen, not the
@@ -164,7 +168,7 @@ frappe-ui `List` in table mode, `row-height` 56. Columns:
   "has_more": bool,
   "numbers": [{"key", "label", "value", "total", "top": {"label", "count"} | null}],
   "groups": [{"key", "label", "plural_label", "icon", "selected": [<name>],
-              "show_in_list", "show_in_numbers", "empty_label",
+              "show_in_list", "show_in_numbers", "empty_label", "empty_means_all",
               "options": [{"name", "label", "count"}]}]
 }
 ```

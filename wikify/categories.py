@@ -26,6 +26,7 @@ SEEDED_FILTERS = [
 		"show_in_list": 1,
 		"show_in_numbers": 1,
 		"empty_label": "All campuses",
+		"empty_means_all": 1,
 	},
 	{
 		"label": "Category",

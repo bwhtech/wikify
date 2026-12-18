@@ -8,6 +8,7 @@ from frappe.tests import IntegrationTestCase
 from wikify import categories
 from wikify.api import categories as categories_api
 from wikify.categories import import_values, set_values, values_of
+from wikify.patches.v1_6 import empty_campus_means_all
 from wikify.tests._projects import make_project, make_user
 
 
@@ -180,10 +181,14 @@ class TestFilterAdmin(CategoriesTestCase):
 		set_values(self.imp, self.campus, [self.north])
 		label = f"Site {frappe.generate_hash(length=6)}"
 
-		name = categories_api.save_filter(self.campus, {"label": label, "show_in_list": 1})
+		name = categories_api.save_filter(
+			self.campus, {"label": label, "show_in_list": 1, "empty_means_all": 1}
+		)
 
 		self.assertEqual(name, label)
-		self.assertEqual(frappe.db.get_value("Wikify Filter", name, "show_in_list"), 1)
+		self.assertEqual(
+			frappe.db.get_value("Wikify Filter", name, ["show_in_list", "empty_means_all"]), (1, 1)
+		)
 		self.assertEqual(frappe.db.get_value("Wikify Category", self.north, "filter"), name)
 		self.assertEqual(values_of(self.imp, name), [self.north])
 
@@ -214,7 +219,7 @@ class TestSeedFilters(IntegrationTestCase):
 
 		filters = frappe.get_all(
 			"Wikify Filter",
-			fields=["label", "allow_multiple", "show_in_numbers", "empty_label"],
+			fields=["label", "allow_multiple", "show_in_numbers", "empty_label", "empty_means_all"],
 			order_by="sort_order asc",
 		)
 		self.assertEqual(
@@ -222,3 +227,17 @@ class TestSeedFilters(IntegrationTestCase):
 		)
 		self.assertEqual([row.allow_multiple for row in filters], [0, 1, 1, 0])
 		self.assertEqual(filters[1].empty_label, "All campuses")
+		self.assertEqual([row.empty_means_all for row in filters], [0, 1, 0, 0])
+
+	def test_patch_turns_empty_means_all_on_for_the_seeded_campus_only(self):
+		frappe.db.delete("Wikify Filter")
+		categories.seed_filters()
+		frappe.db.set_value("Wikify Filter", "Campus", "empty_means_all", 0)
+		make_filter("Campus", empty_label="All campuses")
+
+		empty_campus_means_all.execute()
+		empty_campus_means_all.execute()
+
+		self.assertEqual(
+			frappe.get_all("Wikify Filter", filters={"empty_means_all": 1}, pluck="name"), ["Campus"]
+		)

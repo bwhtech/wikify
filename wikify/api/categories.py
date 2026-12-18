@@ -15,6 +15,7 @@ FILTER_FIELDS = [
 	"show_in_list",
 	"show_in_numbers",
 	"empty_label",
+	"empty_means_all",
 	"sort_order",
 ]
 

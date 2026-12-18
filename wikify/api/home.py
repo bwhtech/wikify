@@ -37,6 +37,7 @@ def get_home(
 	search = (search or "").strip()
 	imports = readable_imports(search)
 	groups = build_groups(imports)
+	set_match_values(imports, groups)
 	selection = parse_selection(frappe.parse_json(filters) or {}, groups)
 	matching = [imp for imp in imports if imp.pages and matches(imp, selection)]
 	for group in groups:
@@ -99,7 +100,16 @@ def build_groups(imports: list[dict]) -> list[dict]:
 	values = frappe.get_all("Wikify Category", fields=["name", "label", "filter"])
 	for row in frappe.get_all(
 		"Wikify Filter",
-		fields=["name", "label", "plural_label", "icon", "show_in_list", "show_in_numbers", "empty_label"],
+		fields=[
+			"name",
+			"label",
+			"plural_label",
+			"icon",
+			"show_in_list",
+			"show_in_numbers",
+			"empty_label",
+			"empty_means_all",
+		],
 		order_by="sort_order asc, label asc",
 	):
 		groups.append(
@@ -112,6 +122,17 @@ def build_groups(imports: list[dict]) -> list[dict]:
 			}
 		)
 	return groups
+
+
+def set_match_values(imports: list[dict], groups: list[dict]) -> None:
+	"""The values each import matches: the ones it holds, or every value of an
+	`empty_means_all` filter it holds none of."""
+	for imp in imports:
+		imp.match_values = {
+			group["filter"]: imp["values"].get(group["filter"])
+			or (list(group["labels"]) if group.get("empty_means_all") else [])
+			for group in groups
+		}
 
 
 def parse_selection(filters: dict, groups: list[dict]) -> dict[str, set[str]]:
@@ -127,7 +148,7 @@ def parse_selection(filters: dict, groups: list[dict]) -> dict[str, set[str]]:
 
 def matches(imp: dict, selection: dict[str, set[str]], skip: str | None = None) -> bool:
 	return all(
-		picked & set(imp["values"].get(filter_name, []))
+		picked & set(imp.match_values[filter_name])
 		for filter_name, picked in selection.items()
 		if filter_name != skip
 	)
@@ -139,7 +160,7 @@ def add_options(group: dict, imports: list[dict], selection: dict) -> None:
 	counts = Counter()
 	for imp in imports:
 		if imp.pages and matches(imp, selection, skip=group["filter"]):
-			for value in imp["values"].get(group["filter"], []):
+			for value in imp.match_values[group["filter"]]:
 				counts[value] += imp.pages
 	options = [
 		{"name": name, "label": label, "count": counts[name]} for name, label in group["labels"].items()

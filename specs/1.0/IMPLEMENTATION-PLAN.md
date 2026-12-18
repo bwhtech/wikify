@@ -16,12 +16,13 @@ slice cuts through every layer it touches and ends in something you can demo.
 | 48 | Settings tab Categories: Edit filter, values list with Rename, Merge into, Remove, New filter | HITL | 45 | |
 | 49 | Home: `get_home`, `/home` and the `/` redirect, navigation, filter bar with counts and URL state, number strip, list view with links to the wiki, search, Load more, empty and loading states | HITL | 45 | |
 | 50 | Home grid view and the saved view choice, phones, dark mode, Playwright suite for Home and Overview | HITL | 49 | |
+| 51 | An empty Campus matches every campus on Home: `empty_means_all` on Wikify Filter, the patch for seeded sites, matching and option counts, the checkbox in Edit filter | AFK | 48, 49 | |
 
 45 ships the data model. 46 lets a user set departments and campuses on each document
 from its Overview. 48 lets an admin keep the list of values tidy. 49 can start right
 after 45 and gives readers the new landing page. 50 finishes the grid, the phone layout
-and the tests. Slice 47 (Wikify picks values per PDF) is dropped: values are set by
-hand.
+and the tests. 51 makes a document for all campuses show under each campus. Slice 47
+(Wikify picks values per PDF) is dropped: values are set by hand.
 
 ---
 
@@ -42,6 +43,7 @@ compare them with the prototype (version 6).
 | Merge "Hostel life" into "Hostel" in Settings | Every document that had Hostel life now has Hostel once. Hostel life is gone. |
 | Open `/` | Lands on `/home`. The list shows only pages of Published imports. |
 | Filter Department = Student Affairs, Campus = North Campus | Rows, option counts and the number strip agree. Reload keeps the filters. Back clears the last change. |
+| Leave Campus empty on a document, then filter Campus = North Campus | The document's pages are listed and counted under every campus. A document with an empty Department is not listed under any department. |
 | Click a row | The published wiki page opens at `/<route>`. |
 | Log in as a user who can read only one project | Home lists only that project's pages. The counts match. |
 | Phone width (390 px) | No page-level horizontal scroll. The list scrolls inside its box. Filters wrap into two columns. |

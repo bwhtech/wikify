@@ -92,6 +92,41 @@ class TestHome(CategoriesTestCase):
 		self.assertEqual(self.option(result, self.key(self.campus), self.north)["count"], 3)
 		self.assertEqual(self.option(result, self.key(self.campus), self.south)["count"], 3)
 
+	def test_an_empty_value_matches_every_value_only_when_the_filter_says_so(self):
+		frappe.db.set_value("Wikify Filter", self.campus, "empty_means_all", 1)
+		set_values(self.imp, self.campus, [])
+		set_values(self.imp, self.department, [])
+
+		result = self.home(**{self.key(self.campus): [self.north]})
+		self.assertEqual({page["import"]["name"] for page in result["pages"]}, {self.imp})
+		self.assertEqual(self.option(result, self.key(self.campus), self.north)["count"], 3)
+		self.assertEqual(self.option(result, self.key(self.campus), self.south)["count"], 5)
+
+		result = self.home(**{self.key(self.department): [self.finance]})
+		self.assertEqual(result["pages"], [])
+		self.assertEqual(self.option(result, self.key(self.department), self.finance)["count"], 0)
+
+	def test_an_empty_value_still_needs_the_other_filters_to_match(self):
+		frappe.db.set_value("Wikify Filter", self.campus, "empty_means_all", 1)
+		set_values(self.imp, self.campus, [])
+
+		result = self.home(**{self.key(self.campus): [self.north], self.key(self.department): [self.finance]})
+		self.assertEqual({page["import"]["name"] for page in result["pages"]}, {self.imp})
+
+		result = self.home(
+			**{self.key(self.campus): [self.north], self.key(self.department): [self.academic]}
+		)
+		self.assertEqual(result["pages"], [])
+		self.assertEqual(self.option(result, self.key(self.campus), self.north)["count"], 0)
+
+	def test_numbers_count_only_the_values_documents_hold(self):
+		frappe.db.set_value("Wikify Filter", self.campus, "empty_means_all", 1)
+		set_values(self.imp, self.campus, [])
+
+		campuses = self.number(self.home(), self.key(self.campus))
+		self.assertEqual((campuses["value"], campuses["total"]), (1, 2))
+		self.assertEqual(campuses["top"]["count"], 2)
+
 	def test_numbers_count_distinct_values_and_name_the_top_one(self):
 		campuses = self.number(self.home(), self.key(self.campus))
 		self.assertEqual((campuses["value"], campuses["total"]), (2, 2))

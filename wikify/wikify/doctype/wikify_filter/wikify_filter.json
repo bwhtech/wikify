@@ -15,7 +15,8 @@
   "allow_multiple",
   "show_in_list",
   "show_in_numbers",
-  "empty_label"
+  "empty_label",
+  "empty_means_all"
  ],
  "fields": [
   {
@@ -77,10 +78,16 @@
    "fieldname": "empty_label",
    "fieldtype": "Data",
    "label": "Empty Label"
+  },
+  {
+   "default": "0",
+   "fieldname": "empty_means_all",
+   "fieldtype": "Check",
+   "label": "Empty Means All Values"
   }
  ],
  "links": [],
- "modified": "2026-12-10 00:00:00",
+ "modified": "2026-12-18 00:00:00",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Filter",

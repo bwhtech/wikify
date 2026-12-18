@@ -12,3 +12,4 @@ wikify.patches.v1_2.wiki_first_statuses
 wikify.patches.v1_5.drop_section_types
 wikify.patches.v1_3.replace_retired_gemini_flash
 wikify.patches.v1_6.seed_category_filters
+wikify.patches.v1_6.empty_campus_means_all
