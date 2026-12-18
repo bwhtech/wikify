@@ -21,12 +21,12 @@ One column, `max-w-[940px]`, `space-y-10`, as the Activity tab is today:
 
 1. **Number strip.** Unchanged from [`../0.9/02-activity.md`](../0.9/02-activity.md)
    section 2.
-2. **Categories.** Section 3.
+2. **Details.** Section 3.
 3. **Timeline.** Unchanged.
 
-## 3. Categories section
+## 3. Details section
 
-- Heading "Categories" (`text-base-semibold text-ink-gray-8`). Hidden when no filter
+- Heading "Details" (`text-base-semibold text-ink-gray-8`). Hidden when no filter
   exists.
 - Body: `grid gap-x-6 gap-y-5 sm:grid-cols-2`. One field per Wikify Filter by
   `sort_order`: a `MultiSelect` with every value of the filter as options, or a `Combobox`
@@ -50,7 +50,7 @@ One column, `max-w-[940px]`, `space-y-10`, as the Activity tab is today:
 
 ## 4. Phones
 
-The number strip keeps its two columns. The categories grid is one column. Nothing
+The number strip keeps its two columns. The Details grid is one column. Nothing
 scrolls sideways.
 
 ## 5. Tests

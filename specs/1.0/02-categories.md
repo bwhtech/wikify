@@ -102,9 +102,9 @@ A project holds defaults for the filters with **Set on project** on:
 - When an admin turns **Set on project** off, the project keeps its rows. They are hidden
   and not copied.
 
-The defaults are set in the **Project settings** dialog, under **Categories**: one field
-per filter with **Set on project** on. The section is hidden when there is none. The help
-text says "New documents start with these values. Existing documents do not change." The
+The defaults are set in the **Project settings** dialog, under **Defaults for new
+documents**: one field per filter with **Set on project** on. The section is hidden when
+there is none. The help text says "Existing documents do not change." The
 dialog's Save sends only the filters that changed, in the same request as the other
 fields, so a failed save changes none of them. If nothing changed, Save only closes the
 dialog.
@@ -117,10 +117,10 @@ import never races a full `save()` of it.
 
 ## 4. Overview
 
-The Overview tab has a **Categories** section. See
+The Overview tab has a **Details** section. See
 [`03-overview-tab.md`](03-overview-tab.md) section 3.
 
-## 5. Settings tab: Categories
+## 5. Settings tab: Filters
 
 A tab in `AppSettingsDialog`, after the existing tabs, for System Managers only.
 

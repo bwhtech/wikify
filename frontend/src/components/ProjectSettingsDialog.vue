@@ -145,10 +145,10 @@ function submit() {
 
 				<section v-if="projectFilters.length" aria-labelledby="project-categories-heading">
 					<h3 id="project-categories-heading" class="text-base-semibold text-ink-gray-8">
-						Categories
+						Defaults for new documents
 					</h3>
 					<p class="mt-1.5 text-p-sm text-ink-gray-5">
-						New documents start with these values. Existing documents do not change.
+						Existing documents do not change.
 					</p>
 					<div
 						v-if="savedDefaults.data"
@@ -163,7 +163,7 @@ function submit() {
 						/>
 					</div>
 					<p v-else-if="savedDefaults.error" class="mt-4 text-p-sm text-ink-red-6">
-						{{ errorText(savedDefaults.error, "Could not load the categories") }}
+						{{ errorText(savedDefaults.error, "Could not load the defaults") }}
 					</p>
 				</section>
 

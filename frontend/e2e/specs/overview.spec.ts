@@ -33,7 +33,7 @@ test.describe("1.0 Overview tab", () => {
 		async ({ page, api }) => {
 			await page.goto(`/wikify/import/${run.import}`);
 			await expect(page.getByRole("tab", { name: "Overview", selected: true })).toBeVisible();
-			await expect(page.getByRole("heading", { name: "Categories" })).toBeVisible();
+			await expect(page.getByRole("heading", { name: "Details" })).toBeVisible();
 
 			await page.goto(`/wikify/import/${run.import}/activity`);
 			await expect(page).toHaveURL(new RegExp(`/wikify/import/${run.import}/overview$`));

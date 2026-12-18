@@ -286,7 +286,7 @@ const actions = (value) => [
 
 <template>
 	<SettingsHeader
-		title="Categories"
+		title="Filters"
 		class="border-b pb-4 transition-colors duration-200 max-sm:hidden"
 		:class="scrollTop > 0 ? 'border-outline-gray-1' : 'border-transparent'"
 	/>
@@ -305,7 +305,7 @@ const actions = (value) => [
 			role="alert"
 		>
 			<span class="lucide-cloud-off size-6 text-ink-gray-4" aria-hidden="true" />
-			<h3 class="mt-3 text-base-semibold text-ink-gray-8">Could not load categories</h3>
+			<h3 class="mt-3 text-base-semibold text-ink-gray-8">Could not load filters</h3>
 			<p class="mt-1 max-w-xs text-balance text-p-sm text-ink-gray-5">
 				{{ serverMessage(filters.error) || "Check your connection, then try again." }}
 			</p>
@@ -323,7 +323,7 @@ const actions = (value) => [
 			v-else-if="filters.data && !filters.data.length"
 			class="flex flex-col items-center py-16 text-center"
 		>
-			<span class="lucide-tags size-6 text-ink-gray-4" aria-hidden="true" />
+			<span class="lucide-list-filter size-6 text-ink-gray-4" aria-hidden="true" />
 			<h3 class="mt-3 text-base-semibold text-ink-gray-8">No filters yet</h3>
 			<p class="mt-1 max-w-xs text-balance text-p-sm text-ink-gray-5">
 				A filter groups documents, like Department or Campus.
@@ -342,7 +342,7 @@ const actions = (value) => [
 			<section class="space-y-4" aria-labelledby="filters-heading">
 				<div class="flex min-h-7 items-center gap-2">
 					<h3 id="filters-heading" class="text-base-semibold text-ink-gray-8">
-						Filters
+						All filters
 					</h3>
 					<Button
 						:size="size"

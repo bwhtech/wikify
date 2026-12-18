@@ -133,7 +133,7 @@ def set_values(doctype: str, name: str, filter: str, values: list[str]) -> list[
 
 def get_holder(doctype: str, name: str, ptype: str) -> Document:
 	if doctype not in (categories.IMPORT, categories.PROJECT):
-		frappe.throw(_("Only documents and projects hold categories."))
+		frappe.throw(_("Only documents and projects hold filter values."))
 	holder = frappe.get_doc(doctype, name)
 	holder.check_permission(ptype)
 	return holder

@@ -45,7 +45,7 @@ async function commit(filter, values) {
 
 <template>
 	<section v-if="filters.data?.length" aria-labelledby="categories-heading">
-		<h2 id="categories-heading" class="mb-4 text-base-semibold text-ink-gray-8">Categories</h2>
+		<h2 id="categories-heading" class="mb-4 text-base-semibold text-ink-gray-8">Details</h2>
 		<div v-if="current.data" class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
 			<CategoryField
 				v-for="filter in filters.data"
@@ -58,7 +58,7 @@ async function commit(filter, values) {
 			/>
 		</div>
 		<p v-else-if="current.error" class="text-p-sm text-ink-red-6">
-			{{ errorText(current.error, "Could not load the categories") }}
+			{{ errorText(current.error, "Could not load the details") }}
 		</p>
 	</section>
 </template>

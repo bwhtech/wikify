@@ -50,9 +50,10 @@ The delivery order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 | D6 | Filter logic | Values inside one filter are OR. Filters are AND. Search matches the page title. Filters and search live in the URL. |
 | D7 | Filters are data | The admin creates filters and values. Seeded filters: Department, Campus, Category and Document type. |
 | D8 | Document level | Each import holds its own values, set by hand on its Overview. A project holds defaults for the filters with **Set on project** on (Department and Campus when seeded). They are copied onto each new import at upload. A later change to the project does not touch existing documents. Wikify does not pick values from the PDF. |
-| D11 | Where admins manage filters | A **Categories** tab in the Settings dialog. |
+| D11 | Where admins manage filters | A **Filters** tab in the Settings dialog. |
 | D12 | Import tabs | **Overview** (default) and **Pages**. `/import/<name>/activity` redirects to `overview`. `overview?spot=` links from 0.8 still redirect to `wiki` with the spot. |
 | D13 | Per-page categories | Not in 1.0. A wiki page takes its import's values. See open question Q1. |
+| D14 | Names on screen | The Settings tab is **Filters**, because Category is itself one of the filters. The section on the Overview is **Details**. The section in Project settings is **Defaults for new documents**. The seeded filter stays Category. |
 
 ## Open questions
 
@@ -60,4 +61,3 @@ The delivery order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 |---|---|---|
 | Q1 | Should Wikify tag each wiki page with its own categories, so the Hostel filter finds only the hostel chapter of the Student Handbook? | No. Pages take their import's values in 1.0. |
 | Q2 | Should Home also list draft pages to users who can write the import? | No. Drafts stay on the import page. |
-| Q3 | The Settings tab is called Categories, and one seeded filter is also called Category. Rename the seeded filter to Topic, or the tab to Filters? | Keep both names. The tab lists every filter, and Category is one of them. |

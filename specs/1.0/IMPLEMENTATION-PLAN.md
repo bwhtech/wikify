@@ -12,12 +12,12 @@ slice cuts through every layer it touches and ends in something you can demo.
 | # | Slice | Type | Blocked by | Status |
 |---|---|---|---|---|
 | 45 | Data model: Wikify Filter, Wikify Category, Wikify Category Link on Import, seed patch and `after_install`, `get_values`, `set_values`. | AFK | none | |
-| 46 | Overview tab: rename Activity to Overview, make it the default, the redirects in 03 section 1, the Categories section with manual editing | HITL | 45 | |
-| 48 | Settings tab Categories: Edit filter, values list with Rename, Merge into, Remove, New filter | HITL | 45 | |
+| 46 | Overview tab: rename Activity to Overview, make it the default, the redirects in 03 section 1, the Details section with manual editing | HITL | 45 | |
+| 48 | Settings tab Filters: Edit filter, values list with Rename, Merge into, Remove, New filter | HITL | 45 | |
 | 49 | Home: `get_home`, `/home` and the `/` redirect, navigation, filter bar with counts and URL state, number strip, list view with links to the wiki, search, Load more, empty and loading states | HITL | 45 | |
 | 50 | Home grid view and the saved view choice, phones, dark mode, Playwright suite for Home and Overview | HITL | 49 | |
 | 51 | An empty Campus matches every campus on Home: `empty_means_all` on Wikify Filter, the patch for seeded sites, matching and option counts, the checkbox in Edit filter | AFK | 48, 49 | |
-| 52 | Project defaults for Department and Campus: `set_on_project` on Wikify Filter, the patch for seeded sites, `categories` on Wikify Project, the copy onto each new import, the Categories section in Project settings | HITL | 46, 48 | |
+| 52 | Project defaults for Department and Campus: `set_on_project` on Wikify Filter, the patch for seeded sites, `categories` on Wikify Project, the copy onto each new import, the "Defaults for new documents" section in Project settings | HITL | 46, 48 | |
 | 53 | Values ready to pick: eight seeded values for Document type, the patch for seeded sites, "Add a value" in the category fields on the Overview and in Project settings | HITL | 46, 48, 52 | |
 
 45 ships the data model. 46 lets a user set departments and campuses on each document
