@@ -1,6 +1,6 @@
 <script setup>
 import { computed, watch } from "vue";
-import { Button, Dialog, LoadingIndicator, dayjs, toast, useCall } from "frappe-ui";
+import { Button, Dialog, LoadingIndicator, dayjsLocal, toast, useCall } from "frappe-ui";
 
 const props = defineProps({
 	importName: { type: String, required: true },
@@ -20,7 +20,7 @@ const text = computed(() =>
 	(activity.data?.raw || [])
 		.map(
 			(entry) =>
-				`${dayjs(entry.creation).format("D MMM, HH:mm:ss")} [${entry.stage}] ${
+				`${dayjsLocal(entry.creation).format("D MMM, HH:mm:ss")} [${entry.stage}] ${
 					entry.message
 				}`
 		)
@@ -74,7 +74,7 @@ function download() {
 				:class="levelColor[entry.level]"
 			>
 				<span class="shrink-0 tabular-nums text-ink-gray-4">{{
-					dayjs(entry.creation).format("D MMM, HH:mm:ss")
+					dayjsLocal(entry.creation).format("D MMM, HH:mm:ss")
 				}}</span>
 				<span class="shrink-0 text-ink-gray-4">[{{ entry.stage }}]</span>
 				<span class="min-w-0 [overflow-wrap:anywhere]">{{ entry.message }}</span>

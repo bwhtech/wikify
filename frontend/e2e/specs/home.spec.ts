@@ -56,7 +56,7 @@ test.describe("1.0 Home", () => {
 			await expect(page).toHaveURL(new RegExp(`project=${run.project}`));
 
 			const pagesNumber = page.locator("dl > div", { has: page.getByText("Pages", { exact: true }) });
-			await expect(pagesNumber).toHaveText(new RegExp(`^Pages\\s*${run.pages.length}\\s*/`));
+			await expect(pagesNumber).toHaveText(new RegExp(`^Pages\\s*${run.pages.length}\\s*(/|$)`));
 			await expect(rows(page)).toHaveCount(Math.min(run.pages.length, 50));
 			await expect(page.getByText(DRAFT)).toHaveCount(0);
 

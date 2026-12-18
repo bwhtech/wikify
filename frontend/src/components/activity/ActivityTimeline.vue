@@ -1,6 +1,6 @@
 <script setup>
 import { reactive } from "vue";
-import { Button, LoadingIndicator, Progress, dayjs } from "frappe-ui";
+import { Button, LoadingIndicator, Progress, dayjs, dayjsLocal } from "frappe-ui";
 import StepDetail from "@/components/activity/StepDetail.vue";
 import { duration } from "@/utils/format";
 
@@ -46,7 +46,7 @@ function progressText(step) {
 		: "Page";
 	const text = `${unit} ${done} of ${total}`;
 	if (done < 3 || !step.start) return text;
-	const left = (dayjs().diff(dayjs(step.start), "second") / done) * (total - done);
+	const left = (dayjs().diff(dayjsLocal(step.start), "second") / done) * (total - done);
 	return left >= 60 ? `${text} · about ${Math.round(left / 60)} min left` : text;
 }
 </script>
@@ -57,7 +57,7 @@ function progressText(step) {
 			<div class="mb-3 flex flex-wrap items-baseline gap-x-2">
 				<h3 class="text-base-semibold text-ink-gray-8">{{ run.title }}</h3>
 				<span class="text-sm text-ink-gray-5">
-					{{ run.by }} · {{ dayjs(run.when).format("D MMM, HH:mm") }}
+					{{ run.by }} · {{ dayjsLocal(run.when).format("D MMM, HH:mm") }}
 				</span>
 			</div>
 			<ol>
@@ -120,7 +120,9 @@ function progressText(step) {
 							</div>
 							<span
 								class="shrink-0 pt-0.5 text-right text-sm tabular-nums text-ink-gray-5"
-								:title="step.start && dayjs(step.start).format('D MMM, HH:mm:ss')"
+								:title="
+									step.start && dayjsLocal(step.start).format('D MMM, HH:mm:ss')
+								"
 							>
 								{{ took(step) }}
 							</span>

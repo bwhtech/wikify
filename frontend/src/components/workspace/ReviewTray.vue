@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Badge, Button, LoadingIndicator, Tooltip, dayjs, dialog, toast } from "frappe-ui";
+import { Badge, Button, LoadingIndicator, Tooltip, dayjsLocal, dialog, toast } from "frappe-ui";
 import SpotActions from "@/components/workspace/SpotActions.vue";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
@@ -303,7 +303,7 @@ const rowFocus =
 					</span>
 					<span
 						class="w-8 shrink-0 text-right text-sm tabular-nums text-ink-gray-4"
-						:title="dayjs(decision.creation).fromNow()"
+						:title="dayjsLocal(decision.creation).fromNow()"
 					>
 						{{ ago(decision.creation) }}
 					</span>

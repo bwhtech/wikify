@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { Badge, Skeleton, dayjs } from "frappe-ui";
+import { Badge, Skeleton, dayjsLocal } from "frappe-ui";
 
 const props = defineProps({
 	pages: { type: Array, default: () => [] },
@@ -59,9 +59,9 @@ function badges(page) {
 					}}</span>
 					<span
 						class="shrink-0"
-						:title="dayjs(page.modified).format('D MMM YYYY, HH:mm')"
+						:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
 					>
-						· {{ dayjs(page.modified).fromNow() }}
+						· {{ dayjsLocal(page.modified).fromNow() }}
 					</span>
 				</div>
 				<p v-if="page.excerpt" class="mt-2 line-clamp-2 text-p-sm text-ink-gray-7">

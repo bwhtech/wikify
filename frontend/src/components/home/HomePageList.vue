@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { Skeleton, dayjs } from "frappe-ui";
+import { Skeleton, dayjsLocal } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { ago } from "@/utils/format";
@@ -101,7 +101,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 				</template>
 				<span
 					class="ml-auto shrink-0 pl-1.5 tabular-nums"
-					:title="dayjs(page.modified).format('D MMM YYYY, HH:mm')"
+					:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
 				>
 					{{ ago(page.modified) }}
 				</span>
@@ -179,9 +179,9 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 					<ListCell class="justify-end">
 						<span
 							class="truncate text-sm tabular-nums text-ink-gray-5"
-							:title="dayjs(item.modified).format('D MMM YYYY, HH:mm')"
+							:title="dayjsLocal(item.modified).format('D MMM YYYY, HH:mm')"
 						>
-							{{ dayjs(item.modified).fromNow() }}
+							{{ dayjsLocal(item.modified).fromNow() }}
 						</span>
 					</ListCell>
 				</ListRow>

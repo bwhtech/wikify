@@ -1,4 +1,4 @@
-import { dayjs } from "frappe-ui";
+import { dayjs, dayjsLocal } from "frappe-ui";
 
 export function pageRange(s) {
 	if (s.page_start == null) return "";
@@ -11,7 +11,7 @@ export function plural(n, word, pluralWord = `${word}s`) {
 
 export function duration(start, end) {
 	if (!start || !end) return "";
-	const seconds = Math.max(0, dayjs(end).diff(dayjs(start), "second"));
+	const seconds = Math.max(0, dayjsLocal(end).diff(dayjsLocal(start), "second"));
 	if (seconds < 60) return `${seconds}s`;
 	const minutes = Math.round(seconds / 60);
 	if (minutes < 60) return `${minutes} min`;
@@ -19,7 +19,7 @@ export function duration(start, end) {
 }
 
 export function ago(when) {
-	const minutes = dayjs().diff(dayjs(when), "minute");
+	const minutes = dayjs().diff(dayjsLocal(when), "minute");
 	if (minutes < 1) return "now";
 	if (minutes < 60) return `${minutes}m`;
 	const hours = Math.floor(minutes / 60);
@@ -27,7 +27,7 @@ export function ago(when) {
 }
 
 export function clock(value) {
-	return dayjs(value).format("HH:mm");
+	return dayjsLocal(value).format("HH:mm");
 }
 
 // useCall errors carry the server message as "<ExceptionType>: <message>".
