@@ -9,9 +9,9 @@ const props = defineProps({ importName: { type: String, required: true } });
 
 const filters = useCategoryFilters();
 const current = useCall({
-	url: "/api/v2/method/wikify.api.categories.get_import_values",
+	url: "/api/v2/method/wikify.api.categories.get_values",
 	method: "GET",
-	params: () => ({ import_name: props.importName }),
+	params: () => ({ doctype: "Wikify Import", name: props.importName }),
 });
 const setValues = useCall({
 	url: "/api/v2/method/wikify.api.categories.set_values",
@@ -32,7 +32,12 @@ watch(
 );
 
 async function commit(filter, values) {
-	await setValues.submit({ import_name: props.importName, filter: filter.name, values });
+	await setValues.submit({
+		doctype: "Wikify Import",
+		name: props.importName,
+		filter: filter.name,
+		values,
+	});
 	if (setValues.error) toast.error(errorText(setValues.error, "Could not save the change"));
 	await current.reload();
 }

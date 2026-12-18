@@ -22,8 +22,8 @@ specified in [`03-overview-tab.md`](03-overview-tab.md).
   default view is a list. A grid view is one click away. Clicking a page opens it in the
   wiki. See [`01-home.md`](01-home.md).
 - **Categories.** An admin defines filters such as Department and Campus and their
-  values. Each document holds its own values, set on its Overview tab. See
-  [`02-categories.md`](02-categories.md).
+  values. Each document holds its own values, set on its Overview tab. A project can hold
+  defaults that each new document starts with. See [`02-categories.md`](02-categories.md).
 - **Overview tab.** The import's Activity tab becomes **Overview** and opens first. It
   shows the number strip, the document's categories and the activity timeline. The tabs
   are now Overview and Pages. See [`03-overview-tab.md`](03-overview-tab.md).
@@ -34,8 +34,9 @@ The delivery order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 
 1. **Readers start from what they need, not from where it is stored.** Home filters by
    department, campus and category, never by project first.
-2. **Categories belong to the document.** Each import holds its own values. Projects
-   hold none.
+2. **Categories belong to the document.** Each import holds its own values. A project
+   holds default values for filters such as Department and Campus. A new document copies
+   them once, and the two are separate from then on.
 
 ## Decisions
 
@@ -48,7 +49,7 @@ The delivery order is in [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md).
 | D5 | Numbers | A strip, not cards: Pages, Documents, Projects, and one item for each filter with **Show in numbers** on (Department and Campus when seeded). With a filter on, each item shows "matching / total". |
 | D6 | Filter logic | Values inside one filter are OR. Filters are AND. Search matches the page title. Filters and search live in the URL. |
 | D7 | Filters are data | The admin creates filters and values. Seeded filters: Department, Campus, Category and Document type. |
-| D8 | Document level | Only an import holds values, set by hand on its Overview. Projects hold none, and Wikify does not pick values from the PDF. |
+| D8 | Document level | Each import holds its own values, set by hand on its Overview. A project holds defaults for the filters with **Set on project** on (Department and Campus when seeded). They are copied onto each new import at upload. A later change to the project does not touch existing documents. Wikify does not pick values from the PDF. |
 | D11 | Where admins manage filters | A **Categories** tab in the Settings dialog. |
 | D12 | Import tabs | **Overview** (default) and **Pages**. `/import/<name>/activity` redirects to `overview`. `overview?spot=` links from 0.8 still redirect to `wiki` with the spot. |
 | D13 | Per-page categories | Not in 1.0. A wiki page takes its import's values. See open question Q1. |

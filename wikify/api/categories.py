@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from frappe.model.document import Document
 
 from wikify import categories
 
@@ -16,6 +17,7 @@ FILTER_FIELDS = [
 	"show_in_numbers",
 	"empty_label",
 	"empty_means_all",
+	"set_on_project",
 	"sort_order",
 ]
 
@@ -84,7 +86,7 @@ def merge(category: str, into: str) -> None:
 
 @frappe.whitelist(methods=["POST"])
 def remove(category: str) -> None:
-	"""Take the value off every document, then delete it. The documents stay."""
+	"""Take the value off every document and project, then delete it. They stay."""
 	frappe.only_for(ADMIN)
 	value = frappe.get_doc("Wikify Category", category)
 	frappe.db.delete(LINK, {"category": value.name})
@@ -115,16 +117,23 @@ def delete_filter(name: str) -> None:
 
 
 @frappe.whitelist(methods=["GET"])
-def get_import_values(import_name: str) -> dict:
-	imp = frappe.get_doc(categories.IMPORT, import_name)
-	imp.check_permission("read")
+def get_values(doctype: str, name: str) -> dict:
+	holder = get_holder(doctype, name, "read")
 	return {
-		"can_write": imp.has_permission("write"),
-		"values": categories.import_values([import_name]).get(import_name, {}),
+		"can_write": holder.has_permission("write"),
+		"values": categories.get_values([name], doctype).get(name, {}),
 	}
 
 
 @frappe.whitelist(methods=["POST"])
-def set_values(import_name: str, filter: str, values: list[str]) -> list[str]:
-	frappe.has_permission(categories.IMPORT, "write", import_name, throw=True)
-	return categories.set_values(import_name, filter, values)
+def set_values(doctype: str, name: str, filter: str, values: list[str]) -> list[str]:
+	get_holder(doctype, name, "write")
+	return categories.set_values(name, filter, values, doctype)
+
+
+def get_holder(doctype: str, name: str, ptype: str) -> Document:
+	if doctype not in (categories.IMPORT, categories.PROJECT):
+		frappe.throw(_("Only documents and projects hold categories."))
+	holder = frappe.get_doc(doctype, name)
+	holder.check_permission(ptype)
+	return holder

@@ -62,8 +62,12 @@ test.describe("1.0 Overview tab", () => {
 			await page.keyboard.press("Escape");
 			await expect
 				.poll(async () =>
-					(await api.call("wikify.api.categories.get_import_values", { import_name: run.import }))
-						.values.Campus,
+					(
+						await api.call("wikify.api.categories.get_values", {
+							doctype: "Wikify Import",
+							name: run.import,
+						})
+					).values.Campus,
 				)
 				.toEqual([run.campus]);
 

@@ -2,13 +2,15 @@
 # For license information, please see license.txt
 
 import frappe
+from frappe.permissions import add_permission, update_permission_property
 from frappe.share import add as share
 from frappe.tests import IntegrationTestCase
 
 from wikify import categories
 from wikify.api import categories as categories_api
-from wikify.categories import import_values, set_values, values_of
-from wikify.patches.v1_6 import empty_campus_means_all
+from wikify.api import projects as projects_api
+from wikify.categories import PROJECT, get_values, set_values, values_of
+from wikify.patches.v1_6 import empty_campus_means_all, project_default_filters
 from wikify.tests._projects import make_project, make_user
 
 
@@ -59,12 +61,12 @@ class CategoriesTestCase(IntegrationTestCase):
 
 
 class TestCategories(CategoriesTestCase):
-	def test_import_values_are_grouped_by_filter(self):
+	def test_values_are_grouped_by_filter(self):
 		set_values(self.imp, self.department, [self.finance])
 		set_values(self.imp, self.campus, [self.north, self.south])
 
 		self.assertEqual(
-			import_values([self.imp]),
+			get_values([self.imp]),
 			{self.imp: {self.department: [self.finance], self.campus: [self.north, self.south]}},
 		)
 
@@ -107,10 +109,138 @@ class TestCategories(CategoriesTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user(user)
 
-		found = categories_api.get_import_values(self.imp)
+		found = categories_api.get_values("Wikify Import", self.imp)
 		self.assertEqual(found, {"can_write": False, "values": {self.campus: [self.north]}})
 		with self.assertRaises(frappe.PermissionError):
-			categories_api.set_values(self.imp, self.campus, [self.south])
+			categories_api.set_values("Wikify Import", self.imp, self.campus, [self.south])
+
+
+class TestProjectDefaults(CategoriesTestCase):
+	def setUp(self):
+		super().setUp()
+		frappe.db.set_value(
+			"Wikify Filter", {"name": ["in", [self.department, self.campus]]}, "set_on_project", 1
+		)
+		self.topic = make_filter("Topic")
+		self.hostel = make_value(self.topic, "Hostel")
+		self.defaults = {self.department: [self.finance], self.campus: [self.north, self.south]}
+		projects_api.update_project(self.project, defaults=self.defaults)
+
+	def test_a_new_document_copies_the_project_defaults(self):
+		imp = make_import(self.project)
+
+		self.assertEqual(get_values([imp]), {imp: self.defaults})
+		self.assertEqual(get_values([self.imp]), {})
+
+	def test_changing_one_document_leaves_the_project_and_other_documents_alone(self):
+		changed, other = make_import(self.project), make_import(self.project)
+
+		set_values(changed, self.department, [self.academic])
+		set_values(changed, self.campus, [])
+
+		self.assertEqual(get_values([changed]), {changed: {self.department: [self.academic]}})
+		self.assertEqual(get_values([other]), {other: self.defaults})
+		self.assertEqual(get_values([self.project], PROJECT), {self.project: self.defaults})
+
+	def test_a_later_project_change_leaves_existing_documents_alone(self):
+		before = make_import(self.project)
+
+		categories_api.set_values(PROJECT, self.project, self.department, [self.academic])
+		categories_api.set_values(PROJECT, self.project, self.campus, [])
+		after = make_import(self.project)
+
+		self.assertEqual(
+			get_values([before, after]),
+			{before: self.defaults, after: {self.department: [self.academic]}},
+		)
+
+	def test_a_new_document_keeps_the_values_it_comes_with(self):
+		imp = frappe.get_doc(
+			{
+				"doctype": "Wikify Import",
+				"import_title": "Handbook",
+				"pdf": "/files/handbook.pdf",
+				"project": self.project,
+				"categories": [{"category": self.academic}],
+			}
+		).insert()
+
+		self.assertEqual(
+			get_values([imp.name]),
+			{imp.name: {self.department: [self.academic], self.campus: [self.north, self.south]}},
+		)
+
+	def test_a_filter_with_the_flag_off_is_neither_settable_nor_copied(self):
+		with self.assertRaises(frappe.ValidationError):
+			categories_api.set_values(PROJECT, self.project, self.topic, [self.hostel])
+
+		categories_api.save_filter(self.campus, {"set_on_project": 0})
+		imp = make_import(self.project)
+
+		self.assertEqual(get_values([imp]), {imp: {self.department: [self.finance]}})
+
+	def test_only_a_project_writer_sets_the_defaults(self):
+		user = make_user("categories-reader@example.com")
+		share(PROJECT, self.project, user, read=1)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
+
+		found = categories_api.get_values(PROJECT, self.project)
+		self.assertEqual(found, {"can_write": False, "values": self.defaults})
+		with self.assertRaises(frappe.PermissionError):
+			categories_api.set_values(PROJECT, self.project, self.campus, [])
+		with self.assertRaises(frappe.PermissionError):
+			projects_api.update_project(self.project, defaults={self.campus: []})
+
+		frappe.set_user("Administrator")
+		share(PROJECT, self.project, user, read=1, write=1)
+		frappe.set_user(user)
+		categories_api.set_values(PROJECT, self.project, self.campus, [])
+		self.assertEqual(values_of(self.project, self.campus, PROJECT), [])
+
+	def test_an_uploader_who_is_not_an_admin_gets_the_defaults(self):
+		role = frappe.get_doc({"doctype": "Role", "role_name": f"Uploader {frappe.generate_hash()}"}).insert()
+		add_permission("Wikify Import", role.name)
+		update_permission_property("Wikify Import", role.name, 0, "create", 1)
+		user = make_user("categories-uploader@example.com")
+		frappe.get_doc("User", user).add_roles(role.name)
+		share(PROJECT, self.project, user, read=1)
+		self.addCleanup(frappe.clear_cache, doctype="Wikify Import")
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
+
+		imp = make_import(self.project)
+
+		self.assertEqual(get_values([imp]), {imp: self.defaults})
+
+	def test_only_documents_and_projects_hold_values(self):
+		with self.assertRaises(frappe.ValidationError):
+			categories_api.set_values("User", "Administrator", self.campus, [self.north])
+		with self.assertRaises(frappe.ValidationError):
+			categories_api.get_values("User", "Administrator")
+
+	def test_merge_and_remove_change_the_project_defaults(self):
+		categories_api.merge(self.south, self.north)
+		self.assertEqual(values_of(self.project, self.campus, PROJECT), [self.north])
+
+		categories_api.merge(self.finance, self.academic)
+		self.assertEqual(values_of(self.project, self.department, PROJECT), [self.academic])
+
+		categories_api.remove(self.north)
+		self.assertEqual(values_of(self.project, self.campus, PROJECT), [])
+
+	def test_counts_leave_out_the_projects(self):
+		self.assertNotIn(self.finance, categories_api.document_counts())
+
+	def test_one_value_only_is_refused_while_a_project_holds_two(self):
+		with self.assertRaises(frappe.ValidationError):
+			categories_api.save_filter(self.campus, {"allow_multiple": 0})
+
+	def test_a_value_of_another_filter_is_refused_as_a_default(self):
+		with self.assertRaises(frappe.ValidationError):
+			projects_api.update_project(self.project, defaults={self.campus: [self.finance]})
+
+		self.assertEqual(get_values([self.project], PROJECT), {self.project: self.defaults})
 
 
 class TestValueAdmin(CategoriesTestCase):
@@ -182,12 +312,14 @@ class TestFilterAdmin(CategoriesTestCase):
 		label = f"Site {frappe.generate_hash(length=6)}"
 
 		name = categories_api.save_filter(
-			self.campus, {"label": label, "show_in_list": 1, "empty_means_all": 1}
+			self.campus,
+			{"label": label, "show_in_list": 1, "empty_means_all": 1, "set_on_project": 1},
 		)
 
 		self.assertEqual(name, label)
 		self.assertEqual(
-			frappe.db.get_value("Wikify Filter", name, ["show_in_list", "empty_means_all"]), (1, 1)
+			frappe.db.get_value("Wikify Filter", name, ["show_in_list", "empty_means_all", "set_on_project"]),
+			(1, 1, 1),
 		)
 		self.assertEqual(frappe.db.get_value("Wikify Category", self.north, "filter"), name)
 		self.assertEqual(values_of(self.imp, name), [self.north])
@@ -219,7 +351,7 @@ class TestSeedFilters(IntegrationTestCase):
 
 		filters = frappe.get_all(
 			"Wikify Filter",
-			fields=["label", "allow_multiple", "show_in_numbers", "empty_label", "empty_means_all"],
+			fields=["label", "allow_multiple", "empty_label", "empty_means_all", "set_on_project"],
 			order_by="sort_order asc",
 		)
 		self.assertEqual(
@@ -228,6 +360,7 @@ class TestSeedFilters(IntegrationTestCase):
 		self.assertEqual([row.allow_multiple for row in filters], [0, 1, 1, 0])
 		self.assertEqual(filters[1].empty_label, "All campuses")
 		self.assertEqual([row.empty_means_all for row in filters], [0, 1, 0, 0])
+		self.assertEqual([row.set_on_project for row in filters], [1, 1, 0, 0])
 
 	def test_patch_turns_empty_means_all_on_for_the_seeded_campus_only(self):
 		frappe.db.delete("Wikify Filter")
@@ -240,4 +373,20 @@ class TestSeedFilters(IntegrationTestCase):
 
 		self.assertEqual(
 			frappe.get_all("Wikify Filter", filters={"empty_means_all": 1}, pluck="name"), ["Campus"]
+		)
+
+	def test_patch_turns_set_on_project_on_for_the_seeded_department_and_campus_only(self):
+		frappe.db.delete("Wikify Filter")
+		categories.seed_filters()
+		frappe.db.set_value("Wikify Filter", {"set_on_project": 1}, "set_on_project", 0)
+		make_filter("Campus", empty_label="All campuses")
+
+		project_default_filters.execute()
+		project_default_filters.execute()
+
+		self.assertEqual(
+			frappe.get_all(
+				"Wikify Filter", filters={"set_on_project": 1}, pluck="name", order_by="sort_order asc"
+			),
+			["Department", "Campus"],
 		)

@@ -179,7 +179,7 @@ How it works:
    with the import's `project`, `wiki_space` and the Source Document's
    `wiki_root_group`. `get_list` applies the user's permissions.
 2. Values per import: one query over the `Wikify Category Link` rows of these imports
-   (`import_values`).
+   (`get_values`).
 3. Page counts per import: one SQL query joins `tabWiki Document` to the root groups by
    `lft`/`rgt`, with `is_group = 0` and `is_published = 1`, grouped by import. The search
    adds a `title like` condition.

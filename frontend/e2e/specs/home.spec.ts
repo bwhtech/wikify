@@ -119,7 +119,8 @@ test.describe("1.0 Home", () => {
 		{ tag: ["@functional", "@home"] },
 		async ({ page, api }) => {
 			await api.call("wikify.api.categories.set_values", {
-				import_name: run.import,
+				doctype: "Wikify Import",
+				name: run.import,
 				filter: "Campus",
 				values: [run.campus],
 			});

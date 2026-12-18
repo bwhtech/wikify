@@ -32,7 +32,13 @@ const ICONS = [
 	["Shield", "lucide-shield"],
 	["Layers", "lucide-layers"],
 ].map(([label, value]) => ({ label, value, icon: value }));
-const FLAGS = ["allow_multiple", "show_in_list", "show_in_numbers", "empty_means_all"];
+const FLAGS = [
+	"allow_multiple",
+	"show_in_list",
+	"show_in_numbers",
+	"empty_means_all",
+	"set_on_project",
+];
 
 const filters = useCall({
 	url: "/api/v2/method/wikify.api.categories.get_filters",
@@ -67,6 +73,7 @@ const columns = computed(() =>
 	isMobile.value ? ["minmax(0,1fr)", "5rem", "2.5rem"] : ["minmax(0,1fr)", "6rem", "2.5rem"]
 );
 const lower = (text) => text.toLowerCase();
+const projectNote = (text) => (active.value.set_on_project ? ` ${text}` : "");
 const documents = (count) => `${count} ${count === 1 ? "document" : "documents"}`;
 
 const changed = ref(null);
@@ -119,13 +126,15 @@ function merge(value) {
 	}
 	dialog.prompt({
 		title: `Merge ${value.label}`,
-		message: value.documents
-			? `${
-					value.documents === 1
-						? "Its document moves"
-						: `Its ${value.documents} documents move`
-			  } to the value you pick. Then ${value.label} is removed.`
-			: `No document uses ${value.label}, so it is just removed.`,
+		message:
+			(value.documents
+				? `${
+						value.documents === 1
+							? "Its document moves"
+							: `Its ${value.documents} documents move`
+				  } to the value you pick. Then ${value.label} is removed.`
+				: `No document uses ${value.label}, so it is just removed.`) +
+			projectNote("Project defaults move too."),
 		fields: [
 			{
 				name: "into",
@@ -147,9 +156,11 @@ function merge(value) {
 function remove(value) {
 	dialog.danger({
 		title: `Remove ${value.label}?`,
-		message: value.documents
-			? `It is taken off ${documents(value.documents)}. No document is deleted.`
-			: "No document uses it.",
+		message:
+			(value.documents
+				? `It is taken off ${documents(value.documents)}. No document is deleted.`
+				: "No document uses it.") +
+			projectNote("Projects that use it as a default lose it."),
 		confirmLabel: "Remove",
 		onConfirm: () => run("remove", { category: value.name }),
 	});
@@ -229,6 +240,12 @@ function editFilter() {
 				label: "A document with no value matches every value",
 				type: "checkbox",
 				defaultValue: Boolean(filter.empty_means_all),
+			},
+			{
+				name: "set_on_project",
+				label: "Set a default on each project",
+				type: "checkbox",
+				defaultValue: Boolean(filter.set_on_project),
 			},
 		],
 		confirmLabel: "Save",

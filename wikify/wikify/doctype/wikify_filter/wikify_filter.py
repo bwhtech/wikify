@@ -31,7 +31,7 @@ class WikifyFilter(Document):
 		)
 		if holders:
 			frappe.throw(
-				_("Some documents have more than one {0}. Leave one value on each first.").format(
+				_("Some documents or projects have more than one {0}. Leave one value on each first.").format(
 					frappe.bold(self.label)
 				)
 			)

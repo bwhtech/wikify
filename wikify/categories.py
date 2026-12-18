@@ -1,5 +1,5 @@
-"""Category filters, their values, and the values set on documents (imports).
-See specs/1.0/02-categories.md."""
+"""Category filters, their values, the values set on documents (imports), and the
+defaults a project gives its new documents. See specs/1.0/02-categories.md."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 
 IMPORT = "Wikify Import"
+PROJECT = "Wikify Project"
 
 SEEDED_FILTERS = [
 	{
@@ -16,6 +17,7 @@ SEEDED_FILTERS = [
 		"allow_multiple": 0,
 		"show_in_list": 1,
 		"show_in_numbers": 1,
+		"set_on_project": 1,
 	},
 	{
 		"label": "Campus",
@@ -27,6 +29,7 @@ SEEDED_FILTERS = [
 		"show_in_numbers": 1,
 		"empty_label": "All campuses",
 		"empty_means_all": 1,
+		"set_on_project": 1,
 	},
 	{
 		"label": "Category",
@@ -57,17 +60,27 @@ def seed_filters() -> None:
 		)
 
 
-def import_values(imports: list[str]) -> dict[str, dict[str, list[str]]]:
-	"""{import: {filter: [category]}} in one query."""
+def get_values(names: list[str], doctype: str = IMPORT) -> dict[str, dict[str, list[str]]]:
+	"""{name: {filter: [category]}} in one query."""
 	values = {}
 	for row in frappe.get_all(
 		"Wikify Category Link",
-		filters={"parenttype": IMPORT, "parent": ["in", imports or [""]]},
+		filters={"parenttype": doctype, "parent": ["in", names or [""]]},
 		fields=["parent", "filter", "category"],
 		order_by="idx asc",
 	):
 		values.setdefault(row.parent, {}).setdefault(row.filter, []).append(row.category)
 	return values
+
+
+def project_defaults(project: str) -> list[dict]:
+	filters = frappe.get_all("Wikify Filter", filters={"set_on_project": 1}, pluck="name")
+	return frappe.get_all(
+		"Wikify Category Link",
+		filters={"parenttype": PROJECT, "parent": project, "filter": ["in", filters or [""]]},
+		fields=["filter", "category"],
+		order_by="idx asc",
+	)
 
 
 def find_value(filter_name: str, label: str, exclude: str | None = None) -> str | None:
@@ -83,21 +96,21 @@ def normalize(label: str) -> str:
 	return "".join(label.split()).casefold()
 
 
-def values_of(import_name: str, filter_name: str) -> list[str]:
+def values_of(name: str, filter_name: str, doctype: str = IMPORT) -> list[str]:
 	return frappe.get_all(
 		"Wikify Category Link",
-		filters={"parenttype": IMPORT, "parent": import_name, "filter": filter_name},
+		filters={"parenttype": doctype, "parent": name, "filter": filter_name},
 		order_by="idx asc",
 		pluck="category",
 	)
 
 
-def set_values(import_name: str, filter_name: str, values: list[str]) -> list[str]:
-	"""Set one filter's values on an import. Rows are written directly, so a running
+def set_values(name: str, filter_name: str, values: list[str], doctype: str = IMPORT) -> list[str]:
+	"""Set one filter's values on an import or a project. Rows are written directly, so a running
 	parse job's `db_set` on the import never races a full `save()` of it."""
 	values = list(dict.fromkeys(values))
-	check_values(filter_name, values)
-	link = {"parenttype": IMPORT, "parent": import_name}
+	check_values(filter_name, values, doctype)
+	link = {"parenttype": doctype, "parent": name}
 	frappe.db.delete("Wikify Category Link", {**link, "filter": filter_name})
 	start = frappe.db.count("Wikify Category Link", link)
 	for offset, value in enumerate(values, start=1):
@@ -114,11 +127,15 @@ def set_values(import_name: str, filter_name: str, values: list[str]) -> list[st
 	return values
 
 
-def check_values(filter_name: str, values: list[str]) -> None:
-	allow_multiple = frappe.db.get_value("Wikify Filter", filter_name, "allow_multiple")
-	if allow_multiple is None:
+def check_values(filter_name: str, values: list[str], doctype: str) -> None:
+	options = frappe.db.get_value(
+		"Wikify Filter", filter_name, ["allow_multiple", "set_on_project"], as_dict=True
+	)
+	if not options:
 		frappe.throw(_("Filter {0} not found.").format(filter_name), frappe.DoesNotExistError)
-	if len(values) > 1 and not allow_multiple:
+	if doctype == PROJECT and not options.set_on_project:
+		frappe.throw(_("{0} is set on each document, not on a project.").format(frappe.bold(filter_name)))
+	if len(values) > 1 and not options.allow_multiple:
 		frappe.throw(_("{0} takes one value.").format(frappe.bold(filter_name)))
 	known = set(frappe.get_all("Wikify Category", filters={"filter": filter_name}, pluck="name"))
 	if unknown := [value for value in values if value not in known]:
