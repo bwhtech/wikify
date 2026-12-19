@@ -20,12 +20,14 @@ from collections.abc import Callable
 
 import frappe
 
+from wikify import categories
 from wikify.engine import images, llm, store
 from wikify.engine.lint import repair_markdown
 from wikify.engine.loader.cleanup import clean_pages
 from wikify.engine.loader.page_plan import plan_pages
 from wikify.engine.loader.sectionizer import _HEADING_RE, _clean_title, sectionize
 from wikify.engine.loader.toc import toc_level_map
+from wikify.engine.tagging import tag_document
 
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
@@ -54,14 +56,44 @@ def rebuild_sections(
 	project_context: str = "",
 	event_cb: Callable[[str, dict], None] | None = None,
 ) -> int:
-	"""Rebuild the section tree. Returns the count. Shared tail of the parse and remediate
-	passes. `event_cb(event, meta)` reports `sections.done` for the log."""
+	"""Rebuild the section tree and assign page-level Tags when a model key is available.
+	Returns the section count. Shared tail of the parse and remediate passes.
+	`event_cb(event, meta)` reports `sections.done` and `tags.*` for the log."""
 	if stage_cb:
 		stage_cb("Building section tree")
 	count = sectionize_document(source_document, pdf_path, project_context)
 	if event_cb:
 		event_cb("sections.done", {"sections": count, "top_level": store.count_top_sections(source_document)})
+	if count and llm.has_openrouter() and not frappe.flags.in_test and categories.page_tag_filter():
+		_tag_sections(source_document, count, stage_cb, project_context, event_cb)
 	return count
+
+
+def _tag_sections(
+	source_document: str,
+	count: int,
+	stage_cb: Callable[[str], None] | None,
+	project_context: str,
+	event_cb: Callable[[str, dict], None] | None,
+) -> None:
+	if stage_cb:
+		stage_cb("Tagging sections")
+	if event_cb:
+		event_cb("tags.start", {"sections": count})
+
+	def progress_cb(done: int, total: int, _title: str, _labels: list[str]) -> None:
+		if stage_cb:
+			stage_cb(f"Tagging sections ({done}/{total})")
+
+	try:
+		result = tag_document(source_document, progress_cb=progress_cb, project_context=project_context)
+	except Exception as error:
+		frappe.log_error(title="Wikify section tagging failed")
+		if event_cb:
+			event_cb("tags.error", {"error": str(error) or type(error).__name__})
+		return
+	if event_cb:
+		event_cb("tags.done", result)
 
 
 # --- 0.3 Slice 18: incremental page → section propagation ------------------------------

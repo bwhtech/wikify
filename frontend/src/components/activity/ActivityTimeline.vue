@@ -13,6 +13,7 @@ const ICONS = {
 	read: "lucide-scan-text",
 	improve: "lucide-wand-sparkles",
 	sections: "lucide-list-tree",
+	tags: "lucide-tags",
 	build: "lucide-book-open",
 	fix_all: "lucide-wand-sparkles",
 	fixed: "lucide-check",
@@ -39,11 +40,12 @@ function took(step) {
 
 function progressText(step) {
 	const { done, total } = step.progress;
-	const unit = step.id.endsWith("-sort")
-		? "Section"
-		: step.id.endsWith("-fixing")
-		? "Spot"
-		: "Page";
+	const unit =
+		step.id.endsWith("-sort") || step.id.endsWith("-tags")
+			? "Section"
+			: step.id.endsWith("-fixing")
+			? "Spot"
+			: "Page";
 	const text = `${unit} ${done} of ${total}`;
 	if (done < 3 || !step.start) return text;
 	const left = (dayjs().diff(dayjsLocal(step.start), "second") / done) * (total - done);

@@ -15,3 +15,4 @@ wikify.patches.v1_6.seed_category_filters
 wikify.patches.v1_6.empty_campus_means_all
 wikify.patches.v1_6.project_default_filters
 wikify.patches.v1_6.seed_document_types
+wikify.patches.v1_6.seed_tags_filter

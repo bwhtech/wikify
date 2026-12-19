@@ -102,7 +102,17 @@ def log(
 
 
 ENGINE_EVENTS = {
-	"sections.done": ("parse", lambda meta: f"Built {meta['sections']} sections"),
+	"sections.done": ("info", "parse", lambda meta: f"Built {meta['sections']} sections"),
+	"tags.start": ("info", "tag", lambda meta: f"Tagging {meta['sections']} sections"),
+	"tags.done": (
+		"info",
+		"tag",
+		lambda meta: (
+			f"Tagged {meta['tagged']}/{meta['sections']} sections "
+			f"({len(meta.get('by_tag') or {})} tags, {meta.get('created', 0)} new)"
+		),
+	),
+	"tags.error": ("warn", "tag", lambda meta: f"Could not tag sections: {meta.get('error', '')}"),
 }
 
 
@@ -132,5 +142,5 @@ def log_remediated_page(
 
 def log_engine_event(import_name: str, event: str, meta: dict) -> None:
 	"""The `event_cb` the engine's section tail calls."""
-	stage, message = ENGINE_EVENTS[event]
-	log(import_name, "info", stage, message(meta), meta=meta, event=event)
+	level, stage, message = ENGINE_EVENTS[event]
+	log(import_name, level, stage, message(meta), meta=meta, event=event)

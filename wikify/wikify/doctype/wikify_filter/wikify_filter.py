@@ -12,6 +12,9 @@ from frappe.query_builder.functions import Count
 class WikifyFilter(Document):
 	def validate(self) -> None:
 		self.label = self.label.strip()
+		self.level = self.level or "Document"
+		if self.level == "Page":
+			self.set_on_project = 0
 		self.plural_label = (self.plural_label or "").strip() or f"{self.label}s"
 		self.empty_label = (self.empty_label or "").strip() or _("Not set")
 		self.icon = (self.icon or "").strip() or "lucide-tag"
@@ -30,9 +33,10 @@ class WikifyFilter(Document):
 			.run()
 		)
 		if holders:
+			target = _("pages") if self.level == "Page" else _("documents or projects")
 			frappe.throw(
-				_("Some documents or projects have more than one {0}. Leave one value on each first.").format(
-					frappe.bold(self.label)
+				_("Some {0} have more than one {1}. Leave one value on each first.").format(
+					target, frappe.bold(self.label)
 				)
 			)
 

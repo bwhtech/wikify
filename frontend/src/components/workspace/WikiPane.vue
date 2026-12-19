@@ -1,18 +1,23 @@
 <script setup>
-import { computed, nextTick, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
 	Badge,
 	Button,
 	LoadingIndicator,
 	Tooltip,
+	call,
 	formatShortcutLabel,
+	toast,
 	useCall,
 	useShortcut,
 } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { setWikiPage } from "@/data/agentContext";
+import { useCategoryFilters } from "@/data/categoryFilters";
+import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
+import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
 
 const props = defineProps({
@@ -39,10 +44,87 @@ const tree = useCall({
 	params: () => ({ space_id: props.wikiSpace }),
 	immediate: false,
 });
+const spaceTags = useCall({
+	url: "/api/v2/method/wikify.api.wiki.get_space_tags",
+	method: "GET",
+	params: () => ({ wiki_space: props.wikiSpace }),
+	immediate: false,
+});
+const spaceTagMap = ref({});
+watch(
+	() => spaceTags.data,
+	(val) => {
+		spaceTagMap.value = val ? { ...val } : {};
+	},
+	{ immediate: true }
+);
+
+const tagsReady = ref(false);
+let tagsTimer = null;
+
+function loadSpaceTags() {
+	clearTimeout(tagsTimer);
+	tagsReady.value = false;
+	tagsTimer = setTimeout(() => {
+		tagsReady.value = true;
+	}, 350);
+	spaceTags.reload().finally(() => {
+		clearTimeout(tagsTimer);
+		tagsReady.value = true;
+	});
+}
+
+onBeforeUnmount(() => clearTimeout(tagsTimer));
+
 watch(
 	() => props.wikiSpace,
-	(space) => space && tree.reload(),
+	(space) => {
+		if (!space) return;
+		tree.reload();
+		loadSpaceTags();
+	},
 	{ immediate: true }
+);
+
+function pageTags(wikiDocName) {
+	return spaceTagMap.value[wikiDocName] || [];
+}
+
+function pageTagCaption(wikiDocName) {
+	return pageTags(wikiDocName)
+		.map((tag) => tag.label)
+		.join(", ");
+}
+
+const treeLoading = computed(
+	() => (tree.loading && !tree.data) || (!tagsReady.value && spaceTags.loading && !spaceTags.data)
+);
+
+// When an admin renames, merges, or removes a page tag in Settings, refresh cached page
+// tags. Adding a brand-new tag leaves existing page caches valid (and avoids racing Add tag).
+const categoryFilters = useCategoryFilters();
+watch(
+	() => categoryFilters.data,
+	(next, prev) => {
+		if (!prev || !next || !props.wikiSpace) return;
+		const mapPageValues = (list) =>
+			new Map(
+				list
+					.filter((filter) => filter.level === "Page")
+					.flatMap((filter) =>
+						(filter.values || []).map((value) => [value.name, value.label])
+					)
+			);
+		const before = mapPageValues(prev);
+		const after = mapPageValues(next);
+		const existingChanged = [...before.entries()].some(
+			([name, label]) => after.get(name) !== label
+		);
+		if (!existingChanged) return;
+		rendered.clear();
+		spaceTags.reload();
+		load(current.value);
+	}
 );
 
 // A wiki built by Wikify has one top group named after the space. The tree header
@@ -96,7 +178,13 @@ useShortcut({
 const selected = computed(
 	() =>
 		route.query.page ||
-		(isNarrow.value ? null : (nodes.value.find((n) => !n.is_group) || nodes.value[0])?.name)
+		(isNarrow.value
+			? null
+			: (
+					nodes.value.find((n) => !n.is_group && n.title !== "Contents") ||
+					nodes.value.find((n) => !n.is_group) ||
+					nodes.value[0]
+			  )?.name)
 );
 function select(name) {
 	router.replace({ query: { ...route.query, page: name } });
@@ -113,20 +201,29 @@ const page = useCall({
 	immediate: false,
 });
 const loaded = ref(null);
+const pageError = ref(null);
 // Kept so sweeping over spots and back does not fetch the same pages again.
 const rendered = new Map();
 watch(current, load, { immediate: true });
 
 async function load(name) {
 	if (!name) return;
+	pageError.value = null;
 	if (rendered.has(name)) {
 		loaded.value = rendered.get(name);
 		return;
 	}
-	const result = await page.submit({ wiki_document: name });
-	if (!result) return;
-	rendered.set(name, result);
-	if (name === current.value) loaded.value = result;
+	try {
+		const result = await page.submit({ wiki_document: name });
+		if (!result) {
+			if (name === current.value) pageError.value = page.error || new Error("Load failed");
+			return;
+		}
+		rendered.set(name, result);
+		if (name === current.value) loaded.value = result;
+	} catch (error) {
+		if (name === current.value) pageError.value = error;
+	}
 }
 
 // An assistant change can rename, move or rewrite the page on screen, so both reload.
@@ -135,6 +232,7 @@ defineExpose({
 		if (!props.wikiSpace) return;
 		rendered.clear();
 		tree.reload();
+		spaceTags.reload();
 		load(current.value);
 	},
 });
@@ -155,10 +253,13 @@ watch(current, async (name) => {
 		?.scrollIntoView({ block: "nearest" });
 });
 
+const currentLoaded = computed(() =>
+	loaded.value?.name === current.value ? loaded.value : null
+);
 const fixPreview = computed(() =>
 	props.preview?.wiki_document === current.value ? props.preview : null
 );
-const shown = computed(() => fixPreview.value || loaded.value);
+const shown = computed(() => fixPreview.value || currentLoaded.value);
 const body = ref(null);
 const article = ref(null);
 const reducedMotion = usePreferredReducedMotion();
@@ -198,10 +299,103 @@ watch(
 const articleBar = computed(() => (isNarrow.value ? Boolean(selected.value) : !props.pdfOpen));
 
 const pageRange = computed(() => {
-	const { page_start: start, page_end: end } = loaded.value || {};
+	const { page_start: start, page_end: end } = currentLoaded.value || {};
 	if (!start) return null;
 	return end && end !== start ? `PDF p. ${start}-${end}` : `PDF p. ${start}`;
 });
+
+// Per-(section, filter) save queue lives in WikiPane so navigating to another page mid-save
+// never drops the update, and back-to-back failed saves always roll back to the last
+// server-confirmed state.
+const tagSaveQueues = new Map();
+const tagSaveSeq = new Map();
+const tagConfirmed = new Map();
+
+function applySectionTags(section, filterName, values, chips) {
+	let updatedPageName = null;
+	for (const [docName, entry] of rendered.entries()) {
+		if (entry.section !== section) continue;
+		const nextEntry = {
+			...entry,
+			tags: { ...(entry.tags || {}), [filterName]: [...values] },
+		};
+		rendered.set(docName, nextEntry);
+		updatedPageName = docName;
+	}
+	if (loaded.value?.section === section) {
+		loaded.value = {
+			...loaded.value,
+			tags: { ...(loaded.value.tags || {}), [filterName]: [...values] },
+		};
+		updatedPageName ??= loaded.value.name;
+	}
+	if (updatedPageName) {
+		const others = (spaceTagMap.value[updatedPageName] || []).filter(
+			(tag) => tag.filter !== filterName
+		);
+		const merged = [...others, ...(chips || [])];
+		const nextMap = { ...spaceTagMap.value };
+		if (merged.length) nextMap[updatedPageName] = merged;
+		else delete nextMap[updatedPageName];
+		spaceTagMap.value = nextMap;
+	}
+}
+
+function snapshotSectionTags(section, filterName) {
+	let docName = null;
+	let values = [];
+	for (const [name, entry] of rendered.entries()) {
+		if (entry.section !== section) continue;
+		docName = name;
+		values = [...(entry.tags?.[filterName] || [])];
+		break;
+	}
+	if (!docName && loaded.value?.section === section) {
+		docName = loaded.value.name;
+		values = [...(loaded.value.tags?.[filterName] || [])];
+	}
+	const chips = docName
+		? (spaceTagMap.value[docName] || []).filter((tag) => tag.filter === filterName)
+		: [];
+	return { values, chips };
+}
+
+function saveSectionTags(section, filterName, values, chips) {
+	const key = `${section}:${filterName}`;
+	if (!tagConfirmed.has(key)) {
+		tagConfirmed.set(key, snapshotSectionTags(section, filterName));
+	}
+	const seq = (tagSaveSeq.get(key) || 0) + 1;
+	tagSaveSeq.set(key, seq);
+	applySectionTags(section, filterName, values, chips);
+
+	const run = (tagSaveQueues.get(key) || Promise.resolve())
+		.catch(() => {})
+		.then(async () => {
+			try {
+				await call("wikify.api.categories.set_values", {
+					doctype: "Source Section",
+					name: section,
+					filter: filterName,
+					values,
+				});
+				tagConfirmed.set(key, { values: [...values], chips: [...(chips || [])] });
+			} catch (error) {
+				if (tagSaveSeq.get(key) === seq) {
+					const fallback = tagConfirmed.get(key) || { values: [], chips: [] };
+					applySectionTags(section, filterName, fallback.values, fallback.chips);
+				}
+				toast.error(errorText(error, "Could not save tags"));
+			} finally {
+				if (tagSaveQueues.get(key) === run) {
+					tagSaveQueues.delete(key);
+					tagConfirmed.delete(key);
+				}
+			}
+		});
+	tagSaveQueues.set(key, run);
+	return run;
+}
 
 function onBodyClick(event) {
 	const href = event.target.closest("a")?.getAttribute("href");
@@ -252,38 +446,75 @@ function readTreeOpen() {
 					/>
 				</div>
 				<div ref="nav" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-10">
-					<div v-if="tree.loading && !tree.data" class="flex justify-center py-10">
+					<div v-if="treeLoading" class="flex justify-center py-10">
 						<LoadingIndicator class="size-4 text-ink-gray-5" />
+					</div>
+					<div
+						v-else-if="tree.error && !tree.data"
+						class="flex flex-col items-center gap-2 px-2 py-8 text-center"
+					>
+						<p class="text-sm text-ink-gray-6">Could not load pages</p>
+						<Button
+							variant="subtle"
+							size="sm"
+							label="Retry"
+							@click="
+								tree.reload();
+								loadSpaceTags();
+							"
+						/>
 					</div>
 					<button
 						v-for="node in nodes"
+						v-else
 						:key="node.name"
 						:data-page="node.name"
-						class="flex w-full items-center gap-2 rounded py-1.5 pr-2 text-left text-sm"
+						:aria-describedby="
+							pageTagCaption(node.name) ? `tree-tags-${node.name}` : undefined
+						"
+						class="flex min-h-[44px] w-full touch-manipulation select-none flex-col justify-center gap-0.5 rounded py-2 pr-2 text-left text-sm transition-colors lg:min-h-0 lg:py-1.5"
 						:class="
 							node.name === current
 								? 'bg-surface-gray-3 text-ink-gray-9'
-								: 'text-ink-gray-7 hover:bg-surface-gray-2 active:bg-surface-gray-3'
+								: 'text-ink-gray-7 active:bg-surface-gray-3 [@media(hover:hover)]:hover:bg-surface-gray-2'
 						"
 						:style="{ paddingLeft: `${0.5 + node.depth * 0.75}rem` }"
 						:aria-current="node.name === current ? 'page' : undefined"
 						@click="select(node.name)"
 					>
-						<span class="min-w-0 flex-1 truncate">{{ node.title }}</span>
+						<span class="flex w-full items-center gap-2">
+							<span class="min-w-0 flex-1 truncate">{{ node.title }}</span>
+							<span
+								v-if="spotSeverity[node.name]"
+								class="size-2 shrink-0 rounded-full"
+								:class="
+									spotSeverity[node.name] === 'blocks'
+										? 'bg-surface-red-6'
+										: 'bg-surface-amber-7'
+								"
+								:title="
+									spotSeverity[node.name] === 'blocks'
+										? 'Has spots that block publishing'
+										: 'Has spots to review'
+								"
+							/>
+							<span v-if="spotSeverity[node.name]" class="sr-only">
+								{{
+									spotSeverity[node.name] === "blocks"
+										? ", has spots that block publishing"
+										: ", has spots to review"
+								}}
+							</span>
+						</span>
 						<span
-							v-if="spotSeverity[node.name]"
-							class="size-2 shrink-0 rounded-full"
-							:class="
-								spotSeverity[node.name] === 'blocks'
-									? 'bg-surface-red-6'
-									: 'bg-surface-amber-7'
-							"
-							:title="
-								spotSeverity[node.name] === 'blocks'
-									? 'Has spots that block publishing'
-									: 'Has spots to review'
-							"
-						/>
+							v-if="pageTagCaption(node.name)"
+							:id="`tree-tags-${node.name}`"
+							class="block w-full truncate text-xs"
+							:class="node.name === current ? 'text-ink-gray-7' : 'text-ink-gray-6'"
+							:title="pageTagCaption(node.name)"
+						>
+							{{ pageTagCaption(node.name) }}
+						</span>
 					</button>
 				</div>
 			</nav>
@@ -333,6 +564,18 @@ function readTreeOpen() {
 					<div v-if="!shown && page.loading" class="flex justify-center py-10">
 						<LoadingIndicator class="size-5 text-ink-gray-5" />
 					</div>
+					<div
+						v-else-if="!shown && pageError"
+						class="flex flex-col items-center gap-3 py-12 text-center"
+					>
+						<p class="text-sm text-ink-gray-6">Could not load this page</p>
+						<Button
+							variant="subtle"
+							size="sm"
+							label="Retry"
+							@click="load(current)"
+						/>
+					</div>
 					<template v-else-if="shown">
 						<div class="space-y-2">
 							<div
@@ -356,12 +599,20 @@ function readTreeOpen() {
 									icon="lucide-arrow-up-right"
 									label="Open in Wiki"
 									tooltip="Open in Wiki"
-									:link="`/wiki-app/spaces/${wikiSpace}/page/${loaded.name}`"
+									:link="`/wiki-app/spaces/${wikiSpace}/page/${currentLoaded.name}`"
 								/>
 							</div>
 							<h1 class="text-3xl font-semibold text-ink-gray-9">
 								{{ shown.title }}
 							</h1>
+							<PageTagsBar
+								v-if="!fixPreview && currentLoaded?.section"
+								:key="currentLoaded.section"
+								:section="currentLoaded.section"
+								:tags="currentLoaded.tags"
+								:can-write="Boolean(currentLoaded.can_write)"
+								:on-save="saveSectionTags"
+							/>
 						</div>
 						<div
 							ref="body"

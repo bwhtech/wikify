@@ -9,8 +9,13 @@ from frappe.tests import IntegrationTestCase
 from wikify import categories
 from wikify.api import categories as categories_api
 from wikify.api import projects as projects_api
-from wikify.categories import PROJECT, get_values, set_values, values_of
-from wikify.patches.v1_6 import empty_campus_means_all, project_default_filters, seed_document_types
+from wikify.categories import PAGE_LEVEL, PROJECT, SECTION, get_values, set_values, values_of
+from wikify.patches.v1_6 import (
+	empty_campus_means_all,
+	project_default_filters,
+	seed_document_types,
+	seed_tags_filter,
+)
 from wikify.tests._projects import make_project, make_user
 
 
@@ -249,6 +254,134 @@ class TestProjectDefaults(CategoriesTestCase):
 		self.assertEqual(get_values([self.project], PROJECT), {self.project: self.defaults})
 
 
+class TestPageLevelTags(CategoriesTestCase):
+	def setUp(self):
+		super().setUp()
+		self.tags = make_filter("Tags", level=PAGE_LEVEL, allow_multiple=1, empty_label="Untagged")
+		self.hostel = make_value(self.tags, "Hostel")
+		self.fees = make_value(self.tags, "Fees")
+		self.sd = frappe.get_doc({"doctype": "Source Document", "title": "Handbook"}).insert(
+			ignore_permissions=True
+		)
+		frappe.db.set_value("Wikify Import", self.imp, "source_document", self.sd.name)
+		self.section = frappe.get_doc(
+			{
+				"doctype": "Source Section",
+				"source_document": self.sd.name,
+				"title": "Hostel Rules",
+				"markdown": "Curfew is 10 PM.",
+			}
+		).insert(ignore_permissions=True)
+
+	def test_section_holds_page_level_values_only(self):
+		set_values(self.section.name, self.tags, [self.hostel, self.fees], SECTION)
+		self.assertEqual(
+			get_values([self.section.name], SECTION),
+			{self.section.name: {self.tags: [self.hostel, self.fees]}},
+		)
+		with self.assertRaises(frappe.ValidationError):
+			set_values(self.section.name, self.department, [self.finance], SECTION)
+		with self.assertRaises(frappe.ValidationError):
+			set_values(self.imp, self.tags, [self.hostel])
+		with self.assertRaises(frappe.ValidationError):
+			set_values(self.project, self.tags, [self.hostel], PROJECT)
+
+	def test_section_permissions_follow_its_import(self):
+		set_values(self.section.name, self.tags, [self.hostel], SECTION)
+		user = make_user("section-tag-reader@example.com")
+		share(PROJECT, self.project, user, read=1)
+		share("Wikify Import", self.imp, user, read=1)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(user)
+
+		found = categories_api.get_values(SECTION, self.section.name)
+		self.assertEqual(found, {"can_write": False, "values": {self.tags: [self.hostel]}})
+		with self.assertRaises(frappe.PermissionError):
+			categories_api.set_values(SECTION, self.section.name, self.tags, [self.fees])
+
+		frappe.set_user("Administrator")
+		share("Wikify Import", self.imp, user, read=1, write=1)
+		frappe.set_user(user)
+		categories_api.set_values(SECTION, self.section.name, self.tags, [self.fees])
+		self.assertEqual(values_of(self.section.name, self.tags, SECTION), [self.fees])
+
+	def test_merge_remove_and_counts_work_for_page_tags(self):
+		tag = frappe.generate_hash(length=6)
+		space = frappe.get_doc(
+			{"doctype": "Wiki Space", "space_name": f"CountSpace {tag}", "route": f"count-{tag}"}
+		).insert(ignore_permissions=True)
+		wiki_one = frappe.get_doc(
+			{
+				"doctype": "Wiki Document",
+				"title": "Hostel Rules",
+				"wiki_space": space.name,
+				"parent_wiki_document": space.root_group,
+				"is_group": 0,
+				"content": "Curfew",
+			}
+		).insert(ignore_permissions=True)
+		wiki_two = frappe.get_doc(
+			{
+				"doctype": "Wiki Document",
+				"title": "Mess",
+				"wiki_space": space.name,
+				"parent_wiki_document": space.root_group,
+				"is_group": 0,
+				"content": "Breakfast",
+			}
+		).insert(ignore_permissions=True)
+		frappe.db.set_value("Source Section", self.section.name, "wiki_document", wiki_one.name)
+		second = frappe.get_doc(
+			{
+				"doctype": "Source Section",
+				"source_document": self.sd.name,
+				"title": "Mess",
+				"markdown": "Breakfast at 8 AM.",
+				"wiki_document": wiki_two.name,
+			}
+		).insert(ignore_permissions=True)
+		unbuilt = frappe.get_doc(
+			{
+				"doctype": "Source Section",
+				"source_document": self.sd.name,
+				"title": "Unbuilt Section",
+				"markdown": "Not generated yet.",
+			}
+		).insert(ignore_permissions=True)
+		excluded = frappe.get_doc(
+			{
+				"doctype": "Source Section",
+				"source_document": self.sd.name,
+				"title": "Excluded Section",
+				"markdown": "Hidden.",
+				"include_in_wiki": 0,
+				"wiki_document": wiki_two.name,
+			}
+		).insert(ignore_permissions=True)
+		set_values(self.section.name, self.tags, [self.hostel, self.fees], SECTION)
+		set_values(second.name, self.tags, [self.fees], SECTION)
+		set_values(unbuilt.name, self.tags, [self.hostel], SECTION)
+		set_values(excluded.name, self.tags, [self.hostel], SECTION)
+
+		filters = categories_api.get_filters(with_counts=True)
+		tag_filter = next(f for f in filters if f["name"] == self.tags)
+		counts = {v["name"]: v["documents"] for v in tag_filter["values"]}
+		self.assertEqual(counts, {self.hostel: 1, self.fees: 2})
+
+		categories_api.merge(self.fees, self.hostel)
+		self.assertEqual(values_of(self.section.name, self.tags, SECTION), [self.hostel])
+		self.assertEqual(values_of(second.name, self.tags, SECTION), [self.hostel])
+
+		categories_api.remove(self.hostel)
+		self.assertEqual(values_of(self.section.name, self.tags, SECTION), [])
+
+	def test_page_filter_never_sets_project_defaults(self):
+		doc = frappe.get_doc("Wikify Filter", self.tags)
+		doc.set_on_project = 1
+		doc.save()
+		self.assertEqual(doc.set_on_project, 0)
+
+
 class TestValueAdmin(CategoriesTestCase):
 	def test_merge_moves_links_once_and_deletes_the_value(self):
 		other = make_import(self.project)
@@ -352,23 +485,50 @@ class TestFilterAdmin(CategoriesTestCase):
 
 
 class TestSeedFilters(IntegrationTestCase):
-	def test_seeds_four_filters_only_when_empty(self):
+	def test_seeds_five_filters_only_when_empty(self):
 		frappe.db.delete("Wikify Filter")
 		categories.seed_filters()
 		categories.seed_filters()
 
 		filters = frappe.get_all(
 			"Wikify Filter",
-			fields=["label", "allow_multiple", "empty_label", "empty_means_all", "set_on_project"],
+			fields=["label", "level", "allow_multiple", "empty_label", "empty_means_all", "set_on_project"],
 			order_by="sort_order asc",
 		)
 		self.assertEqual(
-			[row.label for row in filters], ["Department", "Campus", "Category", "Document type"]
+			[row.label for row in filters], ["Department", "Campus", "Category", "Document type", "Tags"]
 		)
-		self.assertEqual([row.allow_multiple for row in filters], [0, 1, 1, 0])
+		self.assertEqual(
+			[row.level for row in filters], ["Document", "Document", "Document", "Document", "Page"]
+		)
+		self.assertEqual([row.allow_multiple for row in filters], [0, 1, 1, 0, 1])
 		self.assertEqual(filters[1].empty_label, "All campuses")
-		self.assertEqual([row.empty_means_all for row in filters], [0, 1, 0, 0])
-		self.assertEqual([row.set_on_project for row in filters], [1, 1, 0, 0])
+		self.assertEqual(filters[4].empty_label, "Untagged")
+		self.assertEqual([row.empty_means_all for row in filters], [0, 1, 0, 0, 0])
+		self.assertEqual([row.set_on_project for row in filters], [1, 1, 0, 0, 0])
+
+	def test_patch_adds_tags_filter_once_on_existing_site(self):
+		frappe.db.delete("Wikify Filter")
+		categories.seed_filters()
+		frappe.db.delete("Wikify Filter", {"name": "Tags"})
+
+		seed_tags_filter.execute()
+		seed_tags_filter.execute()
+
+		tags = frappe.get_all("Wikify Filter", filters={"level": PAGE_LEVEL}, fields=["name", "sort_order"])
+		self.assertEqual([row.name for row in tags], ["Tags"])
+		self.assertEqual(tags[0].sort_order, 5)
+
+	def test_patch_uses_fallback_name_when_document_tags_filter_exists(self):
+		frappe.db.delete("Wikify Filter")
+		categories.seed_filters()
+		frappe.db.delete("Wikify Filter", {"name": "Tags"})
+		frappe.get_doc({"doctype": "Wikify Filter", "label": "Tags", "level": "Document"}).insert()
+
+		seed_tags_filter.execute()
+
+		page_filters = frappe.get_all("Wikify Filter", filters={"level": PAGE_LEVEL}, pluck="name")
+		self.assertEqual(page_filters, ["Page tags"])
 
 	def test_patch_turns_empty_means_all_on_for_the_seeded_campus_only(self):
 		frappe.db.delete("Wikify Filter")

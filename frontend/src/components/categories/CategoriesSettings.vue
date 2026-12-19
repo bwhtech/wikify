@@ -24,6 +24,7 @@ const ICONS = [
 	["Building", "lucide-building-2"],
 	["Map pin", "lucide-map-pin"],
 	["Tag", "lucide-tag"],
+	["Tags", "lucide-tags"],
 	["File", "lucide-file-text"],
 	["Book", "lucide-book-open"],
 	["Users", "lucide-users"],
@@ -75,8 +76,12 @@ const columns = computed(() =>
 	isMobile.value ? ["minmax(0,1fr)", "5rem", "2.5rem"] : ["minmax(0,1fr)", "6rem", "2.5rem"]
 );
 const lower = (text) => text.toLowerCase();
+const isPageFilter = computed(() => active.value?.level === "Page");
 const projectNote = (text) => (active.value.set_on_project ? ` ${text}` : "");
-const documents = (count) => `${count} ${count === 1 ? "document" : "documents"}`;
+const itemLabel = (count) => {
+	const singular = isPageFilter.value ? "page" : "document";
+	return `${count} ${count === 1 ? singular : `${singular}s`}`;
+};
 
 const changed = ref(null);
 
@@ -120,16 +125,18 @@ function merge(value) {
 		toast.info(`${filterLabel(value.filter)} has no other value to merge into.`);
 		return;
 	}
+	const singular = isPageFilter.value ? "page" : "document";
+	const plural = isPageFilter.value ? "pages" : "documents";
 	dialog.prompt({
 		title: `Merge ${value.label}`,
 		message:
 			(value.documents
 				? `${
 						value.documents === 1
-							? "Its document moves"
-							: `Its ${value.documents} documents move`
+							? `Its ${singular} moves`
+							: `Its ${value.documents} ${plural} move`
 				  } to the value you pick. Then ${value.label} is removed.`
-				: `No document uses ${value.label}, so it is just removed.`) +
+				: `No ${singular} uses ${value.label}, so it is just removed.`) +
 			projectNote("Project defaults move too."),
 		fields: [
 			{
@@ -150,12 +157,13 @@ function merge(value) {
 }
 
 function remove(value) {
+	const singular = isPageFilter.value ? "page" : "document";
 	dialog.danger({
 		title: `Remove ${value.label}?`,
 		message:
 			(value.documents
-				? `It is taken off ${documents(value.documents)}. No document is deleted.`
-				: "No document uses it.") +
+				? `It is taken off ${itemLabel(value.documents)}. No ${singular} is deleted.`
+				: `No ${singular} uses it.`) +
 			projectNote("Projects that use it as a default lose it."),
 		confirmLabel: "Remove",
 		onConfirm: () => run("remove", { category: value.name }),
@@ -174,73 +182,79 @@ function addValue() {
 
 function editFilter() {
 	const filter = active.value;
+	const target = filter.level === "Page" ? "page" : "document";
 	const icons = ICONS.some((icon) => icon.value === filter.icon)
 		? ICONS
 		: [{ label: filter.icon, value: filter.icon, icon: filter.icon }, ...ICONS];
+	const fields = [
+		{ name: "label", label: "Name", required: true, defaultValue: filter.label },
+		{
+			name: "icon",
+			label: "Icon",
+			type: "combobox",
+			options: icons,
+			defaultValue: filter.icon,
+		},
+		{
+			name: "description",
+			label: "Description",
+			type: "textarea",
+			defaultValue: filter.description || "",
+		},
+		{
+			name: "allow_multiple",
+			label: `More than one value per ${target}`,
+			type: "checkbox",
+			defaultValue: Boolean(filter.allow_multiple),
+		},
+		{
+			name: "show_in_list",
+			label: "Show as a column in the Home list",
+			type: "checkbox",
+			defaultValue: Boolean(filter.show_in_list),
+		},
+		{
+			name: "show_in_numbers",
+			label: "Show a count at the top of Home",
+			type: "checkbox",
+			defaultValue: Boolean(filter.show_in_numbers),
+		},
+		{
+			name: "plural_label",
+			label: "Plural name",
+			description: "Used in the counts at the top of Home.",
+			defaultValue: filter.plural_label,
+		},
+		{
+			name: "empty_label",
+			label: `Label when a ${target} has none`,
+			placeholder: "Not set",
+			defaultValue: filter.empty_label,
+		},
+		{
+			name: "empty_means_all",
+			label: `A ${target} with no value matches every value`,
+			type: "checkbox",
+			defaultValue: Boolean(filter.empty_means_all),
+		},
+	];
+	if (filter.level !== "Page") {
+		fields.push({
+			name: "set_on_project",
+			label: "Set a default on each project",
+			type: "checkbox",
+			defaultValue: Boolean(filter.set_on_project),
+		});
+	}
 	dialog.prompt({
 		title: `Edit ${filter.label}`,
 		size: "lg",
-		fields: [
-			{ name: "label", label: "Name", required: true, defaultValue: filter.label },
-			{
-				name: "icon",
-				label: "Icon",
-				type: "combobox",
-				options: icons,
-				defaultValue: filter.icon,
-			},
-			{
-				name: "description",
-				label: "Description",
-				type: "textarea",
-				defaultValue: filter.description || "",
-			},
-			{
-				name: "allow_multiple",
-				label: "More than one value per document",
-				type: "checkbox",
-				defaultValue: Boolean(filter.allow_multiple),
-			},
-			{
-				name: "show_in_list",
-				label: "Show as a column in the Home list",
-				type: "checkbox",
-				defaultValue: Boolean(filter.show_in_list),
-			},
-			{
-				name: "show_in_numbers",
-				label: "Show a count at the top of Home",
-				type: "checkbox",
-				defaultValue: Boolean(filter.show_in_numbers),
-			},
-			{
-				name: "plural_label",
-				label: "Plural name",
-				description: "Used in the counts at the top of Home.",
-				defaultValue: filter.plural_label,
-			},
-			{
-				name: "empty_label",
-				label: "Label when a document has none",
-				placeholder: "Not set",
-				defaultValue: filter.empty_label,
-			},
-			{
-				name: "empty_means_all",
-				label: "A document with no value matches every value",
-				type: "checkbox",
-				defaultValue: Boolean(filter.empty_means_all),
-			},
-			{
-				name: "set_on_project",
-				label: "Set a default on each project",
-				type: "checkbox",
-				defaultValue: Boolean(filter.set_on_project),
-			},
-		],
+		fields,
 		confirmLabel: "Save",
 		onConfirm: async ({ values }) => {
-			for (const flag of FLAGS) values[flag] = values[flag] ? 1 : 0;
+			for (const flag of FLAGS) {
+				if (flag in values) values[flag] = values[flag] ? 1 : 0;
+			}
 			activeName.value = await run("save_filter", { name: filter.name, values });
 		},
 	});
@@ -409,7 +423,9 @@ const actions = (value) => [
 					<List :columns="columns" :row-height="44">
 						<ListHeader>
 							<ListHeaderCell>Name</ListHeaderCell>
-							<ListHeaderCell class="justify-end">Documents</ListHeaderCell>
+							<ListHeaderCell class="justify-end">{{
+								isPageFilter ? "Pages" : "Documents"
+							}}</ListHeaderCell>
 							<ListHeaderCell />
 						</ListHeader>
 						<ListRows :items="rows" row-key="name" v-slot="{ item }">

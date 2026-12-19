@@ -75,5 +75,24 @@ const shown = (rows) => (showAll.value ? rows : rows.slice(0, FIRST));
 				@click="showAll = true"
 			/>
 		</template>
+		<template v-else-if="detail.type === 'tags'">
+			<p class="mb-2.5 text-sm text-ink-gray-6">
+				Tags applied to sections during import<template v-if="detail.created"
+					>, including {{ plural(detail.created, "new tag") }}</template
+				>.
+			</p>
+			<div class="flex flex-wrap gap-1.5">
+				<span
+					v-for="tag in detail.tags"
+					:key="tag.label"
+					class="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full bg-surface-gray-2 px-2.5 text-xs font-medium text-ink-gray-8"
+				>
+					<span class="min-w-0 truncate">{{ tag.label }}</span>
+					<span v-if="tag.count > 1" class="shrink-0 tabular-nums text-ink-gray-6">{{
+						tag.count
+					}}</span>
+				</span>
+			</div>
+		</template>
 	</div>
 </template>

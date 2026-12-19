@@ -10,7 +10,7 @@ const emit = defineEmits(["retry", "show-raw"]);
 const STEPS = [
 	{ label: "Read the pages", match: /^(Queued|Parsing|Removing)/ },
 	{ label: "Improve the pages", match: /^Improv/ },
-	{ label: "Split into sections", match: /^Building section/ },
+	{ label: "Split into sections", match: /^(Building section|Tagging)/ },
 	{ label: "Build the wiki", match: /^(Building wiki|Preparing wiki|Resolving)/ },
 ];
 // The job stamps started_at as it begins; until then no step is running.
