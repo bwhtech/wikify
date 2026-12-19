@@ -419,7 +419,11 @@ class TestTagDocument(IntegrationTestCase):
 		self.assertEqual(tags_step["summary"], "2 tags · 1 new")
 		self.assertEqual(
 			tags_step["detail"],
-			{"type": "tags", "created": 1, "tags": [{"label": "Hostel", "count": 2}, {"label": "Library", "count": 1}]},
+			{
+				"type": "tags",
+				"created": 1,
+				"tags": [{"label": "Hostel", "count": 2}, {"label": "Library", "count": 1}],
+			},
 		)
 
 		# Running state shows Tagging sections before tags.done arrives.
@@ -443,7 +447,9 @@ class TestTagDocument(IntegrationTestCase):
 			},
 			entries[4],
 		]
-		warned = activity.fold(err_entries, activity.Context(user="Administrator", now=now, status="In Review"))
+		warned = activity.fold(
+			err_entries, activity.Context(user="Administrator", now=now, status="In Review")
+		)
 		self.assertEqual(warned[0]["steps"][3]["status"], "warn")
 		self.assertEqual(warned[0]["steps"][3]["title"], "Could not tag sections")
 		self.assertEqual(warned[0]["steps"][3]["note"], "Provider timeout")

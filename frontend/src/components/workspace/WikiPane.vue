@@ -97,7 +97,8 @@ function pageTagCaption(wikiDocName) {
 }
 
 const treeLoading = computed(
-	() => (tree.loading && !tree.data) || (!tagsReady.value && spaceTags.loading && !spaceTags.data)
+	() =>
+		(tree.loading && !tree.data) || (!tagsReady.value && spaceTags.loading && !spaceTags.data)
 );
 
 // When an admin renames, merges, or removes a page tag in Settings, refresh cached page
@@ -253,9 +254,7 @@ watch(current, async (name) => {
 		?.scrollIntoView({ block: "nearest" });
 });
 
-const currentLoaded = computed(() =>
-	loaded.value?.name === current.value ? loaded.value : null
-);
+const currentLoaded = computed(() => (loaded.value?.name === current.value ? loaded.value : null));
 const fixPreview = computed(() =>
 	props.preview?.wiki_document === current.value ? props.preview : null
 );
@@ -569,12 +568,7 @@ function readTreeOpen() {
 						class="flex flex-col items-center gap-3 py-12 text-center"
 					>
 						<p class="text-sm text-ink-gray-6">Could not load this page</p>
-						<Button
-							variant="subtle"
-							size="sm"
-							label="Retry"
-							@click="load(current)"
-						/>
+						<Button variant="subtle" size="sm" label="Retry" @click="load(current)" />
 					</div>
 					<template v-else-if="shown">
 						<div class="space-y-2">

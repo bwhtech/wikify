@@ -36,7 +36,9 @@ const varyingDocColumns = computed(() => {
 	if (props.pages.length <= 1) return [];
 	return columns.value.filter((group) => {
 		if (group.level === "Page") return false;
-		const distinct = new Set(props.pages.map((page) => valuesText(page, group)).filter(Boolean));
+		const distinct = new Set(
+			props.pages.map((page) => valuesText(page, group)).filter(Boolean)
+		);
 		return distinct.size > 1;
 	});
 });
@@ -246,7 +248,9 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 									</Badge>
 									<Badge
 										v-if="visibleRowTags(item.values[group.key]).overflow > 0"
-										:label="`+${visibleRowTags(item.values[group.key]).overflow}`"
+										:label="`+${
+											visibleRowTags(item.values[group.key]).overflow
+										}`"
 										theme="gray"
 										variant="subtle"
 										size="md"
@@ -262,7 +266,9 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 							<span
 								v-if="valuesText(item, group)"
 								class="truncate text-sm"
-								:class="isEmpty(item, group) ? 'text-ink-gray-6' : 'text-ink-gray-7'"
+								:class="
+									isEmpty(item, group) ? 'text-ink-gray-6' : 'text-ink-gray-7'
+								"
 								:title="valuesText(item, group)"
 							>
 								{{ valuesText(item, group) }}

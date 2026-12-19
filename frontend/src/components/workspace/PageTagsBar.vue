@@ -181,7 +181,9 @@ function pickedChips(filter) {
 function hasExactMatch(filter, query) {
 	const needle = (query || "").trim().toLowerCase();
 	if (!needle) return false;
-	return (filter.values || []).some((value) => (value.label || "").trim().toLowerCase() === needle);
+	return (filter.values || []).some(
+		(value) => (value.label || "").trim().toLowerCase() === needle
+	);
 }
 
 function hasMatchingOption(filter, query) {
@@ -235,7 +237,7 @@ async function removeChip(filter, categoryName, index) {
 	const removeButtons = container
 		? [...container.querySelectorAll(".page-tag-remove")].filter(
 				(el) => el.offsetParent !== null
-			)
+		  )
 		: [];
 	if (removeButtons.length) {
 		const target = removeButtons[Math.min(index, removeButtons.length - 1)];
@@ -402,10 +404,10 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 										isMenuOpen
 											? 'bg-surface-gray-3 text-ink-gray-9'
 											: pickedChips(filter).length && isCoarse
-												? 'bg-surface-gray-2 text-ink-gray-7'
-												: pickedChips(filter).length
-													? 'text-ink-gray-6'
-													: '',
+											? 'bg-surface-gray-2 text-ink-gray-7'
+											: pickedChips(filter).length
+											? 'text-ink-gray-6'
+											: '',
 									]"
 								>
 									<LoadingIndicator
@@ -495,10 +497,10 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 										isMenuOpen
 											? 'bg-surface-gray-3 text-ink-gray-9'
 											: pickedChips(filter).length && isCoarse
-												? 'bg-surface-gray-2 text-ink-gray-7'
-												: pickedChips(filter).length
-													? 'text-ink-gray-6'
-													: '',
+											? 'bg-surface-gray-2 text-ink-gray-7'
+											: pickedChips(filter).length
+											? 'text-ink-gray-6'
+											: '',
 									]"
 								>
 									<LoadingIndicator
@@ -608,8 +610,7 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 }
 
 .tag-chip-enter-active {
-	transition:
-		opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
+	transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
 		transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 .tag-chip-leave-active {
