@@ -12,13 +12,29 @@ const columns = computed(() =>
 	props.groups.filter((group) => group.show_in_list && group.selected.length !== 1)
 );
 
-function badges(page) {
-	return columns.value.flatMap((group) => {
-		const labels = (page.values[group.key] || []).map((value) => value.label);
-		if (!labels.length && !group.empty_label) return [];
-		const label = labels.join(", ") || group.empty_label;
-		return [{ key: group.key, label, icon: group.icon, empty: !labels.length }];
-	});
+function metaText(page) {
+	return columns.value
+		.filter((group) => group.level !== "Page")
+		.map((group) => (page.values[group.key] || []).map((value) => value.label).join(", "))
+		.filter(Boolean)
+		.join(" · ");
+}
+
+function pageTags(page) {
+	return columns.value
+		.filter((group) => group.level === "Page")
+		.flatMap((group) =>
+			(page.values[group.key] || []).map((value) => ({
+				key: `${group.key}:${value.name}`,
+				label: value.label,
+			}))
+		);
+}
+
+function tagsTitle(page) {
+	return pageTags(page)
+		.map((tag) => tag.label)
+		.join(", ");
 }
 </script>
 
@@ -52,13 +68,13 @@ function badges(page) {
 				<p class="line-clamp-2 text-base-medium text-ink-gray-9" :title="page.title">
 					{{ page.title }}
 				</p>
-				<div class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5">
+				<div class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-6">
 					<span class="lucide-file-text size-3.5 shrink-0" aria-hidden="true" />
 					<span class="truncate" :title="page.import.title">{{
 						page.import.title
 					}}</span>
 					<span
-						class="shrink-0"
+						class="shrink-0 tabular-nums"
 						:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
 					>
 						· {{ dayjsLocal(page.modified).fromNow() }}
@@ -68,26 +84,38 @@ function badges(page) {
 					{{ page.excerpt }}
 				</p>
 			</div>
-			<div class="mt-auto flex min-w-0 flex-wrap gap-1.5">
-				<Badge
-					v-for="badge in badges(page)"
-					:key="badge.key"
-					theme="gray"
-					:variant="badge.empty ? 'outline' : 'subtle'"
-					class="max-w-full"
-					:title="badge.label"
+			<div v-if="metaText(page) || pageTags(page).length" class="mt-auto space-y-1.5">
+				<p
+					v-if="metaText(page)"
+					class="truncate text-xs text-ink-gray-6"
+					:title="metaText(page)"
 				>
-					<template #prefix>
-						<span
-							:class="[badge.icon, { 'text-ink-gray-5': badge.empty }]"
-							class="size-3 shrink-0"
-							aria-hidden="true"
-						/>
-					</template>
-					<span class="truncate" :class="{ 'text-ink-gray-5': badge.empty }">{{
-						badge.label
-					}}</span>
-				</Badge>
+					{{ metaText(page) }}
+				</p>
+				<div
+					v-if="pageTags(page).length"
+					class="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden"
+					:title="tagsTitle(page)"
+				>
+					<Badge
+						v-for="tag in pageTags(page).slice(0, 2)"
+						:key="tag.key"
+						theme="gray"
+						variant="subtle"
+						size="md"
+						class="min-w-0 max-w-full"
+					>
+						<span class="truncate">{{ tag.label }}</span>
+					</Badge>
+					<Badge
+						v-if="pageTags(page).length > 2"
+						:label="`+${pageTags(page).length - 2}`"
+						theme="gray"
+						variant="subtle"
+						size="md"
+						class="shrink-0 tabular-nums"
+					/>
+				</div>
 			</div>
 		</a>
 	</div>

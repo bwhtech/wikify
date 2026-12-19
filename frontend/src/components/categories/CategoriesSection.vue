@@ -1,13 +1,14 @@
 <script setup>
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { toast, useCall } from "frappe-ui";
 import CategoryField from "@/components/categories/CategoryField.vue";
-import { useCategoryFilters } from "@/data/categoryFilters";
+import { documentFilters, useCategoryFilters } from "@/data/categoryFilters";
 import { errorText } from "@/utils/format";
 
 const props = defineProps({ importName: { type: String, required: true } });
 
 const filters = useCategoryFilters();
+const docFilters = computed(() => documentFilters(filters.data));
 const current = useCall({
 	url: "/api/v2/method/wikify.api.categories.get_values",
 	method: "GET",
@@ -21,9 +22,9 @@ const setValues = useCall({
 
 const selected = ref({});
 watch(
-	[() => filters.data, () => current.data],
+	[docFilters, () => current.data],
 	([list, data]) => {
-		if (!list || !data) return;
+		if (!list.length || !data) return;
 		selected.value = Object.fromEntries(
 			list.map((filter) => [filter.name, [...(data.values[filter.name] || [])]])
 		);
@@ -44,11 +45,11 @@ async function commit(filter, values) {
 </script>
 
 <template>
-	<section v-if="filters.data?.length" aria-labelledby="categories-heading">
+	<section v-if="docFilters.length" aria-labelledby="categories-heading">
 		<h2 id="categories-heading" class="mb-4 text-base-semibold text-ink-gray-8">Details</h2>
 		<div v-if="current.data" class="grid gap-x-6 gap-y-5 sm:grid-cols-2">
 			<CategoryField
-				v-for="filter in filters.data"
+				v-for="filter in docFilters"
 				:key="filter.name"
 				v-model="selected[filter.name]"
 				:filter="filter"

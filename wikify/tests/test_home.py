@@ -5,9 +5,9 @@ import frappe
 from frappe.share import add as share
 
 from wikify.api.home import excerpt, get_home
-from wikify.categories import set_values
+from wikify.categories import PAGE_LEVEL, SECTION, set_values
 from wikify.tests._projects import make_project, make_user
-from wikify.tests.test_categories import CategoriesTestCase, make_import
+from wikify.tests.test_categories import CategoriesTestCase, make_filter, make_import, make_value
 
 
 def add_page(space: str, parent: str, title: str, published: int = 1, is_group: int = 0) -> str:
@@ -170,3 +170,97 @@ class TestHome(CategoriesTestCase):
 		self.assertEqual({page["import"]["name"] for page in result["pages"]}, {self.other_imp})
 		self.assertEqual(self.number(result, "pages")["total"], 2)
 		self.assertEqual([option["name"] for option in result["groups"][0]["options"]], [self.other_project])
+
+	def test_page_level_tags_filter_individual_wiki_pages_within_a_document(self):
+		tags = make_filter("Tags", level=PAGE_LEVEL, allow_multiple=1, show_in_list=1, empty_label="Untagged")
+		billing = make_value(tags, "Billing")
+		aid = make_value(tags, "Financial Aid")
+		housing = make_value(tags, "Housing")
+
+		source_one = frappe.db.get_value("Wikify Import", self.imp, "source_document")
+		source_two = frappe.db.get_value("Wikify Import", self.other_imp, "source_document")
+		pages_one = {
+			row["title"]: row["name"] for row in self.home()["pages"] if row["import"]["name"] == self.imp
+		}
+		pages_two = {
+			row["title"]: row["name"]
+			for row in self.home()["pages"]
+			if row["import"]["name"] == self.other_imp
+		}
+
+		def link_section(source: str, wiki_doc: str, title: str, tag_ids: list[str]) -> None:
+			sec = frappe.get_doc(
+				{
+					"doctype": "Source Section",
+					"source_document": source,
+					"title": title,
+					"markdown": title,
+					"wiki_document": wiki_doc,
+				}
+			).insert(ignore_permissions=True)
+			set_values(sec.name, tags, tag_ids, SECTION)
+
+		link_section(source_one, pages_one["Fees"], "Fees", [billing])
+		link_section(source_one, pages_one["Refund policy"], "Refund policy", [billing, aid])
+		link_section(source_one, pages_one["Scholarships"], "Scholarships", [aid])
+		link_section(source_two, pages_two["Hostel rules"], "Hostel rules", [housing])
+
+		tag_key = self.key(tags)
+		result = self.home(**{tag_key: [billing]})
+		self.assertEqual({page["title"] for page in result["pages"]}, {"Fees", "Refund policy"})
+		self.assertEqual(self.number(result, "pages")["value"], 2)
+		self.assertEqual(self.number(result, "documents")["value"], 1)
+		self.assertEqual(self.option(result, self.key(self.department), self.finance)["count"], 2)
+		self.assertEqual(self.option(result, self.key(self.department), self.academic)["count"], 0)
+		self.assertEqual(self.option(result, tag_key, billing)["count"], 2)
+		self.assertEqual(self.option(result, tag_key, aid)["count"], 2)
+		self.assertEqual(self.option(result, tag_key, housing)["count"], 1)
+
+		# OR within Tags + AND across Department and Tags
+		combined = self.home(**{tag_key: [aid, housing], self.key(self.department): [self.academic]})
+		self.assertEqual([page["title"] for page in combined["pages"]], ["Hostel rules"])
+		self.assertEqual(
+			[v["name"] for v in combined["pages"][0]["values"][tag_key]],
+			[housing],
+		)
+
+	def test_page_level_tags_work_on_group_overview_pages(self):
+		tags = make_filter("Tags", level=PAGE_LEVEL, allow_multiple=1, show_in_list=1)
+		housing = make_value(tags, "Housing")
+		source = frappe.db.get_value("Wikify Import", self.other_imp, "source_document")
+		root = frappe.db.get_value("Source Document", source, "wiki_root_group")
+
+		group_wiki = add_page(self.space.name, root, "Hostel Chapter", published=1, is_group=1)
+		group_sec = frappe.get_doc(
+			{
+				"doctype": "Source Section",
+				"source_document": source,
+				"title": "Hostel Chapter",
+				"is_group": 1,
+				"markdown": "Overview of hostel life.",
+				"wiki_document": group_wiki,
+			}
+		).insert(ignore_permissions=True)
+		overview_wiki = (
+			frappe.get_doc(
+				{
+					"doctype": "Wiki Document",
+					"title": "Overview",
+					"wiki_space": self.space.name,
+					"parent_wiki_document": group_wiki,
+					"is_group": 0,
+					"is_published": 1,
+					"route": f"{self.space.route}/overview-{group_sec.name}",
+					"slug": f"overview-{group_sec.name}",
+					"content": "Overview of hostel life.",
+				}
+			)
+			.insert(ignore_permissions=True)
+			.name
+		)
+		set_values(group_sec.name, tags, [housing], SECTION)
+
+		tag_key = self.key(tags)
+		result = self.home(**{tag_key: [housing]})
+		self.assertEqual([page["name"] for page in result["pages"]], [overview_wiki])
+		self.assertEqual([v["name"] for v in result["pages"][0]["values"][tag_key]], [housing])

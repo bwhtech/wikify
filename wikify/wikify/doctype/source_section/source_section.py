@@ -25,4 +25,5 @@ class SourceSection(NestedSet):
 
 		frappe.db.delete("Section Reference", {"from_section": self.name})
 		frappe.db.delete("Section Reference", {"to_section": self.name})
+		frappe.db.delete("Wikify Category Link", {"parenttype": "Source Section", "parent": self.name})
 		super().on_trash(allow_root_deletion)
