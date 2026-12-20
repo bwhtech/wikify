@@ -353,6 +353,14 @@ def replace_sections(source_document: str, sections) -> int:
 	frappe.db.savepoint(save_point)
 	with events.suspended_indexing():
 		try:
+			old_sections = frappe.get_all(
+				"Source Section", filters={"source_document": source_document}, pluck="name"
+			)
+			if old_sections:
+				frappe.db.delete(
+					"Wikify Category Link",
+					{"parenttype": "Source Section", "parent": ["in", old_sections]},
+				)
 			frappe.db.delete("Source Section", {"source_document": source_document})
 			for idx, sec in enumerate(sections):
 				parent_index = parent_indexes[idx]
@@ -388,6 +396,18 @@ def replace_sections(source_document: str, sections) -> int:
 
 	extract_references(source_document)
 	return len(sections)
+
+
+def get_sections_to_tag(source_document: str) -> list[dict]:
+	"""Content-bearing sections of a document (leaves and groups with their own body),
+	in reading order."""
+	rows = frappe.get_all(
+		"Source Section",
+		filters={"source_document": source_document},
+		fields=["name", "title", "hierarchy_path", "markdown", "is_group"],
+		order_by="lft asc",
+	)
+	return [row for row in rows if not row.is_group or (row.markdown or "").strip()]
 
 
 def get_sections_for_wiki(source_document: str) -> list[dict]:

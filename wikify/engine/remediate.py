@@ -280,6 +280,16 @@ def remediate_pdf(  # noqa: C901
 			if progress_cb:
 				progress_cb(i + 1, total)
 
+	if not adopt:
+		store.add_document_cost(source_document, doc_cost)
+		return {
+			"targets": total,
+			"adopted": 0,
+			"canonical_mean": frappe.db.get_value("Source Document", source_document, "canonical_mean"),
+			"sections": frappe.db.count("Source Section", {"source_document": source_document}),
+			"cost": round(doc_cost, 6),
+		}
+
 	with events.suspended_indexing():
 		for p in pages:
 			pno = p["page_no"]

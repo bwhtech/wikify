@@ -183,6 +183,20 @@ class TestRemediatePipeline(IntegrationTestCase):
 		before = frappe.get_all("Source Page", {"source_document": sd}, fields, order_by="page_no")
 		self.assertTrue(all("vlm failed" in page.remediation_notes for page in before))
 
+		# Tag a section and attach a wiki_document to verify adopt=False preserves both.
+		from wikify import categories
+
+		categories.seed_tags_filter()
+		tag_filter = categories.page_tag_filter()
+		tag_id, _ = categories.ensure_value(tag_filter, f"KeepTag-{frappe.generate_hash(length=6)}")
+		sections_before = frappe.get_all(
+			"Source Section", {"source_document": sd}, ["name", "wiki_document"], order_by="lft asc"
+		)
+		self.assertTrue(sections_before)
+		first_sec = sections_before[0].name
+		frappe.db.set_value("Source Section", first_sec, "wiki_document", "DUMMY-WIKI-DOC")
+		categories.set_values(first_sec, tag_filter, [tag_id], categories.SECTION)
+
 		with (
 			patch("wikify.engine.llm.has_openrouter", return_value=True),
 			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
@@ -192,6 +206,12 @@ class TestRemediatePipeline(IntegrationTestCase):
 			result = remediate_pdf(sd, path, scope="failed", adopt=False)
 
 		self.assertEqual(result["targets"], len(before))
+		sections_after = frappe.get_all(
+			"Source Section", {"source_document": sd}, ["name", "wiki_document"], order_by="lft asc"
+		)
+		self.assertEqual([s.name for s in sections_after], [s.name for s in sections_before])
+		self.assertEqual(sections_after[0].wiki_document, "DUMMY-WIKI-DOC")
+		self.assertEqual(categories.values_of(first_sec, tag_filter, categories.SECTION), [tag_id])
 		after = frappe.get_all(
 			"Source Page",
 			{"source_document": sd},

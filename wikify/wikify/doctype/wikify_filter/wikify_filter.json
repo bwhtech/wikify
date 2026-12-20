@@ -12,6 +12,7 @@
   "sort_order",
   "description",
   "options_section",
+  "level",
   "allow_multiple",
   "show_in_list",
   "show_in_numbers",
@@ -57,6 +58,13 @@
    "label": "Options"
   },
   {
+   "default": "Document",
+   "fieldname": "level",
+   "fieldtype": "Select",
+   "label": "Applies To",
+   "options": "Document\nPage"
+  },
+  {
    "default": "0",
    "fieldname": "allow_multiple",
    "fieldtype": "Check",
@@ -94,7 +102,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-18 12:00:00",
+ "modified": "2026-12-18 13:00:00",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Filter",

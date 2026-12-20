@@ -21,6 +21,7 @@
   "markdown",
   "lint_issues",
   "wiki_document",
+  "categories",
   "lft",
   "rgt",
   "old_parent"
@@ -129,6 +130,12 @@
    "read_only": 1
   },
   {
+   "fieldname": "categories",
+   "fieldtype": "Table",
+   "label": "Tags",
+   "options": "Wikify Category Link"
+  },
+  {
    "fieldname": "lft",
    "fieldtype": "Int",
    "hidden": 1,
@@ -158,7 +165,7 @@
  "index_web_pages_for_search": 1,
  "is_tree": 1,
  "links": [],
- "modified": "2026-12-08 12:00:00.000000",
+ "modified": "2026-12-18 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Source Section",

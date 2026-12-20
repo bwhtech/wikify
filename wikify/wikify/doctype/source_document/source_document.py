@@ -23,6 +23,11 @@ class SourceDocument(Document):
 			else []
 		)
 
+		sections = frappe.get_all("Source Section", filters={"source_document": self.name}, pluck="name")
+		if sections:
+			frappe.db.delete(
+				"Wikify Category Link", {"parenttype": "Source Section", "parent": ["in", sections]}
+			)
 		frappe.db.delete("Section Reference", {"source_document": self.name})
 		frappe.db.delete("Wikify Review Decision", {"source_document": self.name})
 		frappe.db.delete("Source Section", {"source_document": self.name})

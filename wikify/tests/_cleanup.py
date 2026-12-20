@@ -38,6 +38,9 @@ def _delete_document_rows(sd_name: str) -> None:
 	if pages:
 		frappe.db.delete("File", {"attached_to_doctype": "Source Page", "attached_to_name": ("in", pages)})
 		frappe.db.delete("Source Page", {"name": ("in", pages)})
+	sections = frappe.get_all("Source Section", filters={"source_document": sd_name}, pluck="name")
+	if sections:
+		frappe.db.delete("Wikify Category Link", {"parenttype": "Source Section", "parent": ("in", sections)})
 	frappe.db.delete("Section Reference", {"source_document": sd_name})
 	frappe.db.delete("Wikify Review Decision", {"source_document": sd_name})
 	frappe.db.delete("Source Section", {"source_document": sd_name})

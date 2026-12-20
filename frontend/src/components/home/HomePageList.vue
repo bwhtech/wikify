@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from "vue";
-import { Skeleton, dayjsLocal } from "frappe-ui";
+import { Badge, Skeleton, Tooltip, dayjsLocal } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { ago } from "@/utils/format";
@@ -12,10 +12,16 @@ const props = defineProps({
 });
 
 // A group filtered to one value would repeat it on every row, so it drops out.
+// Completely empty document-level columns also drop out so page titles and tags keep room.
 const PLACEHOLDER_COLUMNS = [1, 2, 3].map((key) => ({ key, label: "", weight: 1.6 }));
 const columns = computed(() => {
 	if (props.loading && !props.groups.length) return PLACEHOLDER_COLUMNS;
-	return props.groups.filter((group) => group.show_in_list && group.selected.length !== 1);
+	const base = props.groups.filter((group) => group.show_in_list && group.selected.length !== 1);
+	if (props.loading || !props.pages.length) return base;
+	return base.filter(
+		(group) =>
+			group.level === "Page" || props.pages.some((page) => Boolean(valuesText(page, group)))
+	);
 });
 const widths = computed(() => [
 	"minmax(0,2.2fr)",
@@ -25,29 +31,65 @@ const widths = computed(() => [
 	"8rem",
 ]);
 
-// The Documents tile already names a lone document, so phone rows give its room to the values.
-const oneDocument = computed(
-	() => new Set(props.pages.map((page) => page.import.name)).size === 1
-);
-
-function showDocument(page) {
-	return !oneDocument.value || !metaText(page);
-}
+// On phones, only surface document-level metadata that actually varies across visible rows.
+const varyingDocColumns = computed(() => {
+	if (props.pages.length <= 1) return [];
+	return columns.value.filter((group) => {
+		if (group.level === "Page") return false;
+		const distinct = new Set(
+			props.pages.map((page) => valuesText(page, group)).filter(Boolean)
+		);
+		return distinct.size > 1;
+	});
+});
 
 function isEmpty(page, group) {
 	return !(page.values[group.key] || []).length;
 }
 
-function valuesText(page, group) {
-	const labels = (page.values[group.key] || []).map((value) => value.label);
-	return labels.length ? labels.join(", ") : group.empty_label || "";
+function showEmptyLabel(group) {
+	return Boolean(group.empty_means_all && group.empty_label);
 }
 
-function metaText(page) {
+function valuesText(page, group) {
+	const labels = (page.values[group.key] || []).map((value) => value.label);
+	if (labels.length) return labels.join(", ");
+	return showEmptyLabel(group) ? group.empty_label : "";
+}
+
+function visibleRowTags(tags) {
+	if (!tags?.length) return { shown: [], overflow: 0 };
+	if (tags.length >= 2 && tags[0].label.length + tags[1].label.length <= 26) {
+		return { shown: tags.slice(0, 2), overflow: tags.length - 2 };
+	}
+	return { shown: tags.slice(0, 1), overflow: tags.length - 1 };
+}
+
+function mobileTags(page) {
 	return columns.value
-		.map((group) => (page.values[group.key] || []).map((value) => value.label).join(", "))
+		.filter((group) => group.level === "Page")
+		.flatMap((group) =>
+			(page.values[group.key] || []).map((value) => ({
+				key: `${group.key}:${value.name}`,
+				label: value.label,
+			}))
+		);
+}
+
+function mobileVaryingMeta(page) {
+	return varyingDocColumns.value
+		.map((group) => valuesText(page, group))
 		.filter(Boolean)
 		.join(" · ");
+}
+
+function openPage(event, route) {
+	const url = `/${route}`;
+	if (event.metaKey || event.ctrlKey || event.shiftKey || event.button === 1) {
+		window.open(url, "_blank", "noopener");
+		return;
+	}
+	window.location.assign(url);
 }
 
 const isMobile = useIsMobile();
@@ -80,31 +122,47 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 			>
 				{{ page.title }}
 			</a>
-			<div class="mt-1 flex items-start gap-1.5 text-sm text-ink-gray-5">
-				<template v-if="showDocument(page)">
-					<span class="lucide-file-text mt-px size-3.5 shrink-0" aria-hidden="true" />
-					<span class="max-w-[60%] shrink-0 truncate" :title="page.import.title">
-						{{ page.import.title }}
-					</span>
-				</template>
-				<template v-if="metaText(page)">
-					<span
-						v-if="showDocument(page)"
-						class="shrink-0 text-ink-gray-4"
-						aria-hidden="true"
-					>
-						/
-					</span>
-					<span class="line-clamp-2 min-w-0 text-ink-gray-4" :title="metaText(page)">
-						{{ metaText(page) }}
-					</span>
-				</template>
+			<div class="mt-1 flex items-center gap-1.5 text-sm text-ink-gray-6">
+				<span class="lucide-file-text size-3.5 shrink-0" aria-hidden="true" />
+				<span class="min-w-0 flex-1 truncate" :title="page.import.title">
+					{{ page.import.title }}
+				</span>
 				<span
-					class="ml-auto shrink-0 pl-1.5 tabular-nums"
+					class="shrink-0 pl-1.5 tabular-nums"
 					:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
 				>
 					{{ ago(page.modified) }}
 				</span>
+			</div>
+			<p
+				v-if="mobileVaryingMeta(page)"
+				class="mt-1 truncate text-xs text-ink-gray-6"
+				:title="mobileVaryingMeta(page)"
+			>
+				{{ mobileVaryingMeta(page) }}
+			</p>
+			<div
+				v-if="mobileTags(page).length"
+				class="mt-1.5 flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden"
+			>
+				<Badge
+					v-for="tag in mobileTags(page).slice(0, 2)"
+					:key="tag.key"
+					theme="gray"
+					variant="subtle"
+					size="md"
+					class="min-w-0 max-w-full"
+				>
+					<span class="truncate">{{ tag.label }}</span>
+				</Badge>
+				<Badge
+					v-if="mobileTags(page).length > 2"
+					:label="`+${mobileTags(page).length - 2}`"
+					theme="gray"
+					variant="subtle"
+					size="md"
+					class="shrink-0 tabular-nums"
+				/>
 			</div>
 		</li>
 	</ul>
@@ -115,12 +173,12 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 			:row-height="56"
 		>
 			<ListHeader>
-				<ListHeaderCell>Page</ListHeaderCell>
-				<ListHeaderCell v-for="group in columns" :key="group.key">
+				<ListHeaderCell class="leading-5">Page</ListHeaderCell>
+				<ListHeaderCell v-for="group in columns" :key="group.key" class="leading-5">
 					<Skeleton v-if="!group.label" class="h-3 w-16 rounded" />
 					<template v-else>{{ group.label }}</template>
 				</ListHeaderCell>
-				<ListHeaderCell class="justify-end">Updated</ListHeaderCell>
+				<ListHeaderCell class="justify-end leading-5">Updated</ListHeaderCell>
 			</ListHeader>
 			<template v-if="loading">
 				<ListRow v-for="row in 8" :key="row" class="px-3" aria-hidden="true">
@@ -156,7 +214,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 							>
 								{{ item.title }}
 							</a>
-							<div class="mt-1 flex items-center gap-1.5 text-sm text-ink-gray-5">
+							<div class="mt-1 flex items-center gap-1.5 text-sm text-ink-gray-6">
 								<span
 									class="lucide-file-text size-3.5 shrink-0"
 									aria-hidden="true"
@@ -168,17 +226,61 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 						</div>
 					</ListCell>
 					<ListCell v-for="group in columns" :key="group.key">
-						<span
-							class="truncate text-sm"
-							:class="isEmpty(item, group) ? 'text-ink-gray-5' : 'text-ink-gray-7'"
-							:title="valuesText(item, group)"
-						>
-							{{ valuesText(item, group) }}
-						</span>
+						<template v-if="group.level === 'Page'">
+							<Tooltip
+								v-if="(item.values[group.key] || []).length"
+								:text="valuesText(item, group)"
+							>
+								<span
+									class="relative z-10 flex min-w-0 max-w-full cursor-pointer flex-nowrap items-center gap-1 overflow-hidden"
+									@click="openPage($event, item.route)"
+									@auxclick.middle="openPage($event, item.route)"
+								>
+									<Badge
+										v-for="tag in visibleRowTags(item.values[group.key]).shown"
+										:key="tag.name"
+										theme="gray"
+										variant="subtle"
+										size="md"
+										class="min-w-0 max-w-full"
+									>
+										<span class="truncate">{{ tag.label }}</span>
+									</Badge>
+									<Badge
+										v-if="visibleRowTags(item.values[group.key]).overflow > 0"
+										:label="`+${
+											visibleRowTags(item.values[group.key]).overflow
+										}`"
+										theme="gray"
+										variant="subtle"
+										size="md"
+										class="shrink-0 tabular-nums"
+									/>
+								</span>
+							</Tooltip>
+							<span v-else class="sr-only">{{
+								group.empty_label || "Untagged"
+							}}</span>
+						</template>
+						<template v-else>
+							<span
+								v-if="valuesText(item, group)"
+								class="truncate text-sm"
+								:class="
+									isEmpty(item, group) ? 'text-ink-gray-6' : 'text-ink-gray-7'
+								"
+								:title="valuesText(item, group)"
+							>
+								{{ valuesText(item, group) }}
+							</span>
+							<span v-else class="sr-only">{{
+								group.empty_label || "Not set"
+							}}</span>
+						</template>
 					</ListCell>
 					<ListCell class="justify-end">
 						<span
-							class="truncate text-sm tabular-nums text-ink-gray-5"
+							class="truncate py-0.5 text-sm leading-5 tabular-nums text-ink-gray-6"
 							:title="dayjsLocal(item.modified).format('D MMM YYYY, HH:mm')"
 						>
 							{{ dayjsLocal(item.modified).fromNow() }}

@@ -22,6 +22,7 @@ from wikify.engine.parsers import pymupdf as baseline
 from wikify.engine.remediate import remediate_pdf
 from wikify.engine.reparse import reparse_page
 from wikify.engine.sectionize import rebuild_sections, sectionize_document
+from wikify.engine.tagging import tag_document
 from wikify.engine.verify import score_page
 
 __all__ = [
@@ -31,6 +32,7 @@ __all__ = [
 	"remediate_pdf",
 	"reparse_page",
 	"sectionize_document",
+	"tag_document",
 ]
 
 

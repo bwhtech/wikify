@@ -34,6 +34,7 @@ GROUPED_KINDS = {"review", "assistant", "legacy"}
 STAGE_LABELS = {
 	"parse": "Reading pages",
 	"remediate": "Improving pages",
+	"tag": "Tagging sections",
 	"generate": "Building the wiki",
 	"review": "Review",
 	"assistant": "Assistant",
@@ -167,8 +168,10 @@ def import_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 		read_stage(run),
 		improve_stage(run),
 		sections_stage(run, parsed),
-		build_stage(run),
 	]
+	if run.has("tags.start", "tags.done", "tags.error"):
+		stages.append(tags_stage(run))
+	stages.append(build_stage(run))
 	if built or parsed:
 		for stage in stages[:-1] if not built else stages:
 			stage["finished"] = True
@@ -276,6 +279,55 @@ def sections_stage(run: Run, parsed: dict) -> dict:
 		"finished": run.has("sections.done"),
 		"end": last_time(run, "sections.done"),
 		"summary": f"Under {plural(top, 'top-level heading')}" if top else None,
+	}
+
+
+def tags_stage(run: Run) -> dict:
+	stage = {"key": "tags", "icon": "tags"}
+	if run.has("tags.error") and not run.has("tags.done"):
+		err = (run.last("tags.error") or {}).get("meta", {})
+		return {
+			**stage,
+			"titles": (
+				"Could not tag sections",
+				"Tagging sections",
+				"Tag sections",
+				"Could not tag sections",
+			),
+			"finished": True,
+			"end": last_time(run, "tags.error"),
+			"note": err.get("error") or "Section tagging failed. You can still add tags manually.",
+		}
+	done = (run.last("tags.done") or {}).get("meta", {})
+	tagged = done.get("tagged", 0)
+	created = done.get("created", 0)
+	failed_batches = done.get("failed_batches", 0)
+	by_tag = done.get("by_tag") or {}
+	tag_rows = [
+		{"label": label, "count": count}
+		for label, count in sorted(by_tag.items(), key=lambda item: (-item[1], item[0].casefold()))
+	]
+	summary = None
+	if tag_rows:
+		summary = join(plural(len(tag_rows), "tag"), f"{created} new" if created else None)
+	note = (
+		f"{plural(failed_batches, 'tagging batch')} failed. Remaining sections keep their tags."
+		if failed_batches
+		else None
+	)
+	return {
+		**stage,
+		"titles": (
+			f"Tagged {plural(tagged, 'section')}" if tagged else "No tags applied",
+			"Tagging sections",
+			"Tag sections",
+			"Could not tag sections",
+		),
+		"finished": run.has("tags.done"),
+		"end": last_time(run, "tags.done"),
+		"summary": summary,
+		"note": note,
+		"detail": {"type": "tags", "created": created, "tags": tag_rows} if tag_rows else None,
 	}
 
 

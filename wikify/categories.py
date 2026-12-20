@@ -8,6 +8,24 @@ from frappe import _
 
 IMPORT = "Wikify Import"
 PROJECT = "Wikify Project"
+SECTION = "Source Section"
+DOCUMENT_LEVEL = "Document"
+PAGE_LEVEL = "Page"
+TAGS_FILTER = "Tags"
+
+TAGS_SEED = {
+	"label": TAGS_FILTER,
+	"plural_label": "Tags",
+	"icon": "lucide-tags",
+	"description": "Topics for each wiki page. Wikify assigns them while reading a PDF, and you can edit them on each page.",
+	"level": PAGE_LEVEL,
+	"allow_multiple": 1,
+	"show_in_list": 1,
+	"show_in_numbers": 0,
+	"empty_label": "Untagged",
+	"empty_means_all": 0,
+	"set_on_project": 0,
+}
 
 SEEDED_FILTERS = [
 	{
@@ -58,6 +76,7 @@ SEEDED_FILTERS = [
 			"Brochure",
 		],
 	},
+	TAGS_SEED,
 ]
 
 
@@ -70,6 +89,60 @@ def seed_filters() -> None:
 			ignore_permissions=True
 		)
 	seed_values()
+
+
+def seed_tags_filter() -> None:
+	"""Add a seeded page-level Tags filter on existing sites that do not already have one."""
+	if frappe.db.exists("Wikify Filter", {"level": PAGE_LEVEL}):
+		return
+	label = TAGS_FILTER if not frappe.db.exists("Wikify Filter", TAGS_FILTER) else "Page tags"
+	plural = label if label.endswith("s") else f"{label}s"
+	last = max(frappe.get_all("Wikify Filter", pluck="sort_order"), default=0) or 0
+	frappe.get_doc(
+		{
+			"doctype": "Wikify Filter",
+			"sort_order": last + 1,
+			**TAGS_SEED,
+			"label": label,
+			"plural_label": plural,
+		}
+	).insert(ignore_permissions=True)
+
+
+def page_tag_filter() -> str | None:
+	"""The page-level filter used by automatic section tagging."""
+	if frappe.db.exists("Wikify Filter", {"name": TAGS_FILTER, "level": PAGE_LEVEL}):
+		return TAGS_FILTER
+	rows = frappe.get_all(
+		"Wikify Filter",
+		filters={"level": PAGE_LEVEL},
+		pluck="name",
+		order_by="sort_order asc, label asc",
+		limit=1,
+	)
+	return rows[0] if rows else None
+
+
+def ensure_value(filter_name: str, label: str) -> tuple[str, bool]:
+	"""Return `(category_name, created)` for `label` under `filter_name`, matching case-
+	and space-insensitively before creating a new Wikify Category. Serializes inserts per
+	filter with a row lock so parallel batch imports never create duplicate tags."""
+	clean = " ".join((label or "").split())
+	if existing := find_value(filter_name, clean):
+		return existing, False
+	frappe.db.sql("select name from `tabWikify Filter` where name = %s for update", (filter_name,))
+	if existing := find_value(filter_name, clean):
+		return existing, False
+	try:
+		doc = frappe.get_doc({"doctype": "Wikify Category", "filter": filter_name, "label": clean}).insert(
+			ignore_permissions=True
+		)
+		return doc.name, True
+	except frappe.DuplicateEntryError:
+		existing = find_value(filter_name, clean)
+		if existing:
+			return existing, False
+		raise
 
 
 def seed_values() -> None:
@@ -155,10 +228,15 @@ def set_values(name: str, filter_name: str, values: list[str], doctype: str = IM
 
 def check_values(filter_name: str, values: list[str], doctype: str) -> None:
 	options = frappe.db.get_value(
-		"Wikify Filter", filter_name, ["allow_multiple", "set_on_project"], as_dict=True
+		"Wikify Filter", filter_name, ["allow_multiple", "set_on_project", "level"], as_dict=True
 	)
 	if not options:
 		frappe.throw(_("Filter {0} not found.").format(filter_name), frappe.DoesNotExistError)
+	is_page = (options.level or DOCUMENT_LEVEL) == PAGE_LEVEL
+	if doctype == SECTION and not is_page:
+		frappe.throw(_("{0} is set on each document, not on a page.").format(frappe.bold(filter_name)))
+	if doctype in (IMPORT, PROJECT) and is_page:
+		frappe.throw(_("{0} is set on each wiki page, not on a document.").format(frappe.bold(filter_name)))
 	if doctype == PROJECT and not options.set_on_project:
 		frappe.throw(_("{0} is set on each document, not on a project.").format(frappe.bold(filter_name)))
 	if len(values) > 1 and not options.allow_multiple:
