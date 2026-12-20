@@ -6,7 +6,7 @@ import { agentContext } from "@/data/agentContext";
 import { PALETTE_SHORTCUT, keepRecents, loadRecents, recents } from "@/data/commandPalette";
 import { DESTINATIONS } from "@/data/navigation";
 import { openSettings } from "@/data/settingsRoute";
-import { SETTINGS_TABS } from "@/data/settingsTabs";
+import { visibleSettingsTabs } from "@/data/settingsTabs";
 import { THEMES, useTheme } from "@/utils/useTheme";
 import { MIN_QUERY_LENGTH, flattenGroups, rankGroups } from "@/utils/paletteRanking";
 
@@ -153,7 +153,7 @@ const actions = computed(() => [
 		() => emit("open-assistant"),
 		"agent ai help chat"
 	),
-	...SETTINGS_TABS.map((tab) =>
+	...visibleSettingsTabs().map((tab) =>
 		action(
 			`settings:${tab.value}`,
 			`Settings: ${tab.label}`,

@@ -8,6 +8,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from wikify.api import imports as imports_api
+from wikify.categories import PROJECT, get_values, set_values
 from wikify.jobs._util import import_job_id
 
 
@@ -201,6 +202,36 @@ class TestImportsApi(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Source Document", old_document))
 		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.parse.run")
 		self.assertEqual(enqueue.call_args.kwargs["job_id"], import_job_id(name))
+
+	def test_every_upload_copies_the_project_defaults_and_retry_keeps_the_values(self):
+		department, finance, academic = self.make_department()
+		set_values(self.project.name, department, [finance], PROJECT)
+		with patch.object(frappe, "enqueue"):
+			single = imports_api.start_import(make_file("handbook.pdf"), "", self.project.name)
+			batch = imports_api.start_imports(_files(2), project=self.project.name)
+		copied = {department: [finance]}
+		self.assertEqual(get_values([single, *batch]), dict.fromkeys([single, *batch], copied))
+
+		set_values(single, department, [])
+		set_values(self.project.name, department, [academic], PROJECT)
+		for name in (single, batch[0]):
+			frappe.db.set_value("Wikify Import", name, "status", "Failed")
+			with (
+				patch.object(imports_api, "is_job_enqueued", return_value=False),
+				patch.object(frappe, "enqueue"),
+			):
+				imports_api.retry(name)
+
+		self.assertEqual(get_values([single, batch[0]]), {batch[0]: copied})
+
+	def make_department(self) -> tuple[str, str, str]:
+		label = f"Department {frappe.generate_hash(length=6)}"
+		frappe.get_doc({"doctype": "Wikify Filter", "label": label, "set_on_project": 1}).insert()
+		values = [
+			frappe.get_doc({"doctype": "Wikify Category", "filter": label, "label": value}).insert().name
+			for value in ("Finance", "Academic Affairs")
+		]
+		return label, *values
 
 	def test_retry_is_only_for_a_failed_import(self):
 		for status in ("Processing", "In Review", "Published"):

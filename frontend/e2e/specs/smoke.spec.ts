@@ -67,7 +67,7 @@ test.describe("smoke", () => {
 			test.setTimeout(QUEUE_TIMEOUT + 300_000);
 			const uploadName = `${NAME} upload`;
 			const [pdf] = writePdfs(testInfo.outputPath("pdfs"), [uploadName]);
-			await page.goto("/wikify/");
+			await page.goto("/wikify/projects");
 			await page.getByRole("button", { name: "New Project" }).first().click();
 			const projectDialog = page.getByRole("dialog");
 			await projectDialog.getByLabel("Project name").fill(uploadName);

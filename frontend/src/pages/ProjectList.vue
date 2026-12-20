@@ -14,9 +14,11 @@ import {
 } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import AppPageHeader from "@/components/AppPageHeader.vue";
+import ProjectDefaultFields from "@/components/categories/ProjectDefaultFields.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { clear as clearAgentContext } from "@/data/agentContext";
+import { projectFilters, useCategoryFilters } from "@/data/categoryFilters";
 
 const router = useRouter();
 const isMobile = useIsMobile();
@@ -58,6 +60,9 @@ watch(
 );
 const newName = ref("");
 const newDescription = ref("");
+const newDefaults = ref({});
+const filters = useCategoryFilters();
+const defaultFilters = computed(() => projectFilters(filters.data));
 
 const createProject = useCall({
 	url: "/api/v2/method/wikify.api.projects.create_project",
@@ -72,12 +77,17 @@ const createProject = useCall({
 
 function create() {
 	if (!newName.value.trim()) return;
-	createProject.submit({ project_name: newName.value, description: newDescription.value });
+	createProject.submit({
+		project_name: newName.value,
+		description: newDescription.value,
+		defaults: newDefaults.value,
+	});
 }
 
 function resetNew() {
 	newName.value = "";
 	newDescription.value = "";
+	newDefaults.value = {};
 	createProject.reset();
 }
 
@@ -201,6 +211,13 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 				<div class="space-y-4">
 					<FormControl v-model="newName" label="Project name" type="text" required />
 					<FormControl v-model="newDescription" label="Description" type="textarea" />
+					<ProjectDefaultFields
+						v-if="defaultFilters.length"
+						v-model="newDefaults"
+						:filters="defaultFilters"
+						:reload-filters="filters.reload"
+						help="New documents start with these values."
+					/>
 					<ErrorMessage :message="createProject.error?.message" />
 				</div>
 			</template>

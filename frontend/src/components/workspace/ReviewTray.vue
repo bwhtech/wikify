@@ -1,10 +1,10 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Badge, Button, LoadingIndicator, Tooltip, dayjs, dialog, toast } from "frappe-ui";
+import { Badge, Button, LoadingIndicator, Tooltip, dayjsLocal, dialog, toast } from "frappe-ui";
 import SpotActions from "@/components/workspace/SpotActions.vue";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
-import { errorText, plural } from "@/utils/format";
+import { ago, errorText, plural } from "@/utils/format";
 import { useSocket } from "@/socket";
 
 const props = defineProps({
@@ -169,14 +169,6 @@ function decisionLabel(decision) {
 	return decision.outcome || "Fix applied";
 }
 
-function ago(when) {
-	const minutes = dayjs().diff(dayjs(when), "minute");
-	if (minutes < 1) return "now";
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
-}
-
 const handle = "flex h-12 cursor-grab touch-none select-none items-center";
 const grip = "lucide-grip-vertical size-4 shrink-0 text-ink-gray-4";
 const rowFocus =
@@ -311,7 +303,7 @@ const rowFocus =
 					</span>
 					<span
 						class="w-8 shrink-0 text-right text-sm tabular-nums text-ink-gray-4"
-						:title="dayjs(decision.creation).fromNow()"
+						:title="dayjsLocal(decision.creation).fromNow()"
 					>
 						{{ ago(decision.creation) }}
 					</span>

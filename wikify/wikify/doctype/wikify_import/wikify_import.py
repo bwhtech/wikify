@@ -12,11 +12,17 @@ from frappe.model.document import Document
 from frappe.utils.file_manager import save_file
 from PIL import Image
 
+from wikify.categories import project_defaults
+
 RUNNING_STATUSES = ("Processing",)
 THUMBNAIL_WIDTH = 480
 
 
 class WikifyImport(Document):
+	def before_insert(self) -> None:
+		own = {row.filter for row in self.categories}
+		self.extend("categories", [row for row in project_defaults(self.project) if row.filter not in own])
+
 	def after_insert(self) -> None:
 		update_import_count(self.project)
 		self.make_thumbnail()

@@ -21,7 +21,9 @@
   "wiki_space",
   "started_at",
   "completed_at",
-  "error"
+  "error",
+  "categories_section",
+  "categories"
  ],
  "fields": [
   {
@@ -129,11 +131,22 @@
    "fieldtype": "Long Text",
    "label": "Error",
    "read_only": 1
+  },
+  {
+   "fieldname": "categories_section",
+   "fieldtype": "Section Break",
+   "label": "Categories"
+  },
+  {
+   "fieldname": "categories",
+   "fieldtype": "Table",
+   "label": "Categories",
+   "options": "Wikify Category Link"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-01 12:00:00.000000",
+ "modified": "2026-12-10 00:00:00",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Import",
