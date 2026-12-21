@@ -83,38 +83,86 @@ def section_counts() -> dict[str, int]:
 
 
 @frappe.whitelist(methods=["POST"])
-def rename(category: str, label: str) -> None:
+def rename(category: str, label: str) -> dict:
 	frappe.only_for(ADMIN)
-	value = frappe.get_doc("Wikify Category", category)
-	value.label = label
-	value.save()
+	return categories.rename_value(category, label)
 
 
 @frappe.whitelist(methods=["POST"])
-def merge(category: str, into: str) -> None:
+def merge(category: str, into: str) -> dict:
 	"""Point every link to `category` at `into`, drop the duplicates, then delete `category`."""
 	frappe.only_for(ADMIN)
-	source = frappe.get_doc("Wikify Category", category)
-	target = frappe.get_doc("Wikify Category", into)
-	if source.name == target.name or source.filter != target.filter:
-		frappe.throw(_("Merge into another value of {0}.").format(frappe.bold(source.filter)))
-	have_target = frappe.get_all(LINK, filters={"category": target.name}, fields=["parenttype", "parent"])
-	by_type: dict[str, list[str]] = {}
-	for row in have_target:
-		by_type.setdefault(row.parenttype, []).append(row.parent)
-	for parenttype, parents in by_type.items():
-		frappe.db.delete(LINK, {"category": source.name, "parenttype": parenttype, "parent": ["in", parents]})
-	frappe.db.set_value(LINK, {"category": source.name}, "category", target.name)
-	source.delete()
+	return categories.merge_values([category], into)
 
 
 @frappe.whitelist(methods=["POST"])
-def remove(category: str) -> None:
-	"""Take the value off every document and project, then delete it. They stay."""
+def merge_many(sources: list[str] | str, into: str) -> dict:
+	"""Merge multiple values of the same filter into `into`, then delete them."""
 	frappe.only_for(ADMIN)
-	value = frappe.get_doc("Wikify Category", category)
-	frappe.db.delete(LINK, {"category": value.name})
-	value.delete()
+	source_list = _as_list(sources)
+	return categories.merge_values(source_list, into)
+
+
+@frappe.whitelist(methods=["POST"])
+def remove(category: str) -> dict:
+	"""Take the value off every document, page and project, then delete it. They stay."""
+	frappe.only_for(ADMIN)
+	return categories.remove_value(category)
+
+
+@frappe.whitelist(methods=["POST"])
+def bulk_edit_page_tags(
+	filter: str,
+	sections: list[str] | str | None = None,
+	wiki_documents: list[str] | str | None = None,
+	add: list[str] | str | None = None,
+	remove: list[str] | str | None = None,
+	replace: list[str] | str | None = None,
+) -> dict:
+	"""Add, remove, or replace page-level tags across multiple Source Sections or Wiki Documents."""
+	section_list = _as_list(sections)
+	wiki_list = _as_list(wiki_documents)
+	skipped = 0
+	if wiki_list:
+		mapped = categories.sections_for_wiki_documents(wiki_list)
+		for doc_name in dict.fromkeys(wiki_list):
+			if sec := mapped.get(doc_name):
+				section_list.append(sec)
+			else:
+				skipped += 1
+	unique_sections = list(dict.fromkeys(section_list))
+	if not unique_sections:
+		return {"updated": 0, "total": 0, "skipped": skipped, "sections": {}}
+
+	# Authorize every target before writing any row.
+	for sec in unique_sections:
+		get_holder(categories.SECTION, sec, "write")
+
+	replace_list = None if replace is None else _as_list(replace)
+	add_list = _as_list(add)
+	remove_list = _as_list(remove)
+	updated = categories.bulk_edit_section_tags(
+		unique_sections,
+		filter,
+		add=add_list,
+		remove=remove_list,
+		replace=replace_list,
+	)
+	return {
+		"updated": len(updated),
+		"total": len(unique_sections),
+		"skipped": skipped,
+		"sections": updated,
+	}
+
+
+def _as_list(value: list[str] | str | None) -> list[str]:
+	if value is None:
+		return []
+	if isinstance(value, str):
+		parsed = frappe.parse_json(value)
+		return list(parsed) if isinstance(parsed, list) else ([parsed] if parsed else [])
+	return list(value)
 
 
 @frappe.whitelist(methods=["POST"])

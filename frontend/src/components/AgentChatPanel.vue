@@ -227,8 +227,11 @@ function onKeydown(e) {
 				class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-ink-gray-5"
 			>
 				<span class="lucide-sparkles size-7" aria-hidden="true" />
-				<p class="text-base text-ink-gray-7">Ask about a document's tree</p>
-				<p class="text-sm">Try: "Summarize the section tree of document &lt;name&gt;".</p>
+				<p class="text-base text-ink-gray-7">Ask about pages, tags, or bulk edits</p>
+				<p class="text-sm">
+					Try: “Merge Hostel Rules and Dorm Policy into Hostel” or “Add the Fees tag to
+					these pages”.
+				</p>
 			</div>
 
 			<template v-for="m in messages" :key="m.id">

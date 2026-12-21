@@ -244,3 +244,179 @@ def check_values(filter_name: str, values: list[str], doctype: str) -> None:
 	known = set(frappe.get_all("Wikify Category", filters={"filter": filter_name}, pluck="name"))
 	if unknown := [value for value in values if value not in known]:
 		frappe.throw(_("{0} is not a value of {1}.").format(", ".join(unknown), frappe.bold(filter_name)))
+
+
+def rename_value(category: str, label: str) -> dict:
+	"""Rename one Wikify Category value and return old/new labels."""
+	doc = frappe.get_doc("Wikify Category", category)
+	old_label = doc.label
+	doc.label = label
+	doc.save()
+	return {"name": doc.name, "filter": doc.filter, "old_label": old_label, "label": doc.label}
+
+
+def merge_values(sources: list[str], into: str) -> dict:
+	"""Point every link from each category in `sources` at `into`, drop duplicates, and delete `sources`."""
+	target = frappe.get_doc("Wikify Category", into)
+	unique_sources = list(dict.fromkeys(sources))
+	if not unique_sources:
+		frappe.throw(_("Choose at least one value to merge."))
+	source_docs = [frappe.get_doc("Wikify Category", name) for name in unique_sources]
+	for source in source_docs:
+		if source.name == target.name or source.filter != target.filter:
+			frappe.throw(_("Merge into another value of {0}.").format(frappe.bold(source.filter)))
+
+	moved_links = 0
+	merged_labels: list[str] = []
+	for source in source_docs:
+		have_target = frappe.get_all(
+			"Wikify Category Link", filters={"category": target.name}, fields=["parenttype", "parent"]
+		)
+		by_type: dict[str, list[str]] = {}
+		for row in have_target:
+			by_type.setdefault(row.parenttype, []).append(row.parent)
+		for parenttype, parents in by_type.items():
+			frappe.db.delete(
+				"Wikify Category Link",
+				{"category": source.name, "parenttype": parenttype, "parent": ["in", parents]},
+			)
+		remaining = frappe.db.count("Wikify Category Link", {"category": source.name})
+		if remaining:
+			frappe.db.set_value("Wikify Category Link", {"category": source.name}, "category", target.name)
+			moved_links += remaining
+		merged_labels.append(source.label)
+		source.delete()
+
+	return {
+		"target": target.name,
+		"target_label": target.label,
+		"filter": target.filter,
+		"merged_labels": merged_labels,
+		"moved_links": moved_links,
+	}
+
+
+def remove_value(category: str) -> dict:
+	"""Take the value off every document, page and project, then delete it."""
+	doc = frappe.get_doc("Wikify Category", category)
+	removed_links = frappe.db.count("Wikify Category Link", {"category": doc.name})
+	frappe.db.delete("Wikify Category Link", {"category": doc.name})
+	info = {"name": doc.name, "label": doc.label, "filter": doc.filter, "removed_links": removed_links}
+	doc.delete()
+	return info
+
+
+def bulk_edit_section_tags(
+	sections: list[str],
+	filter_name: str,
+	*,
+	add: list[str] | None = None,
+	remove: list[str] | None = None,
+	replace: list[str] | None = None,
+) -> dict[str, list[str]]:
+	"""Apply add/remove or replace edits for one page-level filter across many Source Sections."""
+	unique_sections = list(dict.fromkeys(sections))
+	if not unique_sections:
+		return {}
+	options = _require_page_filter(filter_name)
+	add_list = list(dict.fromkeys(add or []))
+	remove_set = set(remove or [])
+	replace_list = list(dict.fromkeys(replace)) if replace is not None else None
+	if replace_list is not None:
+		check_values(filter_name, replace_list, SECTION)
+	elif add_list:
+		check_values(filter_name, add_list, SECTION)
+
+	existing = get_values(unique_sections, SECTION)
+	updated: dict[str, list[str]] = {}
+	for section_name in unique_sections:
+		current = list(existing.get(section_name, {}).get(filter_name, []))
+		next_vals = _compute_next_section_values(
+			current,
+			allow_multiple=bool(options.allow_multiple),
+			add_list=add_list,
+			remove_set=remove_set,
+			replace_list=replace_list,
+		)
+		if next_vals != current:
+			set_values(section_name, filter_name, next_vals, SECTION)
+			updated[section_name] = next_vals
+	return updated
+
+
+def _require_page_filter(filter_name: str) -> frappe._dict:
+	options = frappe.db.get_value("Wikify Filter", filter_name, ["allow_multiple", "level"], as_dict=True)
+	if not options:
+		frappe.throw(_("Filter {0} not found.").format(filter_name), frappe.DoesNotExistError)
+	if (options.level or DOCUMENT_LEVEL) != PAGE_LEVEL:
+		frappe.throw(_("{0} is set on each document, not on a page.").format(frappe.bold(filter_name)))
+	return options
+
+
+def _compute_next_section_values(
+	current: list[str],
+	*,
+	allow_multiple: bool,
+	add_list: list[str],
+	remove_set: set[str],
+	replace_list: list[str] | None,
+) -> list[str]:
+	if replace_list is not None:
+		return list(replace_list)
+	next_vals = [val for val in current if val not in remove_set]
+	if not add_list:
+		return next_vals
+	if not allow_multiple:
+		return [add_list[0]]
+	for val in add_list:
+		if val not in next_vals:
+			next_vals.append(val)
+	return next_vals
+
+
+def sections_for_wiki_documents(wiki_documents: list[str]) -> dict[str, str]:
+	"""Map each editable content Wiki Document name to its Source Section name.
+	Pure group containers (is_group=1) are excluded."""
+	names = list(dict.fromkeys(wiki_documents))
+	if not names:
+		return {}
+	docs = frappe.get_all(
+		"Wiki Document",
+		filters={"name": ["in", names], "is_group": 0},
+		fields=["name", "parent_wiki_document", "route"],
+	)
+	if not docs:
+		return {}
+	leaf_names = [doc.name for doc in docs]
+	parent_names = list({doc.parent_wiki_document for doc in docs if doc.parent_wiki_document})
+	leaf_sections = dict(
+		frappe.get_all(
+			SECTION,
+			filters={"wiki_document": ["in", leaf_names]},
+			fields=["wiki_document", "name"],
+			as_list=True,
+		)
+	)
+	group_sections = (
+		dict(
+			frappe.get_all(
+				SECTION,
+				filters={"wiki_document": ["in", parent_names]},
+				fields=["wiki_document", "name"],
+				as_list=True,
+			)
+		)
+		if parent_names
+		else {}
+	)
+	mapping: dict[str, str] = {}
+	for doc in docs:
+		if section_name := leaf_sections.get(doc.name):
+			mapping[doc.name] = section_name
+		elif (
+			doc.parent_wiki_document
+			and (group_section := group_sections.get(doc.parent_wiki_document))
+			and (doc.route or "").endswith(f"-{group_section}")
+		):
+			mapping[doc.name] = group_section
+	return mapping

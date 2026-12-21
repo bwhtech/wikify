@@ -4,6 +4,7 @@ import frappe
 from frappe.utils import get_fullname, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
+from wikify import categories
 from wikify.api.permission import assert_readable
 from wikify.engine import activity
 from wikify.jobs.review import fix_all_job_id
@@ -28,6 +29,7 @@ def get_activity(import_name: str) -> dict:
 		status=imp.status,
 		fixing=is_job_enqueued(fix_all_job_id(import_name)),
 		full_name=get_fullname,
+		has_tag_filter=bool(categories.page_tag_filter()),
 	)
 	return {
 		"stats": stats(imp, entries),

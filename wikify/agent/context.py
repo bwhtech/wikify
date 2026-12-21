@@ -71,6 +71,9 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 
 	sections: list[str] = []
 
+	wiki_page_names = [
+		att.get("name") for att in attachments if att.get("type") == "wiki_page" and att.get("name")
+	]
 	for att in attachments:
 		atype = att.get("type")
 		name = att.get("name")
@@ -91,11 +94,17 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 			if block:
 				resolved.source_document = resolved.source_document or sd
 				sections.append(block)
-		elif atype == "wiki_page":
+		elif atype == "wiki_page" and len(wiki_page_names) == 1:
 			block, sd = _render_wiki_page(name)
 			if block:
 				resolved.source_document = resolved.source_document or sd
 				sections.append(block)
+
+	if len(wiki_page_names) > 1:
+		block, sd = _render_selected_wiki_pages(wiki_page_names)
+		if block:
+			resolved.source_document = resolved.source_document or sd
+			sections.append(block)
 
 	for att in attachments:
 		if att.get("type") == "spot" and att.get("name"):
@@ -158,6 +167,40 @@ def _render_wiki_page(name: str) -> tuple[str, str | None]:
 	if not frappe.db.exists("Wiki Document", name):
 		return "", None
 	return f"## Wiki page `{name}`\n{_truncate(describe_wiki_page(name))}", document_of_page(name)
+
+
+def _render_selected_wiki_pages(names: list[str]) -> tuple[str, str | None]:
+	from wikify.agent.tools.wiki import _tag_labels_for_wiki_docs, document_of_page
+
+	unique = list(dict.fromkeys(names))
+	docs = {
+		row.name: row
+		for row in frappe.get_all(
+			"Wiki Document",
+			filters={"name": ["in", unique]},
+			fields=["name", "title", "route", "is_group"],
+		)
+	}
+	if not docs:
+		return "", None
+	tag_map = _tag_labels_for_wiki_docs([n for n in unique if n in docs and not docs[n].is_group])
+	hint = (
+		"Use `read_wiki_page` to read any page's full text, or act on all of them directly with "
+		"`edit_page_tags`, `bulk_edit_wiki_pages`, `bulk_move_wiki_pages`, or `bulk_delete_wiki_pages`."
+	)
+	lines = [f"## Selected wiki pages ({len(docs)})", hint]
+	first_sd: str | None = None
+	for name in unique:
+		doc = docs.get(name)
+		if not doc:
+			continue
+		if not first_sd:
+			first_sd = document_of_page(name)
+		kind = " (group)" if doc.is_group else ""
+		doc_tags = tag_map.get(name)
+		tags_text = f" (tags: {', '.join(doc_tags)})" if doc_tags else ""
+		lines.append(f"- {doc.title}{kind}{tags_text} `{doc.name}`")
+	return "\n".join(lines), first_sd
 
 
 def _render_spot(issue_id: str, source_document: str | None, shown: set) -> str:

@@ -301,6 +301,8 @@ class _ImportRunner:
 				self._event,
 				skip_tagged=self.sections_cached,
 			)
+		else:
+			self._event("tags.skipped", {"reason": "no_model"})
 
 	def _build_wiki(self) -> None:
 		mean_score, page_count = frappe.db.get_value(

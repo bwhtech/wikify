@@ -12,8 +12,10 @@ import frappe
 from frappe import _
 from frappe.utils.nestedset import get_descendants_of
 
+from wikify import categories
 from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.api import wiki as wiki_api
 from wikify.engine import store
 
 BODY_LIMIT = 6000
@@ -97,6 +99,7 @@ def render_wiki_tree(source_document: str) -> str:
 		order_by="sort_order asc, lft asc",
 	)
 	sections = {s.wiki_document: s for s in store.get_review_sections(source_document) if s.wiki_document}
+	tag_labels_by_doc = _tag_labels_for_wiki_docs([doc.name for doc in docs if not doc.is_group])
 	children: dict[str, list] = {}
 	for doc in docs:
 		children.setdefault(doc.parent_wiki_document, []).append(doc)
@@ -107,11 +110,49 @@ def render_wiki_tree(source_document: str) -> str:
 			section = sections.get(doc.name)
 			pages = f" [{page_range(section)}]" if page_range(section) else ""
 			kind = " (group)" if doc.is_group else ""
-			lines.append(f"{'  ' * depth}- {doc.title}{kind}{pages} `{doc.name}`")
+			doc_tags = tag_labels_by_doc.get(doc.name)
+			tags_text = f" (tags: {', '.join(doc_tags)})" if doc_tags else ""
+			lines.append(f"{'  ' * depth}- {doc.title}{kind}{pages}{tags_text} `{doc.name}`")
 			walk(doc.name, depth + 1)
 
 	walk(root, 1)
 	return "\n".join(lines) or _("The draft wiki is empty.")
+
+
+def _tag_labels_for_wiki_docs(wiki_documents: list[str]) -> dict[str, list[str]]:
+	"""Map wiki_document -> sorted tag labels across all page-level filters."""
+	sec_map = categories.sections_for_wiki_documents(wiki_documents)
+	if not sec_map:
+		return {}
+	page_filters = frappe.get_all(
+		"Wikify Filter",
+		filters={"level": categories.PAGE_LEVEL},
+		pluck="name",
+		order_by="sort_order asc, label asc",
+	)
+	if not page_filters:
+		return {}
+	vals = categories.get_values(list(set(sec_map.values())), categories.SECTION)
+	labels = dict(
+		frappe.get_all(
+			"Wikify Category",
+			filters={"filter": ["in", page_filters]},
+			fields=["name", "label"],
+			as_list=True,
+		)
+	)
+	out: dict[str, list[str]] = {}
+	for doc_name, sec_name in sec_map.items():
+		sec_vals = vals.get(sec_name, {})
+		doc_labels = [
+			labels[cat_name]
+			for filter_name in page_filters
+			for cat_name in sec_vals.get(filter_name, [])
+			if cat_name in labels
+		]
+		if doc_labels:
+			out[doc_name] = doc_labels
+	return out
 
 
 def _read_wiki_tree(ctx: Ctx, args: dict) -> str:
@@ -147,6 +188,9 @@ def describe_wiki_page(name: str | None) -> str:
 	meta = [f"Wiki page '{doc.title}' `{name}` at /{doc.route}"]
 	if section:
 		meta.append(f"PDF pages: {page_range(section) or 'none'}.")
+	if not doc.is_group:
+		page_tags = _tag_labels_for_wiki_docs([name]).get(name, [])
+		meta.append(f"Tags: {', '.join(page_tags) if page_tags else 'none'}.")
 	if broken := broken_markup(doc.content or ""):
 		meta.append(f"Broken markup: {broken}")
 	body = doc.content or "(empty)"
@@ -255,7 +299,7 @@ def _add_page_image(ctx: Ctx, args: dict) -> str:
 		page_no = int(args.get("page_no"))
 	except Refused as error:
 		return str(error)
-	except (TypeError, ValueError):
+	except TypeError, ValueError:
 		return _("Provide the PDF `page_no`.")
 	image = frappe.db.get_value(
 		"Source Page", {"source_document": imp.source_document, "page_no": page_no}, "image"
@@ -409,6 +453,73 @@ def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
 	return _("Deleted '{0}'.").format(title)
 
 
+def _bulk_edit_wiki_pages(ctx: Ctx, args: dict) -> str:
+	wiki_docs = args.get("wiki_documents") or []
+	if isinstance(wiki_docs, str):
+		wiki_docs = [wiki_docs]
+	find = args.get("find") or ""
+	replace = args.get("replace")
+	if not wiki_docs:
+		return _("Provide one or more wiki page ids in `wiki_documents`.")
+	if not find:
+		return _("Provide the exact `find` text to replace.")
+	if replace is None:
+		return _("Provide `replace` (may be empty to delete matched text).")
+	case_sensitive = args.get("case_sensitive", True)
+	try:
+		res = wiki_api.bulk_find_replace(
+			wiki_documents=wiki_docs,
+			find=find,
+			replace=replace,
+			case_sensitive=bool(case_sensitive),
+			dry_run=False,
+		)
+	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
+		return str(exc)
+	if not res["matched_pages"]:
+		return _("No occurrences of '{0}' found in the selected {1} page(s). Nothing changed.").format(
+			find, len(wiki_docs)
+		)
+	titles = ", ".join(f"'{p['title']}' ({p['matches']})" for p in res["pages"][:10])
+	extra = f" and {res['matched_pages'] - 10} more" if res["matched_pages"] > 10 else ""
+	return _(
+		"Replaced {0} occurrence(s) across {1} page(s): {2}{3}. Each edit can be undone from the review's Done list."
+	).format(res["total_matches"], res["matched_pages"], titles, extra)
+
+
+def _bulk_move_wiki_pages(ctx: Ctx, args: dict) -> str:
+	wiki_docs = args.get("wiki_documents") or []
+	if isinstance(wiki_docs, str):
+		wiki_docs = [wiki_docs]
+	new_parent = args.get("new_parent")
+	if not wiki_docs or not new_parent:
+		return _("Provide `wiki_documents` and `new_parent`.")
+	try:
+		res = wiki_api.bulk_move_pages(wiki_documents=wiki_docs, new_parent=new_parent)
+	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
+		return str(exc)
+	return _("Moved {0} page(s) under '{1}'.").format(res["moved"], res["parent_title"])
+
+
+def _bulk_delete_wiki_pages(ctx: Ctx, args: dict) -> str:
+	wiki_docs = args.get("wiki_documents") or []
+	if isinstance(wiki_docs, str):
+		wiki_docs = [wiki_docs]
+	if not wiki_docs:
+		return _("Provide one or more wiki page ids in `wiki_documents`.")
+	try:
+		res = wiki_api.bulk_delete_pages(wiki_documents=wiki_docs)
+	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
+		return str(exc)
+	return _("Deleted {0} page(s).").format(res["deleted"])
+
+
+def _summarize_bulk_delete(tool_args: dict) -> str:
+	docs = tool_args.get("wiki_documents") or []
+	count = 1 if isinstance(docs, str) else len(docs)
+	return _("Delete {0} wiki page(s). This cannot be undone.").format(count)
+
+
 def _wiki_page(description: str = "The wiki page id from read_wiki_tree.") -> dict:
 	return {"type": "string", "description": description}
 
@@ -490,7 +601,9 @@ TOOLS = [
 		},
 		handler=_rewrite_wiki_page_from_pdf,
 		confirm=True,
-		confirm_summary=lambda args: "Re-read this page's PDF pages with the vision model and replace the wiki page.",
+		confirm_summary=lambda args: (
+			"Re-read this page's PDF pages with the vision model and replace the wiki page."
+		),
 		mutates=True,
 	),
 	Tool(
@@ -550,6 +663,72 @@ TOOLS = [
 		handler=_delete_wiki_page,
 		confirm=True,
 		confirm_summary=lambda args: "Delete this wiki page. This cannot be undone.",
+		mutates=True,
+	),
+	Tool(
+		name="bulk_edit_wiki_pages",
+		side="server",
+		description=(  # nosemgrep
+			"Find and replace text across multiple draft wiki pages in one call. "
+			"Each modified page is recorded as an undoable review change."
+		),
+		parameters={
+			"type": "object",
+			"properties": {
+				"wiki_documents": {
+					"type": "array",
+					"items": {"type": "string"},
+					"description": "Wiki page ids to search and update.",
+				},
+				"find": {"type": "string", "description": "Text to find."},
+				"replace": {"type": "string", "description": "Replacement text (empty string to delete)."},
+				"case_sensitive": {
+					"type": "boolean",
+					"description": "Match case (default true).",
+				},
+			},
+			"required": ["wiki_documents", "find", "replace"],
+		},
+		handler=_bulk_edit_wiki_pages,
+		mutates=True,
+	),
+	Tool(
+		name="bulk_move_wiki_pages",
+		side="server",
+		description="Move multiple draft wiki pages under one destination group page.",
+		parameters={
+			"type": "object",
+			"properties": {
+				"wiki_documents": {
+					"type": "array",
+					"items": {"type": "string"},
+					"description": "Wiki page ids to move.",
+				},
+				"new_parent": _wiki_page("The id of the group to move them into."),
+			},
+			"required": ["wiki_documents", "new_parent"],
+		},
+		handler=_bulk_move_wiki_pages,
+		mutates=True,
+	),
+	Tool(
+		name="bulk_delete_wiki_pages",
+		side="server",
+		description="Delete multiple draft wiki pages (and groups whose children are also included). Requires confirmation.",
+		parameters={
+			"type": "object",
+			"properties": {
+				"wiki_documents": {
+					"type": "array",
+					"items": {"type": "string"},
+					"description": "Wiki page ids to delete.",
+				},
+			},
+			"required": ["wiki_documents"],
+		},
+		handler=_bulk_delete_wiki_pages,
+		confirm=True,
+		confirm_summary=_summarize_bulk_delete,
 		mutates=True,
 	),
 ]

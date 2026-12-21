@@ -111,6 +111,7 @@ ENGINE_EVENTS = {
 	"sections.done": ("info", "parse", lambda meta: f"Built {meta['sections']} sections"),
 	"sections.cached": ("info", "parse", lambda meta: f"Reused {meta['sections']} sections from earlier"),
 	"tags.start": ("info", "tag", lambda meta: f"Tagging {meta['sections']} sections"),
+	"tags.progress": ("info", "tag", lambda meta: f"Tagged {meta['done']}/{meta['total']} sections"),
 	"tags.done": (
 		"info",
 		"tag",
@@ -121,6 +122,7 @@ ENGINE_EVENTS = {
 	),
 	"tags.cached": ("info", "tag", lambda meta: f"Reused tags for {meta['sections']} sections from earlier"),
 	"tags.error": ("warn", "tag", lambda meta: f"Could not tag sections: {meta.get('error', '')}"),
+	"tags.skipped": ("warn", "tag", lambda _meta: "Section tagging skipped: no OPENROUTER_KEY"),
 }
 
 
