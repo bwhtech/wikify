@@ -71,7 +71,7 @@ const menuItems = computed(() => [
 		onClick: () => openSettings(),
 	},
 	{
-		label: "Toggle theme",
+		label: "Theme",
 		icon: resolvedTheme.value === "dark" ? "lucide-moon" : "lucide-sun",
 		submenu: THEMES.map((theme) => ({
 			label: theme.label,
