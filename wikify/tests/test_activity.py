@@ -117,7 +117,8 @@ class TestImportRun(unittest.TestCase):
 				("done", "Read 3 pages"),
 				("warn", "Improved 2 pages"),
 				("done", "Split into 2 sections"),
-				("running", "Building the wiki"),
+				("running", "Tagging sections"),
+				("pending", "Build the wiki"),
 			],
 		)
 
@@ -125,7 +126,37 @@ class TestImportRun(unittest.TestCase):
 		log = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 180, "composite": 0.9})
 		[run] = fold(log.rows, context("Processing"))
 		self.assertEqual(run["steps"][0]["progress"], {"done": 1, "total": 180})
+		self.assertEqual(
+			titles(run),
+			[
+				("running", "Reading pages"),
+				("pending", "Improve the pages"),
+				("pending", "Split into sections"),
+				("pending", "Tag sections"),
+				("pending", "Build the wiki"),
+			],
+		)
+
+	def test_pending_tags_step_is_omitted_without_a_page_tag_filter(self):
+		log = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 10, "composite": 0.9})
+		[run] = fold(log.rows, context("Processing", has_tag_filter=False))
 		self.assertEqual([step["status"] for step in run["steps"]], ["running"] + ["pending"] * 3)
+
+	def test_tags_progress_and_skipped_events(self):
+		log = Log().import_run(until="sections")
+		log.add("tags.start", {"sections": 40}, stage="tag")
+		log.add("tags.progress", {"done": 20, "total": 40}, stage="tag")
+		[running] = fold(log.rows, context("Processing"))
+		self.assertEqual(running["steps"][3]["title"], "Tagging sections")
+		self.assertEqual(running["steps"][3]["progress"], {"done": 20, "total": 40})
+
+		skipped = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 1, "composite": 0.95})
+		skipped.add("remediate.skipped", level="warn").add("sections.done", {"sections": 1})
+		skipped.add("tags.skipped", {"reason": "no_model"}, stage="tag", level="warn")
+		skipped.add("build.done", {})
+		[done] = fold(skipped.rows, context())
+		self.assertEqual(titles(done)[3], ("warn", "Did not tag sections"))
+		self.assertEqual(done["steps"][3]["note"], "No AI model is set up, so sections were not tagged.")
 
 	def test_a_failed_import_puts_the_error_on_the_step_that_stopped(self):
 		log = (
