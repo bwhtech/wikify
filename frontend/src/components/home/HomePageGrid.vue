@@ -9,13 +9,6 @@ const props = defineProps({
 	loading: { type: Boolean, default: false },
 });
 
-const singleDocument = computed(() => {
-	const docGroup = props.groups.find((g) => g.key === "document");
-	if ((docGroup?.selected || []).length === 1) return true;
-	if (props.pages.length <= 1) return false;
-	return new Set(props.pages.map((p) => p.import?.name).filter(Boolean)).size <= 1;
-});
-
 function groupText(page, group) {
 	const labels = (page.values[group.key] || []).map((value) => value.label);
 	if (labels.length) return labels.join(", ");
@@ -26,7 +19,15 @@ const columns = computed(() => {
 	const base = props.groups.filter((group) => group.show_in_list && group.selected.length !== 1);
 	if (props.loading || !props.pages.length) return base;
 	return base.filter((group) => {
-		if (group.level === "Page") return true;
+		if (group.level === "Page") {
+			if (group.has_values !== undefined) return group.has_values;
+			return props.pages.some((page) => (page.values[group.key] || []).length > 0);
+		}
+		if (group.has_values !== undefined) {
+			if (!group.has_values) return false;
+			if (props.pages.length >= 2 && !group.varies) return false;
+			return true;
+		}
 		const texts = props.pages.map((page) => groupText(page, group));
 		if (!texts.some(Boolean)) return false;
 		if (props.pages.length >= 2 && new Set(texts).size <= 1) return false;
@@ -94,7 +95,7 @@ function pageTags(page) {
 					/>
 				</div>
 				<div class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5">
-					<template v-if="!singleDocument">
+					<template v-if="page.import?.title">
 						<span class="lucide-file-text size-3.5 shrink-0" aria-hidden="true" />
 						<span class="truncate" :title="page.import.title">{{
 							page.import.title

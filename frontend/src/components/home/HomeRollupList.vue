@@ -28,6 +28,9 @@ const hideSubtitle = computed(() => {
 	const projectGroup = props.groups.find((g) => g.key === "project");
 	if ((projectGroup?.selected || []).length === 1) return true;
 	if (props.rows.length < 2) return false;
+	if (props.activeBy === "document" && projectGroup?.varies !== undefined) {
+		return !projectGroup.varies;
+	}
 	const subs = props.rows.map((r) => r.subtitle || "");
 	return new Set(subs).size <= 1;
 });
@@ -47,7 +50,9 @@ const showDocumentCount = computed(() => props.activeBy !== "document");
 const showTagsColumn = computed(() => {
 	const active = props.groups.find((g) => g.key === props.activeBy);
 	if (active?.level === "Page") return false;
-	return props.groups.some((g) => g.level === "Page" && g.show_in_list);
+	return props.groups.some(
+		(g) => g.level === "Page" && g.show_in_list && (props.loading || g.has_values !== false)
+	);
 });
 const showDesktopTagsColumn = computed(
 	() => showTagsColumn.value && (showTagsAtWidth.value || docColumns.value.length === 0)

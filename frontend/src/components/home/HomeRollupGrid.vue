@@ -19,6 +19,9 @@ const hideSubtitle = computed(() => {
 	const projectGroup = props.groups.find((g) => g.key === "project");
 	if ((projectGroup?.selected || []).length === 1) return true;
 	if (props.rows.length < 2) return false;
+	if (props.activeBy === "document" && projectGroup?.varies !== undefined) {
+		return !projectGroup.varies;
+	}
 	return new Set(props.rows.map((r) => r.subtitle || "")).size <= 1;
 });
 
@@ -37,7 +40,9 @@ const showDocumentCount = computed(() => props.activeBy !== "document");
 const showTags = computed(() => {
 	const active = props.groups.find((g) => g.key === props.activeBy);
 	if (active?.level === "Page") return false;
-	return props.groups.some((g) => g.level === "Page" && g.show_in_list);
+	return props.groups.some(
+		(g) => g.level === "Page" && g.show_in_list && (props.loading || g.has_values !== false)
+	);
 });
 
 function groupText(row, group) {

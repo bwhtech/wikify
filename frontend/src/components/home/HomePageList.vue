@@ -12,20 +12,21 @@ const props = defineProps({
 	loading: { type: Boolean, default: false },
 });
 
-const singleDocument = computed(() => {
-	const docGroup = props.groups.find((g) => g.key === "document");
-	if ((docGroup?.selected || []).length === 1) return true;
-	if (props.pages.length <= 1) return false;
-	return new Set(props.pages.map((p) => p.import?.name).filter(Boolean)).size <= 1;
-});
-
 const PLACEHOLDER_COLUMNS = [1, 2].map((key) => ({ key, label: "", weight: 1.2 }));
 const columns = computed(() => {
 	if (props.loading && !props.groups.length) return PLACEHOLDER_COLUMNS;
 	const base = props.groups.filter((group) => group.show_in_list && group.selected.length !== 1);
 	if (props.loading || !props.pages.length) return base;
 	return base.filter((group) => {
-		if (group.level === "Page") return true;
+		if (group.level === "Page") {
+			if (group.has_values !== undefined) return group.has_values;
+			return props.pages.some((page) => (page.values[group.key] || []).length > 0);
+		}
+		if (group.has_values !== undefined) {
+			if (!group.has_values) return false;
+			if (props.pages.length >= 2 && !group.varies) return false;
+			return true;
+		}
 		const texts = props.pages.map((page) => valuesText(page, group));
 		if (!texts.some(Boolean)) return false;
 		if (props.pages.length >= 2 && new Set(texts).size <= 1) return false;
@@ -48,6 +49,7 @@ const varyingDocColumns = computed(() => {
 	if (props.pages.length <= 1) return [];
 	return columns.value.filter((group) => {
 		if (group.level === "Page") return false;
+		if (group.varies !== undefined) return group.varies;
 		const distinct = new Set(
 			props.pages.map((page) => valuesText(page, group)).filter(Boolean)
 		);
@@ -127,18 +129,8 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 				>
 					{{ page.title }}
 				</a>
-				<span
-					v-if="singleDocument"
-					class="shrink-0 pt-0.5 text-xs text-ink-gray-5"
-					:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
-				>
-					{{ ago(page.modified) }}
-				</span>
 			</div>
-			<div
-				v-if="!singleDocument"
-				class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5"
-			>
+			<div class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5">
 				<span class="lucide-file-text size-3.5 shrink-0" aria-hidden="true" />
 				<span class="min-w-0 flex-1 truncate" :title="page.import.title">
 					{{ page.import.title }}
@@ -187,7 +179,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 		<List
 			class="list-row-px-3 min-w-[680px] [--list-gap:1.25rem]"
 			:columns="widths"
-			:row-height="singleDocument ? 48 : 56"
+			:row-height="56"
 		>
 			<ListHeader>
 				<ListHeaderCell class="leading-5">Page</ListHeaderCell>
@@ -205,7 +197,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 								class="h-3.5 rounded"
 								:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
 							/>
-							<Skeleton v-if="!singleDocument" class="h-3 w-24 rounded" />
+							<Skeleton class="h-3 w-24 rounded" />
 						</div>
 					</ListCell>
 					<ListCell v-for="group in columns" :key="group.key">
@@ -236,7 +228,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 								/>
 							</a>
 							<div
-								v-if="!singleDocument"
+								v-if="item.import?.title"
 								class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-gray-5"
 							>
 								<span

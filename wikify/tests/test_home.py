@@ -149,6 +149,22 @@ class TestHome(CategoriesTestCase):
 		self.assertFalse(rest["has_more"])
 		self.assertEqual(len({page["name"] for page in first["pages"] + rest["pages"]}), 5)
 
+	def test_group_variance_reflects_all_matching_pages_not_just_first_window(self):
+		# First window of 2 pages may come from a single document, but groups must still report
+		# full-scope variance so document subtitles and metadata columns do not appear only after Load more.
+		first = self.home(limit=2)
+		by_key = {group["key"]: group for group in first["groups"]}
+		self.assertTrue(by_key["document"]["varies"])
+		self.assertTrue(by_key[self.key(self.department)]["has_values"])
+		self.assertTrue(by_key[self.key(self.department)]["varies"])
+		self.assertTrue(by_key[self.key(self.campus)]["has_values"])
+		self.assertTrue(by_key[self.key(self.campus)]["varies"])
+
+		single_doc = self.home(document=[self.imp])
+		single_by_key = {group["key"]: group for group in single_doc["groups"]}
+		self.assertFalse(single_by_key["document"]["varies"])
+		self.assertFalse(single_by_key[self.key(self.department)]["varies"])
+
 	def test_rows_carry_their_import_values_and_excerpt(self):
 		page = next(page for page in self.home()["pages"] if page["title"] == "Fees")
 		self.assertEqual(page["import"]["name"], self.imp)

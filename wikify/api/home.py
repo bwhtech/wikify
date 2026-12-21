@@ -39,6 +39,7 @@ def get_home(
 	matching = [page for page in searched if matches(page, selection)]
 	for group in groups:
 		add_options(group, searched, selection)
+	add_group_variance(groups, matching)
 
 	resolved_by, auto_reason = resolve_by(by, matching, selection, groups, search)
 	start_i = max(cint(start), 0)
@@ -271,6 +272,24 @@ def add_options(group: dict, pages: list[dict], selection: dict) -> None:
 	]
 	group["options"] = sorted(options, key=lambda option: (-option["count"], option["label"].casefold()))
 	group["selected"] = sorted(selection.get(group["filter"], []))
+
+
+def _group_display_text(page: dict, group: dict) -> str:
+	if group["key"] == PROJECT:
+		return page.imp.project or ""
+	if group["key"] == DOCUMENT:
+		return page.imp.name or ""
+	labels = [group["labels"][v] for v in page["values"].get(group["filter"], [])]
+	if labels:
+		return ", ".join(labels)
+	return (group.get("empty_label") or "") if group.get("empty_means_all") else ""
+
+
+def add_group_variance(groups: list[dict], matching: list[dict]) -> None:
+	for group in groups:
+		texts = {_group_display_text(page, group) for page in matching}
+		group["has_values"] = any(texts)
+		group["varies"] = len(texts) > 1
 
 
 def resolve_by(
