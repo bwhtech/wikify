@@ -137,8 +137,8 @@ class _WikiGenerator:
 		self.links = 0
 
 	def run(self) -> dict:
-		self._stage("Preparing wiki space")
 		self._ensure_root_group()
+		self._stage("Preparing wiki space")
 		self._sweep_stale()
 		self._stage("Building wiki pages")
 		self._build_structure()
@@ -189,7 +189,9 @@ class _WikiGenerator:
 			)
 		kept |= {s["wiki_document"] for s in self.included if s["wiki_document"]}
 		overview_routes = [
-			overview_route(self.route_prefix, s["name"])[0] for s in self.included if has_own_body(s)
+			overview_route(self.route_prefix, s["name"])[0]
+			for s in self.included
+			if s["wiki_document"] and has_own_body(s)
 		]
 		if overview_routes:
 			kept |= set(
@@ -258,10 +260,10 @@ class _WikiGenerator:
 			self.page_name[s["name"]] = doc.name
 			self.page_route[s["name"]] = doc.route
 			self.content[s["name"]] = content
+			store.set_section_wiki_document(s["name"], doc.name)
 			if has_own_body(s):
 				self._add_overview(s, doc)
 				sort_counter[doc.name] = 1
-			store.set_section_wiki_document(s["name"], doc.name)
 			if self.progress_cb:
 				self.progress_cb(i + 1, total)
 

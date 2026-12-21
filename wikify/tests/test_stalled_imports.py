@@ -171,3 +171,55 @@ class TestStalledImports(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Processing")
 		fake_job.delete.assert_not_called()
+
+	def test_an_orphaned_job_on_a_live_worker_clears_only_the_job(self):
+		name = self.make_import("Processing", 1)
+		fake_job = MagicMock(id=f"wikify||{name}", worker_name="live-worker")
+		fake_job.get_status.return_value = JobStatus.STARTED
+		fake_conn = MagicMock()
+		fake_conn.hgetall.return_value = {
+			b"hostname": socket.gethostname().encode(),
+			b"pid": str(os.getpid()).encode(),
+			b"current_job": b"some-other-job",
+		}
+
+		with (
+			patch.object(stalled, "get_job_status", return_value=JobStatus.STARTED),
+			patch.object(stalled, "get_job", return_value=fake_job),
+			patch.object(stalled, "get_redis_conn", return_value=fake_conn),
+			patch("frappe.db.commit"),
+			patch.object(frappe, "publish_realtime"),
+		):
+			self.assertTrue(imports_api.check_stalled(name))
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Failed")
+		fake_conn.srem.assert_not_called()
+		fake_conn.delete.assert_not_called()
+		fake_job.get_status.assert_any_call(refresh=True)
+		fake_job.delete.assert_called_once_with(remove_from_queue=True)
+
+	def test_a_job_that_finishes_mid_check_is_not_marked_failed(self):
+		name = self.make_import("Processing", 1)
+		fake_job = MagicMock(id=f"wikify||{name}", worker_name="live-worker")
+		fake_job.get_status.side_effect = lambda refresh=False: (
+			JobStatus.FINISHED if refresh else JobStatus.STARTED
+		)
+		fake_conn = MagicMock()
+		fake_conn.hgetall.return_value = {
+			b"hostname": socket.gethostname().encode(),
+			b"pid": str(os.getpid()).encode(),
+			b"current_job": b"",
+		}
+
+		with (
+			patch.object(stalled, "get_job_status", return_value=JobStatus.STARTED),
+			patch.object(stalled, "get_job", return_value=fake_job),
+			patch.object(stalled, "get_redis_conn", return_value=fake_conn),
+			patch("frappe.db.commit"),
+			patch.object(frappe, "publish_realtime"),
+		):
+			self.assertFalse(imports_api.check_stalled(name))
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Processing")
+		fake_conn.delete.assert_not_called()
+		fake_job.delete.assert_not_called()

@@ -39,7 +39,7 @@ __all__ = [
 
 
 def is_page_parsed(page: dict) -> bool:
-	return bool(page.get("image") and page.get("canonical_source"))
+	return bool(page.get("image") and (page.get("canonical_source") or page.get("verdict")))
 
 
 def parse_pdf(
@@ -79,7 +79,7 @@ def parse_pdf(
 		)
 		complete = _load_complete_pages(sd, total) if reusing else {}
 		done_count = len(complete)
-		repeated = images.repeated_images(doc) if done_count < total else set()
+		repeated = images.repeated_images(doc) if done_count < total else {}
 
 		for i, page in enumerate(doc):
 			page_no = i + 1
@@ -150,7 +150,7 @@ def _parse_single_page(
 	pdf_path: str,
 	page,
 	page_no: int,
-	repeated: set[int],
+	repeated: dict[bytes, int],
 	*,
 	dpi: int,
 	min_chars: int,

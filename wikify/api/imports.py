@@ -7,7 +7,13 @@ from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.engine.generate import publish_wiki
 from wikify.jobs import stalled
-from wikify.jobs._util import IMPORT_JOB_TIMEOUT, import_job_id, log, publish_progress
+from wikify.jobs._util import (
+	IMPORT_JOB_TIMEOUT,
+	import_job_id,
+	invalidate_import_run,
+	log,
+	publish_progress,
+)
 
 MAX_BATCH = 25
 
@@ -85,6 +91,7 @@ def retry(import_name: str) -> str:
 			"completed_at": None,
 		}
 	)
+	invalidate_import_run(import_name)
 	log(import_name, "info", "parse", "Retrying the import", event="import.retry")
 	_enqueue_parse(import_name)
 	return import_name

@@ -435,7 +435,13 @@ def tags_stage(run: Run) -> dict:
 	return {
 		**stage,
 		"titles": (
-			f"Tagged {plural(tagged, 'section')}" if tagged else "No tags applied",
+			(
+				f"Tagged {plural(tagged, 'remaining section')}"
+				if cached_count
+				else f"Tagged {plural(tagged, 'section')}"
+			)
+			if tagged
+			else "No tags applied",
 			"Tagging remaining sections" if cached_count else "Tagging sections",
 			"Tag sections",
 			"Could not tag sections",

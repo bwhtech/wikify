@@ -71,7 +71,7 @@ def is_target(page: dict, scope: str) -> bool:
 	if scope == "all":
 		return True
 	if scope == "pending":
-		return not page.get("remediation_method")
+		return not page.get("remediation_method") or is_target(page, "failed")
 	if scope == "failed":
 		return "vlm failed:" in (page["remediation_notes"] or "") and page["canonical_source"] in (
 			None,
@@ -143,7 +143,7 @@ def _sync_non_target_canonical(
 	pages: list[dict],
 	target_names: set[str],
 	doc: fitz.Document,
-	repeated: set[int],
+	repeated: dict[bytes, int],
 	canon_md: dict[int, str],
 	canon_comp: dict[int, float | None],
 	canon_src: dict[int, str],
@@ -154,14 +154,18 @@ def _sync_non_target_canonical(
 	with events.suspended_indexing():
 		for p in stale:
 			pno = p["page_no"]
+			page_image = p.get("image") or ""
+			figures = images.page_figures(doc[pno - 1], repeated, p["name"], pno)
 			if p.get("remediation_adopted") and p.get("remediation_markdown"):
-				figures = images.page_figures(doc[pno - 1], repeated, p["name"], pno)
-				md = images.place_figures(p["remediation_markdown"], figures, pno)
-				md = repair_broken_image_tags(md, p.get("image") or "")
-				md = with_page_crop(md, p.get("image") or "")
-				canon_md[pno] = md
+				md = p["remediation_markdown"]
 				canon_comp[pno] = p.get("remediation_composite")
 				canon_src[pno] = p["remediation_method"]
+			else:
+				md, _ = diagrams.remove_unverified_diagrams(canon_md[pno], page_image)
+			md = images.place_figures(md, figures, pno)
+			md = repair_broken_image_tags(md, page_image)
+			md = with_page_crop(md, page_image)
+			canon_md[pno] = md
 			store.set_canonical(p["name"], canon_md[pno], canon_comp[pno], canon_src[pno])
 
 
@@ -181,9 +185,6 @@ def remediate_pdf(  # noqa: C901
 	"""Re-read the pages in `scope`. With `adopt=False` each result is only recorded as the
 	page's remediation candidate, so the canonical text, the sections and the wiki stay as
 	they are and review offers the new version."""
-	if not llm.has_openrouter():
-		raise RuntimeError("OpenRouter key not set — remediation needs cloud models.")
-
 	pdf_path = str(pdf_path)
 	judge_all = bool(settings.get("judge_all_pages"))
 	recall_tol = float(settings.get("cleanup_recall_tolerance"))
@@ -191,6 +192,8 @@ def remediate_pdf(  # noqa: C901
 
 	pages = store.get_pages(source_document)
 	targets = [p for p in pages if is_target(p, scope)]
+	if targets and not llm.has_openrouter():
+		raise RuntimeError("OpenRouter key not set — remediation needs cloud models.")
 	target_names = {p["name"] for p in targets}
 	total = len(targets)
 

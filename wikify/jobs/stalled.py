@@ -8,7 +8,7 @@ from frappe.utils import add_to_date, now_datetime
 from frappe.utils.background_jobs import get_job, get_job_status, get_redis_conn
 from rq.job import JobStatus
 
-from wikify.jobs._util import import_job_id, log, publish_progress
+from wikify.jobs._util import import_job_id, invalidate_import_run, log, publish_progress
 
 RUNNING = {"status": ("in", ("Processing",))}
 # Running jobs bump `modified` with every progress tick; this grace also covers a just-enqueued job.
@@ -34,41 +34,53 @@ def check_import(import_name: str) -> bool:
 def fail_if_stalled(row) -> bool:
 	if not is_stalled(row):
 		return False
+	clear_dead_job(import_job_id(row.name))
+	current = frappe.db.get_value(
+		"Wikify Import", row.name, ["status", "wiki_space", "stage_progress"], as_dict=True
+	)
+	if not current or current.status != "Processing":
+		return False
+	invalidate_import_run(row.name)
 	frappe.db.set_value("Wikify Import", row.name, "error", STALLED_ERROR)
-	status = "In Review" if row.wiki_space else "Failed"
-	publish_progress(row.name, row.stage_progress, "Background job stopped", status=status)
+	status = "In Review" if current.wiki_space else "Failed"
+	publish_progress(row.name, current.stage_progress, "Background job stopped", status=status)
 	log(row.name, "error", "parse", STALLED_ERROR, meta={"error": STALLED_ERROR}, event="import.error")
 	return True
 
 
-def _worker_is_dead(job) -> bool:
+def _worker_state(job) -> str:
 	if not job.worker_name:
-		return False
+		return "alive"
 	conn = get_redis_conn()
 	data = conn.hgetall(f"rq:worker:{job.worker_name}")
 	if not data:
-		return True
-	current_job = (data.get(b"current_job") or b"").decode()
-	if current_job != job.id:
-		return True
+		return "worker_dead"
 	host = (data.get(b"hostname") or b"").decode()
 	pid_raw = (data.get(b"pid") or b"").decode()
 	if host == socket.gethostname() and pid_raw.isdigit():
 		try:
 			os.kill(int(pid_raw), 0)
 		except ProcessLookupError:
-			return True
+			return "worker_dead"
 		except PermissionError:
-			return False
-	return False
+			pass
+	current_job = (data.get(b"current_job") or b"").decode()
+	if current_job != job.id:
+		if job.get_status(refresh=True) != JobStatus.STARTED:
+			return "alive"
+		return "job_orphaned"
+	return "alive"
 
 
 def clear_dead_job(job_id: str) -> bool:
 	job = get_job(job_id)
-	if not job or job.get_status() != JobStatus.STARTED or not _worker_is_dead(job):
+	if not job or job.get_status() != JobStatus.STARTED:
 		return False
-	conn = get_redis_conn()
-	if job.worker_name:
+	state = _worker_state(job)
+	if state == "alive":
+		return False
+	if state == "worker_dead" and job.worker_name:
+		conn = get_redis_conn()
 		worker_key = f"rq:worker:{job.worker_name}"
 		conn.srem("rq:workers", worker_key)
 		conn.delete(worker_key)
@@ -83,7 +95,8 @@ def is_stalled(row) -> bool:
 	if job_status in ENDED_JOB_STATUSES:
 		return True
 	if job_status == JobStatus.STARTED:
-		return clear_dead_job(job_id)
+		job = get_job(job_id)
+		return bool(job and job.get_status() == JobStatus.STARTED and _worker_state(job) != "alive")
 	if job_status in LIVE_JOB_STATUSES:
 		return False
 	return row.modified < add_to_date(now_datetime(), minutes=-STALLED_AFTER_MINUTES)

@@ -12,7 +12,7 @@ from frappe.tests import IntegrationTestCase
 
 from wikify import categories
 from wikify.api import imports as imports_api
-from wikify.engine import parse_pdf, remediate_pdf, sectionize_document, store
+from wikify.engine import parse_pdf, remediate_pdf, store
 from wikify.engine.parsers import pymupdf as baseline
 from wikify.jobs import parse as parse_job
 from wikify.tests import _cleanup
@@ -26,6 +26,9 @@ class TestImportResume(IntegrationTestCase):
 		commit = patch("frappe.db.commit")
 		commit.start()
 		self.addCleanup(commit.stop)
+		rollback = patch("frappe.db.rollback")
+		rollback.start()
+		self.addCleanup(rollback.stop)
 		realtime = patch.object(frappe, "publish_realtime")
 		realtime.start()
 		self.addCleanup(realtime.stop)
@@ -215,14 +218,24 @@ class TestImportResume(IntegrationTestCase):
 		)
 
 	def test_resume_stage_2_recovers_pre_fix_adopted_page_without_canonical_update(self):
-		path = Path(tempfile.mkdtemp()) / "sample.pdf"
-		_make_sample_pdf(str(path))
+		imp_name = self._make_import("Pre-fix Crash")
+		pdf_url = frappe.db.get_value("Wikify Import", imp_name, "pdf")
+		pdf_path = frappe.get_doc("File", {"file_url": pdf_url}).get_full_path()
 		with (
 			patch("wikify.engine.llm.has_openrouter", return_value=True),
 			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
 		):
-			sd = parse_pdf(str(path), title="Pre-fix Crash", sectionize=False)
+			sd = parse_pdf(
+				pdf_path, title="Pre-fix Crash", import_name=imp_name, pdf_url=pdf_url, sectionize=False
+			)
+		frappe.db.set_value("Wikify Import", imp_name, {"source_document": sd, "status": "Failed"})
 
+		for page in store.get_pages(sd):
+			frappe.db.set_value(
+				"Source Page",
+				page["name"],
+				{"canonical_source": "", "canonical_markdown": "", "canonical_composite": 0.0},
+			)
 		p1 = frappe.db.get_value("Source Page", {"source_document": sd, "page_no": 1}, "name")
 		frappe.db.set_value(
 			"Source Page",
@@ -232,18 +245,26 @@ class TestImportResume(IntegrationTestCase):
 				"remediation_adopted": 1,
 				"remediation_markdown": "# Recovered Clean Page 1\n\nContent from earlier run.",
 				"remediation_composite": 0.99,
-				"canonical_source": "baseline",
 			},
 		)
+
+		with (
+			patch.object(imports_api, "is_job_enqueued", return_value=False),
+			patch.object(frappe, "enqueue"),
+		):
+			imports_api.retry(imp_name)
 
 		with (
 			patch("wikify.engine.llm.has_openrouter", return_value=True),
 			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
 			patch("wikify.engine.remediate.clean_markdown", side_effect=lambda md, **kw: md),
 			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID) as vlm_mock,
+			patch("wikify.jobs.parse.parse_pdf") as parse_mock,
 		):
-			remediate_pdf(sd, str(path), scope="pending", sectionize=False)
+			parse_job.run(imp_name)
 
+		self._track_space(imp_name)
+		parse_mock.assert_not_called()
 		self.assertEqual(vlm_mock.call_count, 2)
 		recovered = frappe.db.get_value(
 			"Source Page", p1, ["canonical_source", "canonical_markdown", "canonical_composite"], as_dict=True
@@ -251,6 +272,7 @@ class TestImportResume(IntegrationTestCase):
 		self.assertEqual(recovered.canonical_source, "cleanup")
 		self.assertIn("Recovered Clean Page 1", recovered.canonical_markdown)
 		self.assertEqual(recovered.canonical_composite, 0.99)
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
 
 	def test_resume_at_stage_3_skips_read_and_improve(self):
 		imp_name = self._make_import("Resume Stage 3")
@@ -412,3 +434,84 @@ class TestImportResume(IntegrationTestCase):
 		events = self._events(imp_name)
 		for cached_event in ("parse.cached", "remediate.cached", "sections.cached", "tags.cached"):
 			self.assertIn(cached_event, events)
+
+	def test_resume_retries_failed_tag_batches_and_newly_enabled_openrouter(self):
+		categories.seed_tags_filter()
+		imp_name = self._make_import("Resume Key Added")
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=False),
+			patch("wikify.jobs.parse.build_draft", side_effect=RuntimeError("wiki boom")),
+			self.assertRaises(RuntimeError),
+		):
+			parse_job.run(imp_name)
+
+		with (
+			patch.object(imports_api, "is_job_enqueued", return_value=False),
+			patch.object(frappe, "enqueue"),
+		):
+			imports_api.retry(imp_name)
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.clean_markdown", side_effect=lambda md, **kw: md),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID) as vlm_mock,
+			patch.object(parse_job._ImportRunner, "_should_tag_sections", return_value=True),
+			patch("wikify.engine.tagging.tag_sections", side_effect=RuntimeError("tag outage")),
+			patch("wikify.jobs.parse.build_draft", side_effect=RuntimeError("wiki boom 2")),
+			self.assertRaises(RuntimeError),
+		):
+			parse_job.run(imp_name)
+
+		self.assertEqual(vlm_mock.call_count, 3)
+
+		with (
+			patch.object(imports_api, "is_job_enqueued", return_value=False),
+			patch.object(frappe, "enqueue"),
+		):
+			imports_api.retry(imp_name)
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch.object(parse_job._ImportRunner, "_should_tag_sections", return_value=True),
+			patch(
+				"wikify.engine.tagging.tag_sections",
+				side_effect=lambda batch, *a, **kw: [["Retried"] for _ in batch],
+			) as tag_mock,
+		):
+			parse_job.run(imp_name)
+
+		self._track_space(imp_name)
+		self.assertEqual(tag_mock.call_count, 1)
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
+
+	def test_superseded_run_exits_without_marking_import_failed(self):
+		imp_name = self._make_import("Superseded Run")
+
+		def supersede_mid_parse(done, total):
+			if done == 1:
+				from wikify.jobs._util import invalidate_import_run
+
+				invalidate_import_run(imp_name)
+
+		real_parse_pdf = parse_pdf
+
+		def wrapped_parse(*args, **kwargs):
+			orig = kwargs["progress_cb"]
+
+			def progress(done, total):
+				supersede_mid_parse(done, total)
+				orig(done, total)
+
+			kwargs["progress_cb"] = progress
+			return real_parse_pdf(*args, **kwargs)
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=False),
+			patch("wikify.jobs.parse.parse_pdf", side_effect=wrapped_parse),
+		):
+			parse_job.run(imp_name)
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "Processing")
+		self.assertFalse(frappe.db.get_value("Wikify Import", imp_name, "error"))

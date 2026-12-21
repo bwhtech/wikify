@@ -14,8 +14,30 @@ import frappe
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
 
 
+class SupersededRunError(Exception):
+	pass
+
+
 def import_job_id(import_name: str) -> str:
 	return f"wikify_import:{import_name}"
+
+
+def _owner_key(import_name: str) -> str:
+	return f"wikify_import_owner:{import_name}"
+
+
+def claim_import_run(import_name: str, run_id: str) -> None:
+	frappe.cache.set_value(_owner_key(import_name), run_id)
+
+
+def invalidate_import_run(import_name: str) -> None:
+	frappe.cache.set_value(_owner_key(import_name), f"retry:{frappe.generate_hash(length=8)}")
+
+
+def assert_import_run_owner(import_name: str, run_id: str) -> None:
+	owner = frappe.cache.get_value(_owner_key(import_name))
+	if owner and owner != run_id:
+		raise SupersededRunError(f"Import {import_name} run {run_id} was superseded by {owner}")
 
 
 def project_context(import_doc) -> str:

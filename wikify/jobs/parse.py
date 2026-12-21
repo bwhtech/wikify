@@ -14,8 +14,12 @@ from frappe.utils import now_datetime
 
 from wikify import categories
 from wikify.engine import activity, is_page_parsed, llm, parse_pdf, remediate_pdf, store
+from wikify.engine.remediate import is_target
 from wikify.engine.sectionize import sectionize_document, tag_document_sections
 from wikify.jobs._util import (
+	SupersededRunError,
+	assert_import_run_owner,
+	claim_import_run,
 	log,
 	log_engine_event,
 	log_remediated_page,
@@ -28,10 +32,15 @@ from wikify.jobs.generate import build_draft
 
 def run(import_name: str) -> None:
 	imp = frappe.get_doc("Wikify Import", import_name)
-	start_run()
+	run_id = start_run()
+	claim_import_run(import_name, run_id)
 	try:
-		_ImportRunner(imp).execute()
+		_ImportRunner(imp, run_id).execute()
+	except SupersededRunError:
+		frappe.db.rollback()
+		return
 	except Exception as error:
+		frappe.db.rollback()
 		imp.db_set("status", "In Review" if imp.wiki_space else "Failed")
 		imp.db_set("error", frappe.get_traceback())
 		frappe.db.commit()  # nosemgrep
@@ -47,9 +56,10 @@ def run(import_name: str) -> None:
 
 
 class _ImportRunner:
-	def __init__(self, imp) -> None:
+	def __init__(self, imp, run_id: str) -> None:
 		self.imp = imp
 		self.import_name = imp.name
+		self.run_id = run_id
 		self.context = project_context(imp)
 		self.pdf_path = ""
 		self.pdf_total = 0
@@ -61,6 +71,7 @@ class _ImportRunner:
 		self.n_sections = 0
 
 	def execute(self) -> None:
+		self._check_owner()
 		self.imp.db_set("started_at", now_datetime())
 		publish_progress(self.import_name, 0, "Parsing", status="Processing")
 
@@ -86,15 +97,33 @@ class _ImportRunner:
 		self._tag_sections()
 		self._build_wiki()
 
+	def _check_owner(self) -> None:
+		assert_import_run_owner(self.import_name, self.run_id)
+
 	def _resolve_source_document(self) -> str | None:
 		sd = self.imp.source_document
-		if sd and frappe.db.exists("Source Document", sd):
-			return sd
-		sd = frappe.db.get_value(
-			"Source Document", {"import": self.import_name}, "name", order_by="creation desc"
-		)
-		if sd:
+		if sd and not frappe.db.exists("Source Document", sd):
+			sd = None
+		if not sd:
+			sd = frappe.db.get_value(
+				"Source Document", {"import": self.import_name}, "name", order_by="creation desc"
+			)
+		if not sd:
+			return None
+		sd_pdf, sd_title, sd_project = frappe.db.get_value("Source Document", sd, ["pdf", "title", "project"])
+		if sd_pdf and sd_pdf != self.imp.pdf:
+			frappe.delete_doc("Source Document", sd, ignore_permissions=True, force=True)
+			self.imp.db_set("source_document", None)
+			return None
+		if self.imp.source_document != sd:
 			self.imp.db_set("source_document", sd)
+		updates = {}
+		if self.imp.import_title and sd_title != self.imp.import_title:
+			updates["title"] = self.imp.import_title
+		if sd_project != self.imp.project:
+			updates["project"] = self.imp.project
+		if updates:
+			frappe.db.set_value("Source Document", sd, updates)
 		return sd
 
 	def _cached_parse_count(self) -> int:
@@ -138,6 +167,7 @@ class _ImportRunner:
 		log(self.import_name, "info", "parse", msg, meta=meta, event="parse.start")
 
 	def _read_pages(self, cached_pages: int) -> None:
+		self._check_owner()
 		if self._is_parse_complete(cached_pages):
 			self.read_cached = True
 			self._event("parse.cached", {"pages": self.pdf_total})
@@ -165,27 +195,25 @@ class _ImportRunner:
 			on_document=self._link_source_document,
 		)
 		self.imp.db_set("source_document", self.source_document)
+		if cached_pages >= self.pdf_total:
+			self.read_cached = True
+			self._event("parse.cached", {"pages": self.pdf_total})
 
 	def _link_source_document(self, sd: str) -> None:
+		self._check_owner()
 		self.source_document = sd
 		self.imp.db_set("source_document", sd)
 		publish_progress(self.import_name, 0, "Parsing")
 
 	def _improve_pages(self) -> None:
+		self._check_owner()
 		pages = store.get_pages(self.source_document)
 		page_count = len(pages)
-		pending = [p for p in pages if not p.get("remediation_method")]
+		pending = [p for p in pages if is_target(p, "pending")]
 		adopted_count = sum(1 for p in pages if (p.get("canonical_source") or "baseline") != "baseline")
-		has_sections = (
-			frappe.db.count("Source Section", {"source_document": self.source_document}) > 0
-			or "sections.done" in self.prior_events
-		)
+		sections_done = "sections.done" in self.prior_events
 
-		if (
-			self.read_cached
-			and has_sections
-			and (not pending or "remediate.skipped" in self.prior_events or not llm.has_openrouter())
-		):
+		if self.read_cached and sections_done and (not pending or not llm.has_openrouter()):
 			if not pending:
 				self._event("remediate.cached", {"pages": page_count, "adopted": adopted_count})
 			else:
@@ -199,16 +227,6 @@ class _ImportRunner:
 			self.sections_cached = True
 			return
 
-		if not llm.has_openrouter():
-			log(
-				self.import_name,
-				"warn",
-				"remediate",
-				"VLM pass skipped: no OPENROUTER_KEY, pages are baseline-only",
-				event="remediate.skipped",
-			)
-			return
-
 		if not pending:
 			remediate_pdf(self.source_document, self.pdf_path, scope="pending", sectionize=False)
 			adopted_count = sum(
@@ -217,6 +235,16 @@ class _ImportRunner:
 				if (p.get("canonical_source") or "baseline") != "baseline"
 			)
 			self._event("remediate.cached", {"pages": page_count, "adopted": adopted_count})
+			return
+
+		if not llm.has_openrouter():
+			log(
+				self.import_name,
+				"warn",
+				"remediate",
+				"VLM pass skipped: no OPENROUTER_KEY, pages are baseline-only",
+				event="remediate.skipped",
+			)
 			return
 
 		cached = page_count - len(pending)
@@ -237,6 +265,7 @@ class _ImportRunner:
 		log(self.import_name, "info", "remediate", msg, meta=meta, event="remediate.start")
 
 		def rem_progress_cb(done: int, _total: int) -> None:
+			self._check_owner()
 			overall = cached + done
 			publish_progress(
 				self.import_name,
@@ -244,13 +273,17 @@ class _ImportRunner:
 				f"Improving page {overall}/{page_count}",
 			)
 
+		def rem_page_cb(*args) -> None:
+			self._check_owner()
+			log_remediated_page(self.import_name, *args)
+
 		result = remediate_pdf(
 			self.source_document,
 			self.pdf_path,
 			scope="pending",
 			project_context=self.context,
 			progress_cb=rem_progress_cb,
-			page_cb=partial(log_remediated_page, self.import_name),
+			page_cb=rem_page_cb,
 			stage_cb=self._stage,
 			event_cb=self._event,
 			sectionize=False,
@@ -265,6 +298,7 @@ class _ImportRunner:
 		)
 
 	def _split_sections(self) -> None:
+		self._check_owner()
 		if self.sections_cached and not self.remediated_any:
 			self.n_sections = frappe.db.count("Source Section", {"source_document": self.source_document})
 			self._event(
@@ -286,6 +320,7 @@ class _ImportRunner:
 		return bool(self.n_sections and not frappe.flags.in_test and categories.page_tag_filter())
 
 	def _tag_sections(self) -> None:
+		self._check_owner()
 		if not self._should_tag_sections():
 			return
 		if self.sections_cached and "tags.done" in self.prior_events:
@@ -305,6 +340,7 @@ class _ImportRunner:
 			self._event("tags.skipped", {"reason": "no_model"})
 
 	def _build_wiki(self) -> None:
+		self._check_owner()
 		mean_score, page_count = frappe.db.get_value(
 			"Source Document", self.source_document, ["mean_score", "page_count"]
 		)
@@ -324,15 +360,19 @@ class _ImportRunner:
 		publish_progress(self.import_name, 100, "Ready for review", status="In Review")
 
 	def _parse_progress(self, done: int, total: int) -> None:
+		self._check_owner()
 		publish_progress(self.import_name, done / total * 100, f"Parsing page {done}/{total}")
 
 	def _stage(self, label: str) -> None:
+		self._check_owner()
 		publish_progress(self.import_name, 100, label)
 
 	def _event(self, event: str, meta: dict) -> None:
+		self._check_owner()
 		log_engine_event(self.import_name, event, meta)
 
 	def _log_parsed_page(self, page_no, total, kind, score, metrics) -> None:
+		self._check_owner()
 		cost = sum(m["cost"] for m in metrics if m.get("cost")) or None
 		meta = {
 			"page_no": page_no,
@@ -372,12 +412,11 @@ def _latest_stage_events(import_name: str) -> set[str]:
 	)
 	seen: set[str] = set()
 	for row in rows:
-		event = activity.load(row.details).get("event")
+		meta = activity.load(row.details)
+		event = meta.get("event")
 		if event == "sections.done":
 			seen.add("sections.done")
 			seen.discard("tags.done")
-			seen.discard("tags.skipped")
-			seen.discard("tags.error")
-		elif event in ("remediate.skipped", "tags.done", "tags.skipped", "tags.error"):
-			seen.add(event)
+		elif event == "tags.done" and not meta.get("failed_batches"):
+			seen.add("tags.done")
 	return seen
