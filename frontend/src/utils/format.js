@@ -19,11 +19,16 @@ export function duration(start, end) {
 }
 
 export function ago(when) {
-	const minutes = dayjs().diff(dayjsLocal(when), "minute");
+	const minutes = Math.max(0, dayjs().diff(dayjsLocal(when), "minute"));
 	if (minutes < 1) return "now";
-	if (minutes < 60) return `${minutes}m`;
-	const hours = Math.floor(minutes / 60);
-	return hours < 24 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
+	if (minutes < 45) return `${minutes}m`;
+	const hours = Math.round(minutes / 60);
+	if (hours < 22) return `${hours}h`;
+	const days = Math.max(1, Math.round(minutes / 1440));
+	if (days < 30) return `${days}d`;
+	const months = Math.round(days / 30);
+	if (months < 12) return `${months}mo`;
+	return `${Math.round(days / 365)}y`;
 }
 
 export function clock(value) {

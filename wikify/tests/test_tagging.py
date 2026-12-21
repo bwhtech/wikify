@@ -236,13 +236,18 @@ class TestTagDocument(IntegrationTestCase):
 	def test_rebuild_sections_tag_helper_logs_success_and_error(self):
 		events: list[tuple[str, dict]] = []
 		stages: list[str] = []
-		with patch(
-			"wikify.engine.sectionize.tag_document",
-			return_value={"sections": 2, "tagged": 2, "untagged": 0, "created": 1, "by_tag": {"Hostel": 2}},
-		):
+
+		def fake_tag_document(_sd, progress_cb=None, project_context=""):
+			if progress_cb:
+				progress_cb(2, 2, "Hostel Rules", ["Hostel"])
+			return {"sections": 2, "tagged": 2, "untagged": 0, "created": 1, "by_tag": {"Hostel": 2}}
+
+		with patch("wikify.engine.sectionize.tag_document", side_effect=fake_tag_document):
 			_tag_sections(self.sd.name, 2, stages.append, "", lambda ev, meta: events.append((ev, meta)))
-		self.assertEqual([ev for ev, _ in events], ["tags.start", "tags.done"])
+		self.assertEqual([ev for ev, _ in events], ["tags.start", "tags.progress", "tags.done"])
+		self.assertEqual(events[1][1], {"done": 2, "total": 2})
 		self.assertIn("Tagging sections", stages)
+		self.assertIn("Tagging sections (2/2)", stages)
 
 		err_events: list[tuple[str, dict]] = []
 		with patch("wikify.engine.sectionize.tag_document", side_effect=RuntimeError("boom")):

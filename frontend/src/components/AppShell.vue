@@ -13,7 +13,7 @@ import {
 	useCall,
 	useShortcut,
 } from "frappe-ui";
-import { computed, h, markRaw, onMounted, ref, watch } from "vue";
+import { computed, h, markRaw, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { THEMES, useTheme } from "@/utils/useTheme";
 import { useIsMobile } from "@/composables/useMediaQuery";
@@ -23,8 +23,10 @@ import { agentPanel } from "@/data/agentPanel";
 import AppSettingsDialog from "@/components/AppSettingsDialog.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
+import { useCategoryFilters } from "@/data/categoryFilters";
 import { DESTINATIONS } from "@/data/navigation";
 import { openSettings, visibleRoute } from "@/data/settingsRoute";
+import { useSocket } from "@/socket";
 
 const route = useRoute();
 const { currentTheme, resolvedTheme, setTheme, initializeTheme } = useTheme();
@@ -69,7 +71,7 @@ const menuItems = computed(() => [
 		onClick: () => openSettings(),
 	},
 	{
-		label: "Toggle theme",
+		label: "Theme",
 		icon: resolvedTheme.value === "dark" ? "lucide-moon" : "lucide-sun",
 		submenu: THEMES.map((theme) => ({
 			label: theme.label,
@@ -153,18 +155,34 @@ function runMenuItem(item) {
 	item.onClick();
 }
 
-onMounted(initializeTheme);
+const categoryFilters = useCategoryFilters();
+const socket = useSocket();
+function onAgentTagMutation(payload) {
+	if ((payload?.layers || []).includes("tags")) {
+		categoryFilters.reload();
+	}
+}
+
+onMounted(() => {
+	initializeTheme();
+	socket?.on("wikify_agent_mutation", onAgentTagMutation);
+});
+onUnmounted(() => {
+	socket?.off("wikify_agent_mutation", onAgentTagMutation);
+});
 </script>
 
 <template>
-	<div class="isolate h-screen bg-surface-base text-ink-gray-9">
+	<div class="isolate h-[100dvh] bg-surface-base text-ink-gray-9">
 		<!-- Mobile: fixed column with a bottom tab bar; the Sidebar's destinations
 		     become tabs and the user menu moves into a bottom sheet. -->
 		<MobileShell v-if="isMobile">
 			<router-view :key="pageKey" :route="visibleRoute" />
 
 			<template #nav>
-				<MobileNav>
+				<MobileNav
+					class="pb-[env(safe-area-inset-bottom,0px)] [@media(display-mode:standalone)]:!pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
+				>
 					<MobileNavItem
 						v-for="d in destinations"
 						:key="d.label"

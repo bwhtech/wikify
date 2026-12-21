@@ -149,6 +149,22 @@ class TestHome(CategoriesTestCase):
 		self.assertFalse(rest["has_more"])
 		self.assertEqual(len({page["name"] for page in first["pages"] + rest["pages"]}), 5)
 
+	def test_group_variance_reflects_all_matching_pages_not_just_first_window(self):
+		# First window of 2 pages may come from a single document, but groups must still report
+		# full-scope variance so document subtitles and metadata columns do not appear only after Load more.
+		first = self.home(limit=2)
+		by_key = {group["key"]: group for group in first["groups"]}
+		self.assertTrue(by_key["document"]["varies"])
+		self.assertTrue(by_key[self.key(self.department)]["has_values"])
+		self.assertTrue(by_key[self.key(self.department)]["varies"])
+		self.assertTrue(by_key[self.key(self.campus)]["has_values"])
+		self.assertTrue(by_key[self.key(self.campus)]["varies"])
+
+		single_doc = self.home(document=[self.imp])
+		single_by_key = {group["key"]: group for group in single_doc["groups"]}
+		self.assertFalse(single_by_key["document"]["varies"])
+		self.assertFalse(single_by_key[self.key(self.department)]["varies"])
+
 	def test_rows_carry_their_import_values_and_excerpt(self):
 		page = next(page for page in self.home()["pages"] if page["title"] == "Fees")
 		self.assertEqual(page["import"]["name"], self.imp)
@@ -264,3 +280,172 @@ class TestHome(CategoriesTestCase):
 		result = self.home(**{tag_key: [housing]})
 		self.assertEqual([page["name"] for page in result["pages"]], [overview_wiki])
 		self.assertEqual([v["name"] for v in result["pages"][0]["values"][tag_key]], [housing])
+
+	def test_auto_level_starts_project_wise_with_rollup_counts_and_tags(self):
+		tags = make_filter("Tags", level=PAGE_LEVEL, allow_multiple=1, show_in_list=1, empty_label="Untagged")
+		billing = make_value(tags, "Billing")
+		aid = make_value(tags, "Financial Aid")
+		frappe.db.set_value("Wikify Project", self.project, "description", "Tuition and fee policies")
+
+		source_one = frappe.db.get_value("Wikify Import", self.imp, "source_document")
+		pages_one = {
+			row["title"]: row["name"] for row in self.home()["pages"] if row["import"]["name"] == self.imp
+		}
+		for title, tag_ids in (("Fees", [billing]), ("Refund policy", [billing, aid])):
+			sec = frappe.get_doc(
+				{
+					"doctype": "Source Section",
+					"source_document": source_one,
+					"title": title,
+					"markdown": title,
+					"wiki_document": pages_one[title],
+				}
+			).insert(ignore_permissions=True)
+			set_values(sec.name, tags, tag_ids, SECTION)
+
+		landing = get_home(by="auto")
+		self.assertEqual(landing["resolved_by"], "project")
+		self.assertEqual(landing["auto_reason"], "default")
+		self.assertEqual(landing["pages"], [])
+
+		result = get_home({"project": [self.project, self.other_project]}, by="auto")
+		self.assertEqual(result["resolved_by"], "project")
+		self.assertEqual(result["auto_reason"], "filtered_projects")
+		self.assertEqual(result["rows_total"], 2)
+		self.assertEqual(result["pages"], [])
+
+		by_name = {row["name"]: row for row in result["rows"]}
+		proj_row = by_name[self.project]
+		self.assertEqual(proj_row["document_count"], 1)
+		self.assertEqual(proj_row["page_count"], 3)
+		self.assertEqual(proj_row["subtitle"], "Tuition and fee policies")
+		self.assertEqual(proj_row["filter_key"], "project")
+		self.assertEqual([t["name"] for t in proj_row["tags"]], [billing, aid])
+		self.assertEqual(proj_row["tag_count"], 2)
+		self.assertEqual(by_name[self.other_project]["page_count"], 2)
+
+	def test_auto_drill_down_project_to_document_to_pages(self):
+		second_imp = make_import(self.project)
+		self.publish(second_imp, ["Late fee waiver"])
+		set_values(second_imp, self.department, [self.finance])
+		set_values(second_imp, self.campus, [self.north])
+
+		proj_view = get_home({"project": [self.project]}, by="auto")
+		self.assertEqual(proj_view["resolved_by"], "document")
+		self.assertEqual(proj_view["auto_reason"], "single_project")
+		self.assertEqual(proj_view["pages"], [])
+		self.assertEqual({row["name"] for row in proj_view["rows"]}, {self.imp, second_imp})
+		counts = {row["name"]: row["page_count"] for row in proj_view["rows"]}
+		self.assertEqual(counts[self.imp], 3)
+		self.assertEqual(counts[second_imp], 1)
+
+		doc_view = get_home({"project": [self.project], "document": [second_imp]}, by="auto")
+		self.assertEqual(doc_view["resolved_by"], "pages")
+		self.assertEqual(doc_view["auto_reason"], "single_document")
+		self.assertEqual([p["title"] for p in doc_view["pages"]], ["Late fee waiver"])
+
+		single_doc_proj = get_home({"project": [self.other_project]}, by="auto")
+		self.assertEqual(single_doc_proj["resolved_by"], "pages")
+		self.assertEqual(single_doc_proj["auto_reason"], "single_document")
+		self.assertEqual({p["title"] for p in single_doc_proj["pages"]}, {"Hostel rules", "Mess timings"})
+
+	def test_page_level_tag_filter_and_search_jump_directly_to_pages(self):
+		tags = make_filter("Tags", level=PAGE_LEVEL, allow_multiple=1, show_in_list=1)
+		billing = make_value(tags, "Billing")
+		source_one = frappe.db.get_value("Wikify Import", self.imp, "source_document")
+		pages_one = {
+			row["title"]: row["name"] for row in self.home()["pages"] if row["import"]["name"] == self.imp
+		}
+		sec = frappe.get_doc(
+			{
+				"doctype": "Source Section",
+				"source_document": source_one,
+				"title": "Fees",
+				"markdown": "Fees",
+				"wiki_document": pages_one["Fees"],
+			}
+		).insert(ignore_permissions=True)
+		set_values(sec.name, tags, [billing], SECTION)
+
+		tag_view = get_home(
+			{"project": [self.project, self.other_project], self.key(tags): [billing]}, by="auto"
+		)
+		self.assertEqual(tag_view["resolved_by"], "pages")
+		self.assertEqual(tag_view["auto_reason"], "page_filter")
+		self.assertEqual([p["title"] for p in tag_view["pages"]], ["Fees"])
+
+		search_view = get_home({"project": [self.project, self.other_project]}, search="refund", by="auto")
+		self.assertEqual(search_view["resolved_by"], "pages")
+		self.assertEqual(search_view["auto_reason"], "search")
+		self.assertEqual([p["title"] for p in search_view["pages"]], ["Refund policy"])
+
+	def test_manual_browse_by_department_campus_and_tags_plus_facets_payload(self):
+		tags = make_filter("Tags", level=PAGE_LEVEL, allow_multiple=1, show_in_list=1)
+		billing = make_value(tags, "Billing")
+		housing = make_value(tags, "Housing")
+		source_one = frappe.db.get_value("Wikify Import", self.imp, "source_document")
+		source_two = frappe.db.get_value("Wikify Import", self.other_imp, "source_document")
+		pages_by_imp = {}
+		for row in self.home()["pages"]:
+			pages_by_imp.setdefault(row["import"]["name"], {})[row["title"]] = row["name"]
+
+		for src, wiki_doc, title, t_ids in (
+			(source_one, pages_by_imp[self.imp]["Fees"], "Fees", [billing]),
+			(source_two, pages_by_imp[self.other_imp]["Hostel rules"], "Hostel rules", [housing]),
+		):
+			sec = frappe.get_doc(
+				{
+					"doctype": "Source Section",
+					"source_document": src,
+					"title": title,
+					"markdown": title,
+					"wiki_document": wiki_doc,
+				}
+			).insert(ignore_permissions=True)
+			set_values(sec.name, tags, t_ids, SECTION)
+
+		base_filters = {"project": [self.project, self.other_project]}
+		dept_key = self.key(self.department)
+		campus_key = self.key(self.campus)
+		tags_key = self.key(tags)
+
+		dept_view = get_home(base_filters, by=dept_key)
+		self.assertEqual(dept_view["resolved_by"], dept_key)
+		self.assertEqual(dept_view["auto_reason"], "manual")
+		dept_rows = {row["name"]: row for row in dept_view["rows"]}
+		self.assertEqual(dept_rows[self.finance]["page_count"], 3)
+		self.assertEqual(dept_rows[self.finance]["project_count"], 1)
+		self.assertEqual(dept_rows[self.academic]["page_count"], 2)
+
+		frappe.db.set_value("Wikify Filter", self.campus, "empty_means_all", 1)
+		set_values(self.imp, self.campus, [])
+		campus_view = get_home(base_filters, by=campus_key)
+		campus_rows = {row["name"]: row for row in campus_view["rows"]}
+		self.assertEqual(campus_rows[self.north]["page_count"], 3)
+		self.assertEqual(campus_rows[self.south]["page_count"], 5)
+
+		tags_view = get_home(base_filters, by=tags_key)
+		self.assertEqual(tags_view["resolved_by"], tags_key)
+		self.assertEqual({row["name"] for row in tags_view["rows"]}, {billing, housing})
+
+		facet_by_key = {f["key"]: f for f in tags_view["facets"]}
+		self.assertIn("project", facet_by_key)
+		self.assertIn("document", facet_by_key)
+		self.assertIn("pages", facet_by_key)
+		self.assertIn(dept_key, facet_by_key)
+		self.assertIn(campus_key, facet_by_key)
+		self.assertIn(tags_key, facet_by_key)
+		self.assertEqual(facet_by_key["project"]["value"], 2)
+		self.assertEqual(facet_by_key["document"]["value"], 2)
+		self.assertEqual(facet_by_key["pages"]["value"], 5)
+		self.assertEqual(facet_by_key[dept_key]["value"], 2)
+		self.assertEqual(facet_by_key[tags_key]["value"], 2)
+
+	def test_rollup_rows_pagination(self):
+		base_filters = {"project": [self.project, self.other_project]}
+		first = get_home(base_filters, start=0, limit=1, by="project")
+		second = get_home(base_filters, start=1, limit=1, by="project")
+		self.assertTrue(first["rows_has_more"])
+		self.assertFalse(second["rows_has_more"])
+		self.assertEqual(first["rows_total"], 2)
+		self.assertEqual(len({r["name"] for r in first["rows"] + second["rows"]}), 2)

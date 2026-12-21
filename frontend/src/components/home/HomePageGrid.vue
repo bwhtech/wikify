@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from "vue";
-import { Badge, Skeleton, dayjsLocal } from "frappe-ui";
+import { Skeleton, dayjsLocal } from "frappe-ui";
+import HomeTagBadges from "@/components/home/HomeTagBadges.vue";
 
 const props = defineProps({
 	pages: { type: Array, default: () => [] },
@@ -8,14 +9,36 @@ const props = defineProps({
 	loading: { type: Boolean, default: false },
 });
 
-const columns = computed(() =>
-	props.groups.filter((group) => group.show_in_list && group.selected.length !== 1)
-);
+function groupText(page, group) {
+	const labels = (page.values[group.key] || []).map((value) => value.label);
+	if (labels.length) return labels.join(", ");
+	return group.empty_means_all && group.empty_label ? group.empty_label : "";
+}
+
+const columns = computed(() => {
+	const base = props.groups.filter((group) => group.show_in_list && group.selected.length !== 1);
+	if (props.loading || !props.pages.length) return base;
+	return base.filter((group) => {
+		if (group.level === "Page") {
+			if (group.has_values !== undefined) return group.has_values;
+			return props.pages.some((page) => (page.values[group.key] || []).length > 0);
+		}
+		if (group.has_values !== undefined) {
+			if (!group.has_values) return false;
+			if (props.pages.length >= 2 && !group.varies) return false;
+			return true;
+		}
+		const texts = props.pages.map((page) => groupText(page, group));
+		if (!texts.some(Boolean)) return false;
+		if (props.pages.length >= 2 && new Set(texts).size <= 1) return false;
+		return true;
+	});
+});
 
 function metaText(page) {
 	return columns.value
 		.filter((group) => group.level !== "Page")
-		.map((group) => (page.values[group.key] || []).map((value) => value.label).join(", "))
+		.map((group) => groupText(page, group))
 		.filter(Boolean)
 		.join(" · ");
 }
@@ -29,12 +52,6 @@ function pageTags(page) {
 				label: value.label,
 			}))
 		);
-}
-
-function tagsTitle(page) {
-	return pageTags(page)
-		.map((tag) => tag.label)
-		.join(", ");
 }
 </script>
 
@@ -62,60 +79,53 @@ function tagsTitle(page) {
 			v-else
 			:key="page.name"
 			:href="`/${page.route}`"
-			class="flex h-full min-w-0 flex-col gap-3 rounded-5 border border-outline-gray-1 bg-surface-base p-4 transition-[border-color,box-shadow,background-color] outline-none hover:border-outline-gray-2 hover:shadow-sm active:bg-surface-gray-1 active:shadow-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+			class="group flex h-full min-w-0 flex-col gap-3 rounded-5 border border-outline-gray-1 bg-surface-base p-4 outline-none transition-[transform,border-color,box-shadow,background-color] duration-150 ease-out-strong hover:border-outline-gray-2 hover:shadow-sm active:scale-[0.985] active:bg-surface-gray-1 active:shadow-none motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 		>
 			<div class="min-w-0">
-				<p class="line-clamp-2 text-base-medium text-ink-gray-9" :title="page.title">
-					{{ page.title }}
-				</p>
-				<div class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-6">
-					<span class="lucide-file-text size-3.5 shrink-0" aria-hidden="true" />
-					<span class="truncate" :title="page.import.title">{{
-						page.import.title
-					}}</span>
+				<div class="flex items-start gap-2">
+					<p
+						class="min-w-0 flex-1 line-clamp-2 text-base-medium text-ink-gray-9"
+						:title="page.title"
+					>
+						{{ page.title }}
+					</p>
 					<span
-						class="shrink-0 tabular-nums"
+						class="lucide-arrow-up-right mt-0.5 size-3.5 shrink-0 text-ink-gray-4 opacity-0 transition-[opacity,transform] duration-150 ease-out-strong group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transform-none"
+						aria-hidden="true"
+					/>
+				</div>
+				<div class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5">
+					<template v-if="page.import?.title">
+						<span class="lucide-file-text size-3.5 shrink-0" aria-hidden="true" />
+						<span class="truncate" :title="page.import.title">{{
+							page.import.title
+						}}</span>
+						<span aria-hidden="true">·</span>
+					</template>
+					<span
+						class="shrink-0"
 						:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
 					>
-						· {{ dayjsLocal(page.modified).fromNow() }}
+						{{ dayjsLocal(page.modified).fromNow() }}
 					</span>
 				</div>
-				<p v-if="page.excerpt" class="mt-2 line-clamp-2 text-p-sm text-ink-gray-7">
+				<p v-if="page.excerpt" class="mt-2 line-clamp-2 text-p-sm text-ink-gray-6">
 					{{ page.excerpt }}
 				</p>
 			</div>
 			<div v-if="metaText(page) || pageTags(page).length" class="mt-auto space-y-1.5">
 				<p
 					v-if="metaText(page)"
-					class="truncate text-xs text-ink-gray-6"
+					class="truncate text-xs text-ink-gray-5"
 					:title="metaText(page)"
 				>
 					{{ metaText(page) }}
 				</p>
-				<div
+				<HomeTagBadges
 					v-if="pageTags(page).length"
-					class="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden"
-					:title="tagsTitle(page)"
-				>
-					<Badge
-						v-for="tag in pageTags(page).slice(0, 2)"
-						:key="tag.key"
-						theme="gray"
-						variant="subtle"
-						size="md"
-						class="min-w-0 max-w-full"
-					>
-						<span class="truncate">{{ tag.label }}</span>
-					</Badge>
-					<Badge
-						v-if="pageTags(page).length > 2"
-						:label="`+${pageTags(page).length - 2}`"
-						theme="gray"
-						variant="subtle"
-						size="md"
-						class="shrink-0 tabular-nums"
-					/>
-				</div>
+					:tags="pageTags(page)"
+					:max-visible="2"
+				/>
 			</div>
 		</a>
 	</div>

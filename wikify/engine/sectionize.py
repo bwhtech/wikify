@@ -64,8 +64,11 @@ def rebuild_sections(
 	count = sectionize_document(source_document, pdf_path, project_context)
 	if event_cb:
 		event_cb("sections.done", {"sections": count, "top_level": store.count_top_sections(source_document)})
-	if count and llm.has_openrouter() and not frappe.flags.in_test and categories.page_tag_filter():
-		_tag_sections(source_document, count, stage_cb, project_context, event_cb)
+	if count and not frappe.flags.in_test and categories.page_tag_filter():
+		if llm.has_openrouter():
+			_tag_sections(source_document, count, stage_cb, project_context, event_cb)
+		elif event_cb:
+			event_cb("tags.skipped", {"reason": "no_model"})
 	return count
 
 
@@ -84,6 +87,8 @@ def _tag_sections(
 	def progress_cb(done: int, total: int, _title: str, _labels: list[str]) -> None:
 		if stage_cb:
 			stage_cb(f"Tagging sections ({done}/{total})")
+		if event_cb:
+			event_cb("tags.progress", {"done": done, "total": total})
 
 	try:
 		result = tag_document(source_document, progress_cb=progress_cb, project_context=project_context)

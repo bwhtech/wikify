@@ -19,8 +19,10 @@ export default {
 		"lucide-building-2",
 		"lucide-map-pin",
 		"lucide-tag",
+		"lucide-tags",
 		"lucide-file-text",
 		"lucide-folder",
+		"lucide-book-open",
 	],
 	theme: {
 		extend: {

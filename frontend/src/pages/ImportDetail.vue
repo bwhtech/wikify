@@ -220,11 +220,14 @@ function onProgress(payload) {
 // 0.4 slice 25 the loop emits ONE aggregated event per turn (at answer-completion /
 // confirm pauses) instead of one per tool — refetch everything the batch touched.
 function onAgentMutation(payload) {
+	const layers = payload.layers || [];
 	const docs =
 		payload.source_documents || (payload.source_document ? [payload.source_document] : []);
-	if (!imp.doc || !docs.includes(imp.doc.source_document)) return;
+	const touchesDoc = Boolean(imp.doc && docs.includes(imp.doc.source_document));
+	const touchesTags = layers.includes("tags");
+	if (!touchesDoc && !touchesTags) return;
 	wikiTab.value?.reload();
-	reloadReview();
+	if (touchesDoc) reloadReview();
 }
 function onVisionDone(payload) {
 	if (payload.import !== props.name) return;

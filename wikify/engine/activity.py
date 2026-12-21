@@ -15,6 +15,7 @@ from itertools import pairwise
 GOOD_QUALITY = 0.9
 STALE_AFTER = timedelta(minutes=10)
 SKIPPED = {"parse.context", "import.retry"}
+TAG_EVENTS = ("tags.start", "tags.progress", "tags.done", "tags.error", "tags.skipped")
 
 KIND_OF_EVENT = {
 	"parse.start": "import",
@@ -49,6 +50,7 @@ class Context:
 	status: str
 	fixing: bool = False
 	full_name: Callable[[str], str] = str
+	has_tag_filter: bool = True
 
 
 @dataclass
@@ -169,7 +171,9 @@ def import_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 		improve_stage(run),
 		sections_stage(run, parsed),
 	]
-	if run.has("tags.start", "tags.done", "tags.error"):
+	if run.has(*TAG_EVENTS) or (
+		ctx.has_tag_filter and not built and not parsed and state in ("running", "failed")
+	):
 		stages.append(tags_stage(run))
 	stages.append(build_stage(run))
 	if built or parsed:
@@ -284,6 +288,14 @@ def sections_stage(run: Run, parsed: dict) -> dict:
 
 def tags_stage(run: Run) -> dict:
 	stage = {"key": "tags", "icon": "tags"}
+	if run.has("tags.skipped") and not run.has("tags.done", "tags.error"):
+		return {
+			**stage,
+			"titles": ("Did not tag sections",) * 2 + ("Tag sections", "Could not tag sections"),
+			"finished": True,
+			"end": last_time(run, "tags.skipped"),
+			"note": "No AI model is set up, so sections were not tagged.",
+		}
 	if run.has("tags.error") and not run.has("tags.done"):
 		err = (run.last("tags.error") or {}).get("meta", {})
 		return {
@@ -298,6 +310,10 @@ def tags_stage(run: Run) -> dict:
 			"end": last_time(run, "tags.error"),
 			"note": err.get("error") or "Section tagging failed. You can still add tags manually.",
 		}
+	start = (run.first("tags.start") or {}).get("meta", {})
+	progress = (run.last("tags.progress") or {}).get("meta", {})
+	total = progress.get("total") or start.get("sections")
+	done_count = progress.get("done", 0)
 	done = (run.last("tags.done") or {}).get("meta", {})
 	tagged = done.get("tagged", 0)
 	created = done.get("created", 0)
@@ -325,6 +341,7 @@ def tags_stage(run: Run) -> dict:
 		),
 		"finished": run.has("tags.done"),
 		"end": last_time(run, "tags.done"),
+		"progress": {"done": done_count, "total": total} if total else None,
 		"summary": summary,
 		"note": note,
 		"detail": {"type": "tags", "created": created, "tags": tag_rows} if tag_rows else None,

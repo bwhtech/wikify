@@ -11,7 +11,7 @@ const CAMPUS = `${NAME} campus`;
 const run = { project: "", import: "", campus: "", pages: [] as (WikiPage & { route: string })[] };
 
 async function pickProject(page: Page) {
-	await page.getByRole("button", { name: "Project", exact: true }).click();
+	await page.getByRole("button", { name: "Filter by Project", exact: true }).click();
 	await page.getByRole("option", { name: new RegExp(`^${escapeRegExp(NAME)}`) }).click();
 	await page.keyboard.press("Escape");
 }
@@ -47,16 +47,17 @@ test.describe("1.0 Home", () => {
 	});
 
 	test(
-		"H-01 / opens Home, a project filter lists only its published pages and lives in the URL @functional @home",
+		"H-01 / opens Home project-wise, a project filter drills down to its published pages and lives in the URL @functional @home",
 		{ tag: ["@functional", "@home", "@sanity"] },
 		async ({ page }) => {
 			await page.goto("/wikify/");
 			await expect(page).toHaveURL(/\/wikify\/home$/);
+			await expect(page.getByRole("heading", { level: 2, name: "Projects" })).toBeVisible();
 			await pickProject(page);
 			await expect(page).toHaveURL(new RegExp(`project=${run.project}`));
 
-			const pagesNumber = page.locator("dl > div", { has: page.getByText("Pages", { exact: true }) });
-			await expect(pagesNumber).toHaveText(new RegExp(`^Pages\\s*${run.pages.length}\\s*(/|$)`));
+			const pagesCard = page.getByRole("button", { name: /Pages/ });
+			await expect(pagesCard).toContainText(new RegExp(`^${run.pages.length}\\s*(/|Pages)`));
 			await expect(rows(page)).toHaveCount(Math.min(run.pages.length, 50));
 			await expect(page.getByText(DRAFT)).toHaveCount(0);
 
