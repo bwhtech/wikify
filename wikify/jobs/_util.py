@@ -14,8 +14,34 @@ import frappe
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
 
 
+class SupersededRunError(Exception):
+	pass
+
+
 def import_job_id(import_name: str) -> str:
 	return f"wikify_import:{import_name}"
+
+
+def _owner_key(import_name: str) -> str:
+	return f"wikify_import_owner:{import_name}"
+
+
+def claim_import_run(import_name: str, run_id: str) -> None:
+	frappe.cache.set_value(_owner_key(import_name), run_id, expires_in_sec=IMPORT_JOB_TIMEOUT * 2)
+
+
+def invalidate_import_run(import_name: str) -> None:
+	frappe.cache.set_value(
+		_owner_key(import_name),
+		f"retry:{frappe.generate_hash(length=8)}",
+		expires_in_sec=IMPORT_JOB_TIMEOUT * 2,
+	)
+
+
+def assert_import_run_owner(import_name: str, run_id: str) -> None:
+	owner = frappe.cache.get_value(_owner_key(import_name), use_local_cache=False)
+	if owner and owner != run_id:
+		raise SupersededRunError(f"Import {import_name} run {run_id} was superseded by {owner}")
 
 
 def project_context(import_doc) -> str:
@@ -102,7 +128,14 @@ def log(
 
 
 ENGINE_EVENTS = {
+	"parse.cached": ("info", "parse", lambda meta: f"Reused {meta['pages']} parsed pages from earlier"),
+	"remediate.cached": (
+		"info",
+		"remediate",
+		lambda meta: f"Reused {meta['pages']} improved pages from earlier",
+	),
 	"sections.done": ("info", "parse", lambda meta: f"Built {meta['sections']} sections"),
+	"sections.cached": ("info", "parse", lambda meta: f"Reused {meta['sections']} sections from earlier"),
 	"tags.start": ("info", "tag", lambda meta: f"Tagging {meta['sections']} sections"),
 	"tags.progress": ("info", "tag", lambda meta: f"Tagged {meta['done']}/{meta['total']} sections"),
 	"tags.done": (
@@ -113,6 +146,7 @@ ENGINE_EVENTS = {
 			f"({len(meta.get('by_tag') or {})} tags, {meta.get('created', 0)} new)"
 		),
 	),
+	"tags.cached": ("info", "tag", lambda meta: f"Reused tags for {meta['sections']} sections from earlier"),
 	"tags.error": ("warn", "tag", lambda meta: f"Could not tag sections: {meta.get('error', '')}"),
 	"tags.skipped": ("warn", "tag", lambda _meta: "Section tagging skipped: no OPENROUTER_KEY"),
 }

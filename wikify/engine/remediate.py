@@ -68,8 +68,12 @@ def pick_winner(candidates: list[tuple], baseline_composite: float, baseline_mar
 
 
 def is_target(page: dict, scope: str) -> bool:
+	if scope == "none":
+		return False
 	if scope == "all":
 		return True
+	if scope == "pending":
+		return not page.get("remediation_method") or is_target(page, "failed")
 	if scope == "failed":
 		return "vlm failed:" in (page["remediation_notes"] or "") and page["canonical_source"] in (
 			None,
@@ -125,6 +129,48 @@ def in_order(jobs: Iterable[tuple], depth: int) -> Iterator[tuple]:
 		yield context, future.result()
 
 
+def _needs_canonical_sync(page: dict) -> bool:
+	source = page.get("canonical_source")
+	if not source:
+		return True
+	return bool(
+		page.get("remediation_adopted")
+		and source == "baseline"
+		and page.get("remediation_method")
+		and page.get("remediation_markdown")
+	)
+
+
+def _sync_non_target_canonical(
+	pages: list[dict],
+	target_names: set[str],
+	doc: fitz.Document,
+	repeated: dict[bytes, int],
+	canon_md: dict[int, str],
+	canon_comp: dict[int, float | None],
+	canon_src: dict[int, str],
+) -> None:
+	stale = [p for p in pages if p["name"] not in target_names and _needs_canonical_sync(p)]
+	if not stale:
+		return
+	with events.suspended_indexing():
+		for p in stale:
+			pno = p["page_no"]
+			page_image = p.get("image") or ""
+			figures = images.page_figures(doc[pno - 1], repeated, p["name"], pno)
+			if p.get("remediation_adopted") and p.get("remediation_method") and p.get("remediation_markdown"):
+				md = p["remediation_markdown"]
+				canon_comp[pno] = p.get("remediation_composite")
+				canon_src[pno] = p["remediation_method"]
+			else:
+				md, _ = diagrams.remove_unverified_diagrams(canon_md[pno], page_image)
+			md = images.place_figures(md, figures, pno)
+			md = repair_broken_image_tags(md, page_image)
+			md = with_page_crop(md, page_image)
+			canon_md[pno] = md
+			store.set_canonical(p["name"], canon_md[pno], canon_comp[pno], canon_src[pno])
+
+
 def remediate_pdf(  # noqa: C901
 	source_document: str,
 	pdf_path: str,
@@ -136,13 +182,11 @@ def remediate_pdf(  # noqa: C901
 	stage_cb: Callable[[str], None] | None = None,
 	event_cb: Callable[[str, dict], None] | None = None,
 	adopt: bool = True,
+	sectionize: bool = True,
 ) -> dict:
 	"""Re-read the pages in `scope`. With `adopt=False` each result is only recorded as the
 	page's remediation candidate, so the canonical text, the sections and the wiki stay as
 	they are and review offers the new version."""
-	if not llm.has_openrouter():
-		raise RuntimeError("OpenRouter key not set — remediation needs cloud models.")
-
 	pdf_path = str(pdf_path)
 	judge_all = bool(settings.get("judge_all_pages"))
 	recall_tol = float(settings.get("cleanup_recall_tolerance"))
@@ -150,138 +194,172 @@ def remediate_pdf(  # noqa: C901
 
 	pages = store.get_pages(source_document)
 	targets = [p for p in pages if is_target(p, scope)]
+	if targets and not llm.has_openrouter():
+		raise RuntimeError("OpenRouter key not set — remediation needs cloud models.")
+	target_names = {p["name"] for p in targets}
 	total = len(targets)
 
 	# Pages outside the scope keep the version they already publish.
 	canon_md = {p["page_no"]: p["canonical_markdown"] or p["baseline_markdown"] or "" for p in pages}
-	canon_comp = {
-		p["page_no"]: p["composite"] if p["canonical_composite"] is None else p["canonical_composite"]
-		for p in pages
-	}
+	canon_comp = {p["page_no"]: store.effective_composite(p) for p in pages}
 	canon_src = {p["page_no"]: p["canonical_source"] or "baseline" for p in pages}
 
-	workers = max(1, int(settings.get("remediation_workers") or 1))
-	site = frappe.local.site
-	with fitz.open(pdf_path) as doc, ThreadPoolExecutor(max_workers=workers) as pool:
-		furniture = det.find_furniture_lines([doc[p["page_no"] - 1].get_text("text") for p in pages])
-		repeated = images.repeated_images(doc)
-
-		def start(p: dict) -> tuple[tuple, Future]:
-			# PyMuPDF is not thread safe, so rendering stays here and only the model calls go to the pool.
-			page = doc[p["page_no"] - 1]
-			data_url = pdf_utils.png_to_data_url(pdf_utils.render_png(page, dpi=dpi))
-			page_regions = regions.find_regions(page)
-			figures = images.page_figures(page, repeated, p["name"], p["page_no"])
-			base_md, base_notes = diagrams.remove_unverified_diagrams(
-				p["baseline_markdown"] or "", p["image"] or ""
-			)
-			reads = pool.submit(
-				read_page,
-				site,
-				data_url,
-				base_md,
-				with_cleanup=p["kind"] != "visual",
-				project_context=project_context,
-				instruction=instruction,
-				shape_hint=regions.shape_hint(page_regions),
-				figure_hint=images.figure_hint(figures),
-			)
-			return (p, page.get_text("text"), data_url, figures, base_md, base_notes), reads
-
-		doc_cost = 0.0
-		for i, ((p, gt, data_url, figures, base_md, base_notes), (reads, read_metrics)) in enumerate(
-			in_order((start(p) for p in targets), workers)
-		):
-			kind = p["kind"]
-			page_image = p["image"] or ""
-			use_judge = judge_all or kind == "visual"
-			img = data_url if use_judge else None
-			llm.reset_metrics()
-			candidates: list[tuple] = []
-			errors: list[str] = list(base_notes)
-			base_ps = score_page(
-				p["page_no"], base_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind
-			)
-
-			try:
-				vlm_md = images.place_figures(outcome(reads["vlm"]), figures, p["page_no"])
-				vlm_md, diagram_notes = diagrams.remove_unverified_diagrams(vlm_md, page_image)
-				errors.extend(diagram_notes)
-				vlm_ps = score_page(
-					p["page_no"], vlm_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind
+	doc_cost = 0.0
+	needs_sync = adopt and any(p["name"] not in target_names and _needs_canonical_sync(p) for p in pages)
+	if targets or needs_sync:
+		workers = max(1, int(settings.get("remediation_workers") or 1))
+		site = frappe.local.site
+		with fitz.open(pdf_path) as doc:
+			repeated = images.repeated_images(doc)
+			if needs_sync:
+				_sync_non_target_canonical(
+					pages, target_names, doc, repeated, canon_md, canon_comp, canon_src
 				)
-				candidates.append(("vlm", vlm_md, vlm_ps, vlm_ps.composite > base_ps.composite))
-			except Exception as e:
-				errors.append(f"vlm failed: {e}")
-			if kind != "visual":
-				try:
-					clean_md, clean_notes = diagrams.remove_unverified_diagrams(
-						images.place_figures(outcome(reads["cleanup"]), figures, p["page_no"]),
-						page_image,
-					)
-					errors.extend(clean_notes)
-					clean_ps = score_page(
-						p["page_no"], clean_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind
-					)
-					base_cr = det.content_recall(gt, base_md, furniture)
-					new_cr = det.content_recall(gt, clean_md, furniture)
-					candidates.append(("cleanup", clean_md, clean_ps, new_cr >= base_cr - recall_tol))
-				except Exception as e:
-					errors.append(f"cleanup failed: {e}")
+			if targets:
+				furniture = det.find_furniture_lines([doc[p["page_no"] - 1].get_text("text") for p in pages])
+				with ThreadPoolExecutor(max_workers=workers) as pool:
 
-			winner = pick_winner(candidates, base_ps.composite, base_md)
-			best = best_composite(candidates, base_ps.composite)
-			if best < float(settings.get("escalate_threshold")):
-				errors.append(
-					f"every candidate scored below the escalate threshold (best {best}) — "
-					"kept the best available read; this page needs a human"
-				)
-			record = (
-				winner
-				or next((c for c in candidates if c[0] == "vlm"), None)
-				or (candidates[0] if candidates else None)
-			)
-			if record:
-				method, new_md, new_ps, _ = record
-				adopted = adopt and winner is not None
-				notes = "; ".join([*(new_ps.notes or []), *errors]) or None
-				store.set_remediation(p["name"], method, new_md, new_ps, adopted, notes)
-				new_composite = new_ps.composite
-			else:
-				method, adopted, new_composite = "vlm", False, base_ps.composite
-				store.set_remediation(p["name"], "vlm", "", base_ps, False, "; ".join(errors) or None)
+					def start(p: dict) -> tuple[tuple, Future]:
+						page = doc[p["page_no"] - 1]
+						data_url = pdf_utils.png_to_data_url(pdf_utils.render_png(page, dpi=dpi))
+						page_regions = regions.find_regions(page)
+						figures = images.page_figures(page, repeated, p["name"], p["page_no"])
+						base_md, base_notes = diagrams.remove_unverified_diagrams(
+							p["baseline_markdown"] or "", p["image"] or ""
+						)
+						reads = pool.submit(
+							read_page,
+							site,
+							data_url,
+							base_md,
+							with_cleanup=p["kind"] != "visual",
+							project_context=project_context,
+							instruction=instruction,
+							shape_hint=regions.shape_hint(page_regions),
+							figure_hint=images.figure_hint(figures),
+						)
+						return (p, page.get_text("text"), data_url, figures, base_md, base_notes), reads
 
-			if adopted:
-				canon_md[p["page_no"]] = record[1]
-				canon_comp[p["page_no"]] = new_composite
-				canon_src[p["page_no"]] = method
-			else:
-				canon_md[p["page_no"]] = base_md
-				canon_comp[p["page_no"]] = p["composite"]
-				canon_src[p["page_no"]] = "baseline"
-			canon_md[p["page_no"]] = images.place_figures(canon_md[p["page_no"]], figures, p["page_no"])
-			canon_md[p["page_no"]] = repair_broken_image_tags(canon_md[p["page_no"]], page_image)
-			canon_md[p["page_no"]] = with_page_crop(canon_md[p["page_no"]], page_image)
+					for i, (
+						(p, gt, data_url, figures, base_md, base_notes),
+						(reads, read_metrics),
+					) in enumerate(in_order((start(p) for p in targets), workers)):
+						kind = p["kind"]
+						page_image = p["image"] or ""
+						use_judge = judge_all or kind == "visual"
+						img = data_url if use_judge else None
+						llm.reset_metrics()
+						candidates: list[tuple] = []
+						errors: list[str] = list(base_notes)
+						base_ps = score_page(
+							p["page_no"], base_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind
+						)
 
-			page_metrics = read_metrics + llm.get_metrics()
-			doc_cost += store.add_page_cost(p["name"], page_metrics)
+						try:
+							vlm_md = images.place_figures(outcome(reads["vlm"]), figures, p["page_no"])
+							vlm_md, diagram_notes = diagrams.remove_unverified_diagrams(vlm_md, page_image)
+							errors.extend(diagram_notes)
+							vlm_ps = score_page(
+								p["page_no"],
+								vlm_md,
+								gt,
+								image_data_url=img,
+								use_judge=use_judge,
+								page_kind=kind,
+							)
+							candidates.append(("vlm", vlm_md, vlm_ps, vlm_ps.composite > base_ps.composite))
+						except Exception as e:
+							errors.append(f"vlm failed: {e}")
+						if kind != "visual":
+							try:
+								clean_md, clean_notes = diagrams.remove_unverified_diagrams(
+									images.place_figures(outcome(reads["cleanup"]), figures, p["page_no"]),
+									page_image,
+								)
+								errors.extend(clean_notes)
+								clean_ps = score_page(
+									p["page_no"],
+									clean_md,
+									gt,
+									image_data_url=img,
+									use_judge=use_judge,
+									page_kind=kind,
+								)
+								base_cr = det.content_recall(gt, base_md, furniture)
+								new_cr = det.content_recall(gt, clean_md, furniture)
+								candidates.append(
+									("cleanup", clean_md, clean_ps, new_cr >= base_cr - recall_tol)
+								)
+							except Exception as e:
+								errors.append(f"cleanup failed: {e}")
 
-			if page_cb:
-				page_cb(
-					p["page_no"],
-					total,
-					method,
-					adopted,
-					base_ps.composite,
-					new_composite,
-					page_metrics,
-					any(error.startswith("vlm failed") for error in errors),
-				)
-			if progress_cb:
-				progress_cb(i + 1, total)
+						winner = pick_winner(candidates, base_ps.composite, base_md)
+						best = best_composite(candidates, base_ps.composite)
+						if best < float(settings.get("escalate_threshold")):
+							errors.append(
+								f"every candidate scored below the escalate threshold (best {best}) — "
+								"kept the best available read; this page needs a human"
+							)
+						record = (
+							winner
+							or next((c for c in candidates if c[0] == "vlm"), None)
+							or (candidates[0] if candidates else None)
+						)
+						if record:
+							method, new_md, new_ps, _ = record
+							adopted = adopt and winner is not None
+							notes = "; ".join([*(new_ps.notes or []), *errors]) or None
+							store.set_remediation(p["name"], method, new_md, new_ps, adopted, notes)
+							new_composite = new_ps.composite
+						else:
+							method, adopted, new_composite = "vlm", False, base_ps.composite
+							store.set_remediation(
+								p["name"], "vlm", "", base_ps, False, "; ".join(errors) or None
+							)
+
+						if adopted:
+							canon_md[p["page_no"]] = record[1]
+							canon_comp[p["page_no"]] = new_composite
+							canon_src[p["page_no"]] = method
+						else:
+							canon_md[p["page_no"]] = base_md
+							canon_comp[p["page_no"]] = p["composite"]
+							canon_src[p["page_no"]] = "baseline"
+						canon_md[p["page_no"]] = images.place_figures(
+							canon_md[p["page_no"]], figures, p["page_no"]
+						)
+						canon_md[p["page_no"]] = repair_broken_image_tags(canon_md[p["page_no"]], page_image)
+						canon_md[p["page_no"]] = with_page_crop(canon_md[p["page_no"]], page_image)
+
+						if adopt:
+							with events.suspended_indexing():
+								store.set_canonical(
+									p["name"],
+									canon_md[p["page_no"]],
+									canon_comp[p["page_no"]],
+									canon_src[p["page_no"]],
+								)
+
+						page_metrics = read_metrics + llm.get_metrics()
+						page_cost = store.add_page_cost(p["name"], page_metrics)
+						doc_cost += page_cost
+						store.add_document_cost(source_document, page_cost)
+
+						if page_cb:
+							page_cb(
+								p["page_no"],
+								total,
+								method,
+								adopted,
+								base_ps.composite,
+								new_composite,
+								page_metrics,
+								any(error.startswith("vlm failed") for error in errors),
+							)
+						if progress_cb:
+							progress_cb(i + 1, total)
 
 	if not adopt:
-		store.add_document_cost(source_document, doc_cost)
 		return {
 			"targets": total,
 			"adopted": 0,
@@ -290,21 +368,20 @@ def remediate_pdf(  # noqa: C901
 			"cost": round(doc_cost, 6),
 		}
 
-	with events.suspended_indexing():
-		for p in pages:
-			pno = p["page_no"]
-			store.set_canonical(p["name"], canon_md[pno], canon_comp[pno], canon_src[pno])
-
 	comps = [c for c in canon_comp.values() if c is not None]
 	canonical_mean = round(sum(comps) / len(comps), 3) if comps else None
 	store.set_canonical_mean(source_document, canonical_mean)
 
-	llm.reset_metrics()
-	n_sections = rebuild_sections(
-		source_document, pdf_path, stage_cb, project_context=project_context, event_cb=event_cb
-	)
-	doc_cost += store.cost_of(llm.get_metrics())
-	store.add_document_cost(source_document, doc_cost)
+	if sectionize:
+		llm.reset_metrics()
+		n_sections = rebuild_sections(
+			source_document, pdf_path, stage_cb, project_context=project_context, event_cb=event_cb
+		)
+		sectionize_cost = store.cost_of(llm.get_metrics())
+		doc_cost += sectionize_cost
+		store.add_document_cost(source_document, sectionize_cost)
+	else:
+		n_sections = frappe.db.count("Source Section", {"source_document": source_document})
 
 	adopted_count = sum(1 for src in canon_src.values() if src != "baseline")
 	return {

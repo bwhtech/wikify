@@ -7,7 +7,13 @@ from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.engine.generate import publish_wiki
 from wikify.jobs import stalled
-from wikify.jobs._util import IMPORT_JOB_TIMEOUT, import_job_id, log, publish_progress
+from wikify.jobs._util import (
+	IMPORT_JOB_TIMEOUT,
+	import_job_id,
+	invalidate_import_run,
+	log,
+	publish_progress,
+)
 
 MAX_BATCH = 25
 
@@ -66,27 +72,26 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 
 @frappe.whitelist(methods=["POST"])
 def retry(import_name: str) -> str:
-	"""Parse a failed import again from its PDF, dropping what the failed run left."""
 	imp = frappe.get_doc("Wikify Import", import_name)
 	imp.check_permission("write")
 	if imp.status != "Failed":
 		frappe.throw(_("Only a failed import can be retried."))
-	if is_job_enqueued(import_job_id(import_name)):
+	job_id = import_job_id(import_name)
+	stalled.clear_dead_job(job_id)
+	if is_job_enqueued(job_id):
 		frappe.throw(_("This import is already being processed."))
-	if imp.source_document:
-		frappe.delete_doc("Source Document", imp.source_document, ignore_permissions=True, force=True)
 	imp.db_set(
 		{
 			"status": "Processing",
 			"stage_label": "Queued",
 			"stage_progress": 0,
 			"error": None,
-			"source_document": None,
 			# Cleared so the page can tell a queued retry from a running one.
 			"started_at": None,
 			"completed_at": None,
 		}
 	)
+	invalidate_import_run(import_name)
 	log(import_name, "info", "parse", "Retrying the import", event="import.retry")
 	_enqueue_parse(import_name)
 	return import_name

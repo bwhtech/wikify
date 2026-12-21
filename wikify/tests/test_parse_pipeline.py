@@ -46,13 +46,24 @@ class TestParsePipeline(IntegrationTestCase):
 		self.assertEqual(sd.page_count, 3)
 		self.assertEqual(sd.parser_used, "pymupdf4llm")
 
-		# mean_score is mirrored onto the doc (scoring ran for every page).
 		self.assertIsNotNone(sd.mean_score)
+		self.assertEqual(sd.canonical_mean, sd.mean_score)
 
 		pages = frappe.get_all(
 			"Source Page",
 			filters={"source_document": sd_name},
-			fields=["page_no", "kind", "image", "baseline_markdown", "composite", "verdict", "text_recall"],
+			fields=[
+				"page_no",
+				"kind",
+				"image",
+				"baseline_markdown",
+				"composite",
+				"verdict",
+				"text_recall",
+				"canonical_source",
+				"canonical_composite",
+				"canonical_markdown",
+			],
 			order_by="page_no asc",
 		)
 		self.assertEqual(len(pages), 3)
@@ -63,9 +74,11 @@ class TestParsePipeline(IntegrationTestCase):
 		for p in pages:
 			self.assertTrue(p.image, f"page {p.page_no} missing rendered image")
 			self.assertTrue(p.baseline_markdown is not None)
-			# Every page is scored: a verdict + composite are persisted.
 			self.assertIn(p.verdict, ("pass", "escalate", "review"))
 			self.assertIsNotNone(p.composite)
+			self.assertEqual(p.canonical_source, "baseline")
+			self.assertEqual(p.canonical_composite, p.composite)
+			self.assertEqual(p.canonical_markdown, p.baseline_markdown)
 		# A clean digital-native text page should recall ~all its tokens and pass.
 		text_page = pages[0]
 		self.assertEqual(text_page.kind, "text")

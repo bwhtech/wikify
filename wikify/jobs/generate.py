@@ -19,8 +19,9 @@ def free_space_route(title: str) -> str:
 
 
 def build_draft(imp, stage_cb: Callable[[str], None] | None = None) -> dict:
-	if imp.wiki_space:
-		target = {"wiki_space": imp.wiki_space}
+	space = imp.wiki_space or frappe.db.get_value("Source Document", imp.source_document, "wiki_space")
+	if space and frappe.db.exists("Wiki Space", space):
+		target = {"wiki_space": space}
 	else:
 		target = {"new_space": {"space_name": imp.import_title, "route": free_space_route(imp.import_title)}}
 	result = generate_wiki(imp.source_document, stage_cb=stage_cb, **target)

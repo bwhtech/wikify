@@ -64,11 +64,21 @@ class _TagCatalog:
 		return names, resolved
 
 
+def partition_sections(source_document: str, filter_name: str) -> tuple[list[dict], int]:
+	sections = store.get_sections_to_tag(source_document)
+	if not sections:
+		return [], 0
+	tagged_names = store.get_tagged_section_names([s["name"] for s in sections], filter_name)
+	pending = [s for s in sections if s["name"] not in tagged_names]
+	return pending, len(sections) - len(pending)
+
+
 def tag_document(
 	source_document: str,
 	progress_cb: Callable[[int, int, str, list[str]], None] | None = None,
 	project_context: str = "",
 	call_model: Callable[[str], str] | None = None,
+	skip_tagged: bool = False,
 ) -> dict:
 	"""Tag every content-bearing Source Section of `source_document`.
 
@@ -87,7 +97,10 @@ def tag_document(
 			"by_tag": {},
 		}
 
-	sections = store.get_sections_to_tag(source_document)
+	if skip_tagged:
+		sections, _ = partition_sections(source_document, filter_name)
+	else:
+		sections = store.get_sections_to_tag(source_document)
 	total = len(sections)
 	if not total:
 		return {
