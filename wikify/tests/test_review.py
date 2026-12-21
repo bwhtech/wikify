@@ -140,11 +140,30 @@ class TestReviewRules(IntegrationTestCase):
 		(edited,) = detect([low], [section("intro", content="Edited")])
 		self.assertNotEqual(found["fingerprint"], edited["fingerprint"])
 
+	def test_baseline_only_page_with_default_zero_canonical_composite_uses_baseline_score(self):
+		passing = page(1, composite=0.95, canonical_composite=0.0, canonical_source="", canonical_markdown="")
+		failing = page(2, composite=0.5, canonical_composite=0.0, canonical_source="", canonical_markdown="")
+		issues = detect([passing, failing])
+		self.assertEqual([i["pages"] for i in issues], [[2]])
+
 
 class TestCandidates(IntegrationTestCase):
 	def test_baseline_page_offers_the_unadopted_remediation(self):
 		row = page(1, remediation_method="cleanup", remediation_markdown="Cleaner text")
 		self.assertEqual(alternative(row)["source"], "cleanup")
+
+	def test_baseline_only_page_never_offers_baseline_as_an_alternative(self):
+		legacy = page(1, composite=0.5, canonical_composite=0.0, canonical_source="", canonical_markdown="")
+		self.assertIsNone(alternative(legacy))
+		cropped = page(
+			2,
+			composite=0.5,
+			canonical_composite=0.5,
+			canonical_source="baseline",
+			canonical_markdown="First parse\n\n![Source page](/files/p2.png)",
+			baseline_markdown="First parse",
+		)
+		self.assertIsNone(alternative(cropped))
 
 	def test_adopted_page_offers_the_first_parse(self):
 		row = page(
@@ -555,6 +574,42 @@ class TestFixAll(ReviewFixture):
 			self.run_fix_all()
 
 		self.assertIn("Read again.", self.wiki_content())
+
+	def test_fix_all_skips_passing_baseline_only_pages_and_avoids_noop_use_candidate(self):
+		passing = frappe.db.get_value("Source Page", {"source_document": self.sd.name, "page_no": 1})
+		frappe.db.set_value(
+			"Source Page",
+			passing,
+			{
+				"composite": 1.0,
+				"baseline_markdown": "Sheet 1 text that is long enough to count.",
+				"canonical_composite": 0.0,
+				"canonical_source": "",
+				"canonical_markdown": "",
+			},
+		)
+		frappe.db.set_value(
+			"Source Page",
+			self.low,
+			{
+				"composite": 0.5,
+				"baseline_markdown": "Sheet 2 text that is long enough to count.",
+				"canonical_composite": 0.0,
+				"canonical_source": "",
+				"canonical_markdown": "",
+				"remediation_method": "",
+				"remediation_markdown": "",
+				"image": "/files/p2.png",
+			},
+		)
+		with patch("wikify.engine.llm.has_openrouter", return_value=False):
+			overview = review_api.get_review(self.imp.name)
+			self.assertEqual([i["id"] for i in overview["issues"]], [self.issue_id])
+			self.assertEqual(overview["issues"][0]["suggested"], "Add the page as an image")
+
+			events = self.run_fix_all()
+		self.assertEqual(events[-1], {"import": self.imp.name, "done": 1, "total": 1, "fixed": 1})
+		self.assertIn("![Page 2](/files/p2.png)", self.wiki_content())
 
 
 class TestAssistant(IntegrationTestCase):

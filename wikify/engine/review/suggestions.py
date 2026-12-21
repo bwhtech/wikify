@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from wikify.engine import llm
 from wikify.engine.lint import close_fences, fix_table_separators, lint_markdown, pad_ragged_rows
+from wikify.engine.review.rules import score
 
 USE_LABELS = {
 	"preview": "Use the new reading",
@@ -160,7 +161,7 @@ def retry_vision() -> dict:
 
 
 def use_candidate(page: dict, candidate: dict, section: dict) -> dict:
-	current = page.canonical_composite
+	current = score(page)
 	better = candidate["composite"] is not None and (current is None or candidate["composite"] > current)
 	detail = f"Scores {candidate['composite']:.2f}" if candidate["composite"] is not None else "Not scored"
 	if current is not None:
@@ -205,14 +206,17 @@ def ask_agent(proposal: dict) -> dict:
 def alternative(page: dict) -> dict | None:
 	"""The stored version of the page that is not the one in use, if it has content. A
 	fresh re-read comes first, then whichever pipeline version is not adopted."""
+	using_baseline = not page.remediation_adopted and page.canonical_source in (None, "", "baseline")
 	candidates = [
 		(page.remediation_markdown, page.remediation_composite, page.remediation_method),
 		(page.baseline_markdown, page.composite, "baseline"),
 	]
 	if page.remediation_adopted:
-		candidates.reverse()
+		candidates = [candidates[1]]
+	elif using_baseline:
+		candidates = [candidates[0]]
 	candidates.insert(0, (page.preview_markdown, page.preview_composite, "preview"))
-	current = (page.canonical_markdown or "").strip()
+	current = (page.canonical_markdown or page.baseline_markdown or "").strip()
 	for markdown, composite, source in candidates:
 		if source and (markdown or "").strip() not in ("", current):
 			return {"markdown": markdown, "composite": composite, "source": source}

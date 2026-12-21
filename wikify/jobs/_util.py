@@ -102,7 +102,14 @@ def log(
 
 
 ENGINE_EVENTS = {
+	"parse.cached": ("info", "parse", lambda meta: f"Reused {meta['pages']} parsed pages from earlier"),
+	"remediate.cached": (
+		"info",
+		"remediate",
+		lambda meta: f"Reused {meta['pages']} improved pages from earlier",
+	),
 	"sections.done": ("info", "parse", lambda meta: f"Built {meta['sections']} sections"),
+	"sections.cached": ("info", "parse", lambda meta: f"Reused {meta['sections']} sections from earlier"),
 	"tags.start": ("info", "tag", lambda meta: f"Tagging {meta['sections']} sections"),
 	"tags.done": (
 		"info",
@@ -112,6 +119,7 @@ ENGINE_EVENTS = {
 			f"({len(meta.get('by_tag') or {})} tags, {meta.get('created', 0)} new)"
 		),
 	),
+	"tags.cached": ("info", "tag", lambda meta: f"Reused tags for {meta['sections']} sections from earlier"),
 	"tags.error": ("warn", "tag", lambda meta: f"Could not tag sections: {meta.get('error', '')}"),
 }
 

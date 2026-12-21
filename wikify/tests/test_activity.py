@@ -156,6 +156,63 @@ class TestImportRun(unittest.TestCase):
 		runs = fold(log.rows, context())
 		self.assertEqual([run["title"] for run in runs], ["Imported the PDF", "Imported the PDF again"])
 
+	def test_a_resumed_import_shows_cached_steps_and_remaining_progress(self):
+		log = Log().add("parse.start", {"resumed": True}, run="r2")
+		log.add("parse.cached", {"pages": 398}, run="r2")
+		log.add("remediate.start", {"pages": 218, "cached": 180, "total": 398}, run="r2", stage="remediate")
+		log.add(
+			"remediate.page",
+			{"page_no": 181, "total": 218, "adopted": True, "before": 0.7, "after": 0.92},
+			run="r2",
+			stage="remediate",
+		)
+		[run] = fold(log.rows, context("Processing"))
+		self.assertEqual(run["title"], "Continued the import")
+		self.assertEqual(
+			titles(run),
+			[
+				("done", "Reused 398 pages"),
+				("running", "Improving remaining pages"),
+				("pending", "Split into sections"),
+				("pending", "Build the wiki"),
+			],
+		)
+		self.assertEqual(run["steps"][0]["summary"], "Kept from earlier run")
+		self.assertEqual(run["steps"][1]["progress"], {"done": 1, "total": 218})
+		self.assertEqual(run["steps"][1]["summary"], "180 of 398 pages reused from earlier")
+
+	def test_a_resumed_import_reusing_all_prior_stages_before_build(self):
+		log = Log().add("parse.start", {"resumed": True}, run="r2")
+		log.add("parse.cached", {"pages": 3}, run="r2")
+		log.add("remediate.cached", {"pages": 3, "adopted": 2}, run="r2", stage="remediate")
+		log.add("sections.cached", {"sections": 4, "top_level": 2}, run="r2")
+		log.add("tags.cached", {"sections": 4}, run="r2", stage="tag")
+		log.add("parse.done", {"pages": 3, "sections": 4}, run="r2")
+		log.add("build.done", {"pages": 4, "groups": 2}, run="r2", stage="generate")
+		[run] = fold(log.rows, context())
+		self.assertEqual(run["title"], "Continued the import")
+		self.assertEqual(
+			titles(run),
+			[
+				("done", "Reused 3 pages"),
+				("done", "Reused improved pages"),
+				("done", "Reused 4 sections"),
+				("done", "Reused section tags"),
+				("done", "Built the wiki"),
+			],
+		)
+		text = json.dumps(run, default=str)
+		for word in ("vlm", "baseline", "dual-pass", "Δ"):
+			self.assertNotIn(word, text)
+
+	def test_a_resumed_read_stage_tracks_remaining_pages(self):
+		log = Log().add("parse.start", {"resumed": True, "cached": 2, "total": 5, "remaining": 3}, run="r2")
+		log.add("parse.page", {"page_no": 3, "total": 5, "kind": "text", "composite": 0.95}, run="r2")
+		[run] = fold(log.rows, context("Processing"))
+		self.assertEqual(run["steps"][0]["title"], "Reading remaining pages")
+		self.assertEqual(run["steps"][0]["progress"], {"done": 1, "total": 3})
+		self.assertEqual(run["steps"][0]["summary"], "2 of 5 pages reused from earlier")
+
 
 class TestOtherRuns(unittest.TestCase):
 	def test_review_actions_group_until_another_run_starts(self):

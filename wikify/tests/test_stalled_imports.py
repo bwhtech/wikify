@@ -1,6 +1,8 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
-from unittest.mock import patch
+import os
+import socket
+from unittest.mock import MagicMock, patch
 
 import frappe
 from frappe.tests import IntegrationTestCase
@@ -120,3 +122,52 @@ class TestStalledImports(IntegrationTestCase):
 		self.fail_stalled_imports(job_status=JobStatus.QUEUED)
 
 		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Processing")
+
+	def test_a_started_job_whose_local_worker_exited_is_cleared_and_marked_failed(self):
+		name = self.make_import("Processing", 1)
+		fake_job = MagicMock(id=f"wikify||{name}", worker_name="dead-worker")
+		fake_job.get_status.return_value = JobStatus.STARTED
+		fake_conn = MagicMock()
+		fake_conn.hgetall.return_value = {
+			b"hostname": socket.gethostname().encode(),
+			b"pid": b"99999999",
+			b"current_job": fake_job.id.encode(),
+		}
+
+		with (
+			patch.object(stalled, "get_job_status", return_value=JobStatus.STARTED),
+			patch.object(stalled, "get_job", return_value=fake_job),
+			patch.object(stalled, "get_redis_conn", return_value=fake_conn),
+			patch.object(stalled.os, "kill", side_effect=ProcessLookupError),
+			patch("frappe.db.commit"),
+			patch.object(frappe, "publish_realtime"),
+		):
+			self.assertTrue(imports_api.check_stalled(name))
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Failed")
+		fake_conn.srem.assert_called_once_with("rq:workers", "rq:worker:dead-worker")
+		fake_conn.delete.assert_called_once_with("rq:worker:dead-worker")
+		fake_job.delete.assert_called_once_with(remove_from_queue=True)
+
+	def test_a_started_job_with_a_live_local_worker_stays_processing(self):
+		name = self.make_import("Processing", 1)
+		fake_job = MagicMock(id=f"wikify||{name}", worker_name="live-worker")
+		fake_job.get_status.return_value = JobStatus.STARTED
+		fake_conn = MagicMock()
+		fake_conn.hgetall.return_value = {
+			b"hostname": socket.gethostname().encode(),
+			b"pid": str(os.getpid()).encode(),
+			b"current_job": fake_job.id.encode(),
+		}
+
+		with (
+			patch.object(stalled, "get_job_status", return_value=JobStatus.STARTED),
+			patch.object(stalled, "get_job", return_value=fake_job),
+			patch.object(stalled, "get_redis_conn", return_value=fake_conn),
+			patch("frappe.db.commit"),
+			patch.object(frappe, "publish_realtime"),
+		):
+			self.assertFalse(imports_api.check_stalled(name))
+
+		self.assertEqual(frappe.db.get_value("Wikify Import", name, "status"), "Processing")
+		fake_job.delete.assert_not_called()

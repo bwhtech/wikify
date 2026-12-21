@@ -27,7 +27,7 @@ from wikify.engine.loader.cleanup import clean_pages
 from wikify.engine.loader.page_plan import plan_pages
 from wikify.engine.loader.sectionizer import _HEADING_RE, _clean_title, sectionize
 from wikify.engine.loader.toc import toc_level_map
-from wikify.engine.tagging import tag_document
+from wikify.engine.tagging import partition_sections, tag_document
 
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
@@ -65,35 +65,58 @@ def rebuild_sections(
 	if event_cb:
 		event_cb("sections.done", {"sections": count, "top_level": store.count_top_sections(source_document)})
 	if count and llm.has_openrouter() and not frappe.flags.in_test and categories.page_tag_filter():
-		_tag_sections(source_document, count, stage_cb, project_context, event_cb)
+		tag_document_sections(source_document, count, stage_cb, project_context, event_cb)
 	return count
 
 
-def _tag_sections(
+def _tagging_counts(source_document: str, count: int, skip_tagged: bool) -> tuple[int, int]:
+	filter_name = categories.page_tag_filter()
+	if not (skip_tagged and filter_name):
+		return count, 0
+	pending, cached = partition_sections(source_document, filter_name)
+	return len(pending), cached
+
+
+def tag_document_sections(
 	source_document: str,
 	count: int,
 	stage_cb: Callable[[str], None] | None,
 	project_context: str,
 	event_cb: Callable[[str, dict], None] | None,
+	skip_tagged: bool = False,
 ) -> None:
-	if stage_cb:
-		stage_cb("Tagging sections")
-	if event_cb:
-		event_cb("tags.start", {"sections": count})
+	emit = event_cb or (lambda *_args: None)
+	report = stage_cb or (lambda _label: None)
+	pending_count, cached = _tagging_counts(source_document, count, skip_tagged)
+	if skip_tagged and not pending_count:
+		emit("tags.cached", {"sections": cached})
+		return
+
+	report("Tagging sections")
+	meta = {"sections": pending_count}
+	if cached:
+		meta.update({"cached": cached, "total": cached + pending_count})
+	emit("tags.start", meta)
 
 	def progress_cb(done: int, total: int, _title: str, _labels: list[str]) -> None:
-		if stage_cb:
-			stage_cb(f"Tagging sections ({done}/{total})")
+		report(f"Tagging sections ({cached + done}/{cached + total})")
 
 	try:
-		result = tag_document(source_document, progress_cb=progress_cb, project_context=project_context)
+		extra = {"skip_tagged": True} if skip_tagged else {}
+		result = tag_document(
+			source_document,
+			progress_cb=progress_cb,
+			project_context=project_context,
+			**extra,
+		)
 	except Exception as error:
 		frappe.log_error(title="Wikify section tagging failed")
-		if event_cb:
-			event_cb("tags.error", {"error": str(error) or type(error).__name__})
+		emit("tags.error", {"error": str(error) or type(error).__name__})
 		return
-	if event_cb:
-		event_cb("tags.done", result)
+	emit("tags.done", result)
+
+
+_tag_sections = tag_document_sections
 
 
 # --- 0.3 Slice 18: incremental page → section propagation ------------------------------

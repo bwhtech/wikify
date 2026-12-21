@@ -157,18 +157,20 @@ class _WikiGenerator:
 		if self.owns_space:
 			self.root_group = frappe.get_doc("Wiki Document", self.space.root_group)
 			self.route_prefix = self.space.route
-			return
-		route, slug = bounded_route(self.space.route, self.sd.title, self.sd.name)
-		self.root_group = _upsert_wiki_document(
-			self.sd.wiki_root_group if self.sd.wiki_space == self.space.name else None,
-			title=self.sd.title,
-			content="",
-			is_group=True,
-			parent=self.space.root_group,
-			route=route,
-			slug=slug,
-		)
-		self.route_prefix = self.root_group.route
+		else:
+			route, slug = bounded_route(self.space.route, self.sd.title, self.sd.name)
+			self.root_group = _upsert_wiki_document(
+				self.sd.wiki_root_group if self.sd.wiki_space == self.space.name else None,
+				title=self.sd.title,
+				content="",
+				is_group=True,
+				parent=self.space.root_group,
+				route=route,
+				slug=slug,
+			)
+			self.route_prefix = self.root_group.route
+		if self.sd.wiki_space != self.space.name or self.sd.wiki_root_group != self.root_group.name:
+			store.set_document_wiki(self.sd.name, self.space.name, self.root_group.name)
 
 	def _sweep_stale(self) -> None:
 		"""Delete leftover pages BEFORE building (so renamed/recreated routes don't collide).

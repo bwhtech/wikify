@@ -185,7 +185,7 @@ class TestImportsApi(IntegrationTestCase):
 			.name
 		)
 
-	def test_retry_parses_a_failed_import_again_from_scratch(self):
+	def test_retry_keeps_cached_source_document_to_resume(self):
 		name = self.make_import("Failed")
 		old_document = frappe.db.get_value("Wikify Import", name, "source_document")
 
@@ -198,8 +198,8 @@ class TestImportsApi(IntegrationTestCase):
 		status, error, document, started_at = frappe.db.get_value(
 			"Wikify Import", name, ["status", "error", "source_document", "started_at"]
 		)
-		self.assertEqual((status, error, document, started_at), ("Processing", None, None, None))
-		self.assertFalse(frappe.db.exists("Source Document", old_document))
+		self.assertEqual((status, error, document, started_at), ("Processing", None, old_document, None))
+		self.assertTrue(frappe.db.exists("Source Document", old_document))
 		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.parse.run")
 		self.assertEqual(enqueue.call_args.kwargs["job_id"], import_job_id(name))
 

@@ -54,7 +54,7 @@ class Detector:
 			return self._low_score_issue(page)
 		if not self.doc_vision_failed and is_vision_failed(page):
 			return self._page_issue_base(page, "page_vision_failed", "review", "text")
-		if page.kind == "visual" and content_chars(page.canonical_markdown) < MIN_CANONICAL_CHARS:
+		if page.kind == "visual" and content_chars(page_markdown(page)) < MIN_CANONICAL_CHARS:
 			return self._page_issue_base(page, "page_image_only", "review", "visuals")
 		return None
 
@@ -185,7 +185,15 @@ def issue(*, code, severity, category, target, reasons, signals, pages, fingerpr
 
 
 def score(page: dict) -> float | None:
-	return page.canonical_composite if page.canonical_composite is not None else page.composite
+	if page.canonical_composite is not None and (page.canonical_source or page.canonical_composite):
+		return page.canonical_composite
+	return page.composite
+
+
+def page_markdown(page: dict) -> str:
+	if page.canonical_source:
+		return page.canonical_markdown or ""
+	return page.canonical_markdown or page.baseline_markdown or ""
 
 
 def uses_baseline(page: dict) -> bool:

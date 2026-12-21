@@ -120,10 +120,25 @@ def get_pages(source_document: str) -> list[dict]:
 			"canonical_markdown",
 			"canonical_composite",
 			"canonical_source",
+			"remediation_method",
+			"remediation_adopted",
+			"remediation_markdown",
+			"remediation_composite",
 			"remediation_notes",
 		],
 		order_by="page_no asc",
 	)
+
+
+def delete_page(page_name: str) -> None:
+	files = frappe.get_all(
+		"File",
+		filters={"attached_to_doctype": "Source Page", "attached_to_name": page_name},
+		pluck="name",
+	)
+	frappe.db.delete("Source Page", {"name": page_name})
+	for file_name in files:
+		frappe.delete_doc("File", file_name, ignore_permissions=True)
 
 
 def set_remediation(
@@ -217,16 +232,21 @@ def save_figure_file(page_name: str, page_no: int, content: bytes, extension: st
 	)
 
 
+def effective_composite(page: dict) -> float | None:
+	comp = page.get("canonical_composite")
+	if comp is not None and (page.get("canonical_source") or comp):
+		return comp
+	return page.get("composite")
+
+
 def get_canonical_composites(source_document: str) -> list[float | None]:
 	rows = frappe.get_all(
 		"Source Page",
 		filters={"source_document": source_document},
-		fields=["canonical_composite", "composite"],
+		fields=["canonical_source", "canonical_composite", "composite"],
 		order_by="page_no asc",
 	)
-	return [
-		r["canonical_composite"] if r["canonical_composite"] is not None else r["composite"] for r in rows
-	]
+	return [effective_composite(r) for r in rows]
 
 
 def set_canonical_markdown(page_name: str, markdown: str, keep_audit: bool = False) -> None:
@@ -408,6 +428,22 @@ def get_sections_to_tag(source_document: str) -> list[dict]:
 		order_by="lft asc",
 	)
 	return [row for row in rows if not row.is_group or (row.markdown or "").strip()]
+
+
+def get_tagged_section_names(section_names: list[str], filter_name: str) -> set[str]:
+	if not section_names:
+		return set()
+	return set(
+		frappe.get_all(
+			"Wikify Category Link",
+			filters={
+				"parenttype": "Source Section",
+				"parent": ["in", section_names],
+				"filter": filter_name,
+			},
+			pluck="parent",
+		)
+	)
 
 
 def get_sections_for_wiki(source_document: str) -> list[dict]:
