@@ -117,7 +117,8 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		):
 			frappe.db.delete("Wikify Category Link", {"category": row})
 			frappe.db.delete("Wikify Category", {"name": row})
-		frappe.db.commit()
+		# AgentRunner commits mid-run, so tearDown must commit cleanup of test-scoped tags.
+		frappe.db.commit()  # nosemgrep
 
 	def _run_agent(self, streams, approved=None):
 		from wikify.agent import session

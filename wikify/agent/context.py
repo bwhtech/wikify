@@ -184,11 +184,11 @@ def _render_selected_wiki_pages(names: list[str]) -> tuple[str, str | None]:
 	if not docs:
 		return "", None
 	tag_map = _tag_labels_for_wiki_docs([n for n in unique if n in docs and not docs[n].is_group])
-	lines = [
-		f"## Selected wiki pages ({len(docs)})",
+	hint = (
 		"Use `read_wiki_page` to read any page's full text, or act on all of them directly with "
-		"`edit_page_tags`, `bulk_edit_wiki_pages`, `bulk_move_wiki_pages`, or `bulk_delete_wiki_pages`.",
-	]
+		"`edit_page_tags`, `bulk_edit_wiki_pages`, `bulk_move_wiki_pages`, or `bulk_delete_wiki_pages`."
+	)
+	lines = [f"## Selected wiki pages ({len(docs)})", hint]
 	first_sd: str | None = None
 	for name in unique:
 		doc = docs.get(name)

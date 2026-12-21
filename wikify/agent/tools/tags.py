@@ -62,10 +62,10 @@ def _list_tags(ctx: Ctx, args: dict) -> str:
 	is_page = (filter_doc.level or categories.DOCUMENT_LEVEL) == categories.PAGE_LEVEL
 	counts = categories_api.section_counts() if is_page else categories_api.document_counts()
 
-	lines = [
-		f"Filter '{filter_doc.label}' ({'page-level' if is_page else 'document-level'}, "
-		f"{'multiple allowed' if filter_doc.allow_multiple else 'single value'}): {len(values)} tag(s)"
-	]
+	scope = "page-level" if is_page else "document-level"
+	cardinality = "multiple allowed" if filter_doc.allow_multiple else "single value"
+	header = f"Filter '{filter_doc.label}' ({scope}, {cardinality}): {len(values)} tag(s)"
+	lines = [header]
 	if values:
 		for val in values:
 			cnt = counts.get(val.name, 0)
