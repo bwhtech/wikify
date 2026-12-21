@@ -1,7 +1,8 @@
 <script setup>
 import { computed } from "vue";
-import { Badge, Skeleton, Tooltip, dayjsLocal } from "frappe-ui";
+import { Badge, Skeleton, dayjsLocal } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
+import HomeTagBadges from "@/components/home/HomeTagBadges.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { ago } from "@/utils/format";
 
@@ -11,24 +12,35 @@ const props = defineProps({
 	loading: { type: Boolean, default: false },
 });
 
-// A group filtered to one value would repeat it on every row, so it drops out.
-// Completely empty document-level columns also drop out so page titles and tags keep room.
-const PLACEHOLDER_COLUMNS = [1, 2, 3].map((key) => ({ key, label: "", weight: 1.6 }));
+const singleDocument = computed(() => {
+	const docGroup = props.groups.find((g) => g.key === "document");
+	if ((docGroup?.selected || []).length === 1) return true;
+	if (props.pages.length <= 1) return false;
+	return new Set(props.pages.map((p) => p.import?.name).filter(Boolean)).size <= 1;
+});
+
+const PLACEHOLDER_COLUMNS = [1, 2].map((key) => ({ key, label: "", weight: 1.2 }));
 const columns = computed(() => {
 	if (props.loading && !props.groups.length) return PLACEHOLDER_COLUMNS;
 	const base = props.groups.filter((group) => group.show_in_list && group.selected.length !== 1);
 	if (props.loading || !props.pages.length) return base;
-	return base.filter(
-		(group) =>
-			group.level === "Page" || props.pages.some((page) => Boolean(valuesText(page, group)))
-	);
+	return base.filter((group) => {
+		if (group.level === "Page") return true;
+		const texts = props.pages.map((page) => valuesText(page, group));
+		if (!texts.some(Boolean)) return false;
+		if (props.pages.length >= 2 && new Set(texts).size <= 1) return false;
+		return true;
+	});
 });
 const widths = computed(() => [
-	"minmax(0,2.2fr)",
-	...columns.value.map((group) =>
-		columns.value.length === 1 ? "minmax(0,16rem)" : `minmax(0,${group.weight || 1}fr)`
-	),
-	"8rem",
+	"minmax(16rem,3.5fr)",
+	...columns.value.map((group) => {
+		if (group.level === "Page") return "minmax(12rem,1.75fr)";
+		return columns.value.length === 1
+			? "minmax(8rem,14rem)"
+			: `minmax(7rem,${group.weight || 1.05}fr)`;
+	}),
+	"7rem",
 ]);
 
 // On phones, only surface document-level metadata that actually varies across visible rows.
@@ -55,14 +67,6 @@ function valuesText(page, group) {
 	const labels = (page.values[group.key] || []).map((value) => value.label);
 	if (labels.length) return labels.join(", ");
 	return showEmptyLabel(group) ? group.empty_label : "";
-}
-
-function visibleRowTags(tags) {
-	if (!tags?.length) return { shown: [], overflow: 0 };
-	if (tags.length >= 2 && tags[0].label.length + tags[1].label.length <= 26) {
-		return { shown: tags.slice(0, 2), overflow: tags.length - 2 };
-	}
-	return { shown: tags.slice(0, 1), overflow: tags.length - 1 };
 }
 
 function mobileTags(page) {
@@ -114,21 +118,33 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 			v-for="page in pages"
 			v-else
 			:key="page.name"
-			class="relative px-3 py-3 transition-colors active:bg-surface-gray-2"
+			class="relative px-3 py-3 transition-colors duration-150 active:bg-surface-gray-2"
 		>
-			<a
-				:href="`/${page.route}`"
-				class="line-clamp-2 text-base-medium text-ink-gray-9 outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-outline-gray-3"
+			<div class="flex items-start justify-between gap-2">
+				<a
+					:href="`/${page.route}`"
+					class="min-w-0 flex-1 line-clamp-2 text-base-medium text-ink-gray-9 outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-outline-gray-3"
+				>
+					{{ page.title }}
+				</a>
+				<span
+					v-if="singleDocument"
+					class="shrink-0 pt-0.5 text-xs text-ink-gray-5"
+					:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
+				>
+					{{ ago(page.modified) }}
+				</span>
+			</div>
+			<div
+				v-if="!singleDocument"
+				class="mt-1 flex items-center gap-1.5 text-xs text-ink-gray-5"
 			>
-				{{ page.title }}
-			</a>
-			<div class="mt-1 flex items-center gap-1.5 text-sm text-ink-gray-6">
 				<span class="lucide-file-text size-3.5 shrink-0" aria-hidden="true" />
 				<span class="min-w-0 flex-1 truncate" :title="page.import.title">
 					{{ page.import.title }}
 				</span>
 				<span
-					class="shrink-0 pl-1.5 tabular-nums"
+					class="shrink-0 pl-1.5"
 					:title="dayjsLocal(page.modified).format('D MMM YYYY, HH:mm')"
 				>
 					{{ ago(page.modified) }}
@@ -136,7 +152,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 			</div>
 			<p
 				v-if="mobileVaryingMeta(page)"
-				class="mt-1 truncate text-xs text-ink-gray-6"
+				class="mt-1 truncate text-xs text-ink-gray-5"
 				:title="mobileVaryingMeta(page)"
 			>
 				{{ mobileVaryingMeta(page) }}
@@ -161,16 +177,17 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 					theme="gray"
 					variant="subtle"
 					size="md"
-					class="shrink-0 tabular-nums"
+					class="shrink-0"
 				/>
 			</div>
 		</li>
 	</ul>
-	<div v-else class="overflow-x-auto">
+
+	<div v-else class="-mx-3 overflow-x-auto">
 		<List
-			class="list-row-px-3 min-w-[760px] [--list-gap:1rem]"
+			class="list-row-px-3 min-w-[680px] [--list-gap:1.25rem]"
 			:columns="widths"
-			:row-height="56"
+			:row-height="singleDocument ? 48 : 56"
 		>
 			<ListHeader>
 				<ListHeaderCell class="leading-5">Page</ListHeaderCell>
@@ -188,7 +205,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 								class="h-3.5 rounded"
 								:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
 							/>
-							<Skeleton class="h-3 w-24 rounded" />
+							<Skeleton v-if="!singleDocument" class="h-3 w-24 rounded" />
 						</div>
 					</ListCell>
 					<ListCell v-for="group in columns" :key="group.key">
@@ -203,18 +220,25 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 				<!-- The wiki lives outside this app, so the row holds a real link that covers it. -->
 				<ListRow
 					data-interactive
-					class="relative px-3 focus-within:bg-surface-gray-1 active:bg-surface-gray-2 sm:rounded-5 sm:hover:bg-surface-gray-1"
+					class="group relative px-3 transition-colors duration-150 focus-within:bg-surface-gray-1 active:bg-surface-gray-2 sm:rounded-5 sm:hover:bg-surface-gray-1"
 				>
 					<ListCell>
 						<div class="min-w-0">
 							<a
 								:href="`/${item.route}`"
-								class="block truncate text-base-medium text-ink-gray-9 outline-none after:absolute after:inset-0 after:rounded-5 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-outline-gray-3"
+								class="flex items-center gap-1.5 text-base-medium text-ink-gray-9 outline-none after:absolute after:inset-0 after:rounded-5 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-outline-gray-3"
 								:title="item.title"
 							>
-								{{ item.title }}
+								<span class="truncate">{{ item.title }}</span>
+								<span
+									class="lucide-arrow-up-right size-3.5 shrink-0 text-ink-gray-4 opacity-0 transition-[opacity,transform] duration-150 ease-out-strong group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100 motion-reduce:transform-none"
+									aria-hidden="true"
+								/>
 							</a>
-							<div class="mt-1 flex items-center gap-1.5 text-sm text-ink-gray-6">
+							<div
+								v-if="!singleDocument"
+								class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-gray-5"
+							>
 								<span
 									class="lucide-file-text size-3.5 shrink-0"
 									aria-hidden="true"
@@ -227,37 +251,14 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 					</ListCell>
 					<ListCell v-for="group in columns" :key="group.key">
 						<template v-if="group.level === 'Page'">
-							<Tooltip
+							<HomeTagBadges
 								v-if="(item.values[group.key] || []).length"
-								:text="valuesText(item, group)"
-							>
-								<span
-									class="relative z-10 flex min-w-0 max-w-full cursor-pointer flex-nowrap items-center gap-1 overflow-hidden"
-									@click="openPage($event, item.route)"
-									@auxclick.middle="openPage($event, item.route)"
-								>
-									<Badge
-										v-for="tag in visibleRowTags(item.values[group.key]).shown"
-										:key="tag.name"
-										theme="gray"
-										variant="subtle"
-										size="md"
-										class="min-w-0 max-w-full"
-									>
-										<span class="truncate">{{ tag.label }}</span>
-									</Badge>
-									<Badge
-										v-if="visibleRowTags(item.values[group.key]).overflow > 0"
-										:label="`+${
-											visibleRowTags(item.values[group.key]).overflow
-										}`"
-										theme="gray"
-										variant="subtle"
-										size="md"
-										class="shrink-0 tabular-nums"
-									/>
-								</span>
-							</Tooltip>
+								:tags="item.values[group.key]"
+								:max-two-chars="32"
+								interactive
+								@select="openPage($event, item.route)"
+								@auxselect="openPage($event, item.route)"
+							/>
 							<span v-else class="sr-only">{{
 								group.empty_label || "Untagged"
 							}}</span>
@@ -267,7 +268,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 								v-if="valuesText(item, group)"
 								class="truncate text-sm"
 								:class="
-									isEmpty(item, group) ? 'text-ink-gray-6' : 'text-ink-gray-7'
+									isEmpty(item, group) ? 'text-ink-gray-5' : 'text-ink-gray-7'
 								"
 								:title="valuesText(item, group)"
 							>
@@ -280,7 +281,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 					</ListCell>
 					<ListCell class="justify-end">
 						<span
-							class="truncate py-0.5 text-sm leading-5 tabular-nums text-ink-gray-6"
+							class="truncate py-0.5 text-sm leading-5 text-ink-gray-5"
 							:title="dayjsLocal(item.modified).format('D MMM YYYY, HH:mm')"
 						>
 							{{ dayjsLocal(item.modified).fromNow() }}

@@ -157,14 +157,16 @@ onMounted(initializeTheme);
 </script>
 
 <template>
-	<div class="isolate h-screen bg-surface-base text-ink-gray-9">
+	<div class="isolate h-[100dvh] bg-surface-base text-ink-gray-9">
 		<!-- Mobile: fixed column with a bottom tab bar; the Sidebar's destinations
 		     become tabs and the user menu moves into a bottom sheet. -->
 		<MobileShell v-if="isMobile">
 			<router-view :key="pageKey" :route="visibleRoute" />
 
 			<template #nav>
-				<MobileNav>
+				<MobileNav
+					class="pb-[env(safe-area-inset-bottom,0px)] [@media(display-mode:standalone)]:!pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
+				>
 					<MobileNavItem
 						v-for="d in destinations"
 						:key="d.label"

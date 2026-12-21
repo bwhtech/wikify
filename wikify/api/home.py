@@ -1,6 +1,3 @@
-"""Home: the published wiki pages a user can read, with filters and numbers.
-See specs/1.0/01-home.md."""
-
 from __future__ import annotations
 
 from collections import Counter
@@ -12,6 +9,9 @@ from frappe.utils import cint, md_to_html, strip_html_tags
 from wikify.categories import DOCUMENT_LEVEL, PAGE_LEVEL, SECTION, get_values
 
 PROJECT = "project"
+DOCUMENT = "document"
+PAGES = "pages"
+STRUCTURAL_KEYS = (PROJECT, DOCUMENT)
 MAX_LIMIT = 100
 PUBLISHED_PAGES = """select page.name, page.title, page.route, page.parent_wiki_document,
 	page.modified, sd.name as source
@@ -24,10 +24,14 @@ PUBLISHED_PAGES = """select page.name, page.title, page.route, page.parent_wiki_
 
 @frappe.whitelist()
 def get_home(
-	filters: dict | str | None = None, search: str | None = None, start: int = 0, limit: int = 50
+	filters: dict | str | None = None,
+	search: str | None = None,
+	start: int = 0,
+	limit: int = 50,
+	by: str | None = None,
 ) -> dict:
 	search = (search or "").strip()
-	imports, pages = readable_pages()
+	imports, pages, project_descriptions = readable_pages()
 	groups = build_groups(imports)
 	attach_page_values(pages, imports, groups)
 	searched = [page for page in pages if matches_search(page.title, search)] if search else pages
@@ -35,18 +39,43 @@ def get_home(
 	matching = [page for page in searched if matches(page, selection)]
 	for group in groups:
 		add_options(group, searched, selection)
-	rows, has_more = page_rows(matching, groups, cint(start), min(cint(limit), MAX_LIMIT))
+
+	resolved_by, auto_reason = resolve_by(by, matching, selection, groups, search)
+	start_i = max(cint(start), 0)
+	limit_i = min(cint(limit), MAX_LIMIT)
+
+	if by is None or resolved_by == PAGES:
+		page_list, pages_has_more = page_rows(matching, groups, start_i, limit_i)
+	else:
+		page_list, pages_has_more = [], False
+
+	if resolved_by != PAGES:
+		rollup_rows, rows_has_more, rows_total = build_rollup_rows(
+			matching, resolved_by, groups, project_descriptions, start_i, limit_i
+		)
+	else:
+		rollup_rows, rows_has_more, rows_total = [], False, len(matching)
+
+	public_groups = [
+		{key: group[key] for key in group if key not in ("filter", "labels")} for group in groups
+	]
+	facets = build_facets(groups, pages, matching, selection)
+
 	return {
-		"pages": rows,
-		"has_more": has_more,
+		"pages": page_list,
+		"has_more": pages_has_more,
+		"rows": rollup_rows,
+		"rows_has_more": rows_has_more,
+		"rows_total": rows_total,
+		"resolved_by": resolved_by,
+		"auto_reason": auto_reason,
+		"facets": facets,
 		"numbers": build_numbers(groups, imports, pages, matching),
-		"groups": [{key: group[key] for key in group if key not in ("filter", "labels")} for group in groups],
+		"groups": public_groups,
 	}
 
 
-def readable_pages() -> tuple[list[dict], list[dict]]:
-	"""Published imports the user can read that have at least one published page, and
-	the lightweight published page rows under them."""
+def readable_pages() -> tuple[list[dict], list[dict], dict[str, str]]:
 	imports = frappe.get_list(
 		"Wikify Import",
 		filters={"status": "Published", "source_document": ["is", "set"]},
@@ -56,19 +85,37 @@ def readable_pages() -> tuple[list[dict], list[dict]]:
 	)
 	sources = [imp.source_document for imp in imports]
 	if not sources:
-		return [], []
+		return [], [], {}
 	pages = frappe.db.sql(PUBLISHED_PAGES, {"sources": tuple(sources)}, as_dict=True)
 	if not pages:
-		return [], []
+		return [], [], {}
 	by_source = {imp.source_document: imp for imp in imports}
 	active_sources = {page.source for page in pages}
 	imports = [imp for imp in imports if imp.source_document in active_sources]
 	values = get_values([imp.name for imp in imports])
 	for imp in imports:
-		imp["values"] = {**values.get(imp.name, {}), PROJECT: [imp.project]}
+		imp["values"] = {
+			**values.get(imp.name, {}),
+			PROJECT: [imp.project],
+			DOCUMENT: [imp.name],
+		}
 	for page in pages:
 		page.imp = by_source[page.source]
-	return imports, pages
+
+	project_names = list({imp.project for imp in imports if imp.project})
+	descriptions = (
+		dict(
+			frappe.get_all(
+				"Wikify Project",
+				filters={"name": ["in", project_names]},
+				fields=["name", "description"],
+				as_list=True,
+			)
+		)
+		if project_names
+		else {}
+	)
+	return imports, pages, {name: (desc or "").strip() for name, desc in descriptions.items()}
 
 
 def attach_page_values(pages: list[dict], imports: list[dict], groups: list[dict]) -> None:
@@ -138,6 +185,7 @@ def matches_search(title: str | None, search: str) -> bool:
 
 def build_groups(imports: list[dict]) -> list[dict]:
 	projects = {imp.project: imp.project_name or imp.project for imp in imports}
+	documents = {imp.name: imp.import_title or imp.name for imp in imports}
 	groups = [
 		{
 			"key": PROJECT,
@@ -145,9 +193,20 @@ def build_groups(imports: list[dict]) -> list[dict]:
 			"plural_label": "Projects",
 			"icon": "lucide-folder",
 			"level": DOCUMENT_LEVEL,
+			"kind": "hierarchy",
 			"filter": PROJECT,
 			"labels": projects,
-		}
+		},
+		{
+			"key": DOCUMENT,
+			"label": "Document",
+			"plural_label": "Documents",
+			"icon": "lucide-file-text",
+			"level": DOCUMENT_LEVEL,
+			"kind": "hierarchy",
+			"filter": DOCUMENT,
+			"labels": documents,
+		},
 	]
 	values = frappe.get_all("Wikify Category", fields=["name", "label", "filter"])
 	for row in frappe.get_all(
@@ -169,6 +228,7 @@ def build_groups(imports: list[dict]) -> list[dict]:
 			{
 				**row,
 				"level": row.level or DOCUMENT_LEVEL,
+				"kind": "filter",
 				"key": frappe.scrub(row.name),
 				"plural_label": row.plural_label or f"{row.label}s",
 				"filter": row.name,
@@ -212,6 +272,253 @@ def add_options(group: dict, pages: list[dict], selection: dict) -> None:
 	group["selected"] = sorted(selection.get(group["filter"], []))
 
 
+def resolve_by(
+	requested_by: str | None,
+	matching: list[dict],
+	selection: dict[str, set[str]],
+	groups: list[dict],
+	search: str,
+) -> tuple[str, str]:
+	valid_keys = {group["key"] for group in groups} | {PAGES}
+	req = (requested_by or "").strip()
+	if req and req != "auto" and req in valid_keys:
+		return req, "manual"
+
+	if search:
+		return PAGES, "search"
+
+	if not selection:
+		return PROJECT, "default"
+
+	page_level_filters = {group["filter"] for group in groups if group.get("level") == PAGE_LEVEL}
+	if any(filter_name in page_level_filters for filter_name in selection):
+		return PAGES, "page_filter"
+
+	if not matching:
+		return PAGES, "empty"
+
+	matching_docs = {page.imp.name for page in matching}
+	if len(selection.get(DOCUMENT, set())) == 1 or len(matching_docs) == 1:
+		return PAGES, "single_document"
+
+	matching_projects = {page.imp.project for page in matching}
+	if len(selection.get(PROJECT, set())) == 1 or len(matching_projects) == 1:
+		return DOCUMENT, "single_project"
+
+	return PROJECT, "filtered_projects"
+
+
+def build_facets(
+	groups: list[dict],
+	all_pages: list[dict],
+	matching: list[dict],
+	selection: dict[str, set[str]],
+) -> list[dict]:
+	facets: list[dict] = []
+	by_key = {group["key"]: group for group in groups}
+
+	def _distinct_tally(page_list: list[dict], group: dict) -> Counter:
+		tally = Counter()
+		filter_name = group["filter"]
+		for page in page_list:
+			for value in page.match_values.get(filter_name, []):
+				tally[value] += 1
+		return tally
+
+	def _facet_entry(group: dict) -> dict:
+		filter_name = group["filter"]
+		matched_tally = _distinct_tally(matching, group)
+		total_tally = _distinct_tally(all_pages, group)
+		top_values = [
+			group["labels"][val]
+			for val, _cnt in sorted(
+				matched_tally.items(), key=lambda item: (-item[1], group["labels"][item[0]].casefold())
+			)
+		]
+		selected_names = sorted(selection.get(filter_name, []))
+		selected_items = [{"name": name, "label": group["labels"][name]} for name in selected_names]
+		return {
+			"key": group["key"],
+			"label": group["label"],
+			"plural_label": group["plural_label"],
+			"icon": group.get("icon") or "lucide-tag",
+			"level": group.get("level") or DOCUMENT_LEVEL,
+			"kind": group.get("kind") or "filter",
+			"filterable": True,
+			"value": len(matched_tally),
+			"total": len(total_tally),
+			"selected": selected_items,
+			"preview": top_values[:2],
+			"preview_more": max(len(top_values) - 2, 0),
+			"options": group["options"],
+		}
+
+	facets.append(_facet_entry(by_key[PROJECT]))
+	facets.append(_facet_entry(by_key[DOCUMENT]))
+
+	latest_modified = max((page.modified for page in matching if page.modified), default=None)
+	facets.append(
+		{
+			"key": PAGES,
+			"label": "Page",
+			"plural_label": "Pages",
+			"icon": "lucide-book-open",
+			"level": PAGE_LEVEL,
+			"kind": "hierarchy",
+			"filterable": False,
+			"value": len(matching),
+			"total": len(all_pages),
+			"selected": [],
+			"latest_modified": latest_modified,
+			"preview": [],
+			"preview_more": 0,
+			"options": [],
+		}
+	)
+
+	for group in groups:
+		if group["key"] in STRUCTURAL_KEYS:
+			continue
+		facets.append(_facet_entry(group))
+
+	return facets
+
+
+def _accumulate_rollup_buckets(
+	matching: list[dict],
+	resolved_by: str,
+	target: dict,
+	filter_groups: list[dict],
+	page_groups: list[dict],
+) -> dict[str, dict]:
+	target_filter = target["filter"]
+	buckets: dict[str, dict] = {}
+	for page in matching:
+		for val in page.match_values.get(target_filter, []):
+			bucket = buckets.setdefault(
+				val,
+				{
+					"name": val,
+					"label": target["labels"].get(val, val),
+					"projects": {},
+					"documents": set(),
+					"page_count": 0,
+					"modified": page.modified,
+					"group_tallies": {g["key"]: Counter() for g in filter_groups},
+					"tag_tally": Counter(),
+					"tag_labels": {},
+				},
+			)
+			_add_page_to_bucket(bucket, page, val, resolved_by, filter_groups, page_groups)
+	return buckets
+
+
+def _add_page_to_bucket(
+	bucket: dict,
+	page: dict,
+	val: str,
+	resolved_by: str,
+	filter_groups: list[dict],
+	page_groups: list[dict],
+) -> None:
+	imp = page.imp
+	bucket["projects"][imp.project] = imp.project_name or imp.project
+	bucket["documents"].add(imp.name)
+	bucket["page_count"] += 1
+	if page.modified and (not bucket["modified"] or page.modified > bucket["modified"]):
+		bucket["modified"] = page.modified
+	for g in filter_groups:
+		for gv in page["values"].get(g["filter"], []):
+			bucket["group_tallies"][g["key"]][gv] += 1
+	for pg in page_groups:
+		for tv in page["values"].get(pg["filter"], []):
+			if resolved_by == pg["key"] and tv == val:
+				continue
+			bucket["tag_tally"][tv] += 1
+			bucket["tag_labels"][tv] = pg["labels"][tv]
+
+
+def _rollup_subtitle(
+	resolved_by: str, val: str, project_names: list[str], project_descriptions: dict[str, str]
+) -> str:
+	if resolved_by == PROJECT:
+		return project_descriptions.get(val, "")
+	if resolved_by == DOCUMENT:
+		return project_names[0] if project_names else ""
+	if len(project_names) <= 2:
+		return ", ".join(project_names)
+	return f"{', '.join(project_names[:2])} +{len(project_names) - 2}"
+
+
+def _format_rollup_row(
+	bucket: dict,
+	resolved_by: str,
+	filter_groups: list[dict],
+	project_descriptions: dict[str, str],
+) -> dict:
+	val = bucket["name"]
+	project_names = sorted(bucket["projects"].values(), key=str.casefold)
+	row_values = {
+		g["key"]: [
+			{"name": v, "label": g["labels"][v], "count": cnt}
+			for v, cnt in sorted(
+				bucket["group_tallies"][g["key"]].items(),
+				key=lambda item: (-item[1], g["labels"][item[0]].casefold()),
+			)
+		]
+		for g in filter_groups
+		if g["key"] != resolved_by
+	}
+	top_tags = [
+		{"name": tv, "label": bucket["tag_labels"][tv], "count": cnt}
+		for tv, cnt in sorted(
+			bucket["tag_tally"].items(),
+			key=lambda item: (-item[1], bucket["tag_labels"][item[0]].casefold()),
+		)
+	]
+	return {
+		"name": val,
+		"label": bucket["label"],
+		"subtitle": _rollup_subtitle(resolved_by, val, project_names, project_descriptions),
+		"filter_key": resolved_by,
+		"project_count": len(bucket["projects"]),
+		"document_count": len(bucket["documents"]),
+		"page_count": bucket["page_count"],
+		"modified": bucket["modified"],
+		"values": row_values,
+		"tags": top_tags,
+		"tag_count": len(top_tags),
+	}
+
+
+def build_rollup_rows(
+	matching: list[dict],
+	resolved_by: str,
+	groups: list[dict],
+	project_descriptions: dict[str, str],
+	start: int,
+	limit: int,
+) -> tuple[list[dict], bool, int]:
+	target = next((group for group in groups if group["key"] == resolved_by), None)
+	if not target or not matching:
+		return [], False, 0
+
+	filter_groups = [group for group in groups if group["key"] not in STRUCTURAL_KEYS]
+	page_groups = [group for group in filter_groups if group.get("level") == PAGE_LEVEL]
+	buckets = _accumulate_rollup_buckets(matching, resolved_by, target, filter_groups, page_groups)
+	all_rows = [
+		_format_rollup_row(bucket, resolved_by, filter_groups, project_descriptions)
+		for bucket in buckets.values()
+	]
+	all_rows.sort(key=lambda row: (-row["page_count"], row["label"].casefold()))
+	total = len(all_rows)
+	if limit < 1:
+		return [], False, total
+	window = all_rows[start : start + limit]
+	has_more = total > start + limit
+	return window, has_more, total
+
+
 def build_numbers(
 	groups: list[dict], imports: list[dict], pages: list[dict], matching: list[dict]
 ) -> list[dict]:
@@ -224,6 +531,8 @@ def build_numbers(
 		number("documents", "Documents", len(matching_imports), len(imports), documents),
 	]
 	for group in groups:
+		if group["key"] == DOCUMENT:
+			continue
 		if group["key"] != PROJECT and not group.get("show_in_numbers"):
 			continue
 		tally = Counter()
@@ -261,6 +570,7 @@ def page_rows(matching: list[dict], groups: list[dict], start: int, limit: int) 
 			as_list=True,
 		)
 	)
+	filter_groups = [group for group in groups if group["key"] not in STRUCTURAL_KEYS]
 	pages = []
 	for row in window:
 		imp = row.imp
@@ -277,7 +587,7 @@ def page_rows(matching: list[dict], groups: list[dict], start: int, limit: int) 
 						{"name": value, "label": group["labels"][value]}
 						for value in row["values"].get(group["filter"], [])
 					]
-					for group in groups[1:]
+					for group in filter_groups
 				},
 			}
 		)
