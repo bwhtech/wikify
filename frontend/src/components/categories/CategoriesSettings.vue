@@ -104,16 +104,16 @@ const itemLabel = (count) => {
 const changed = ref(null);
 const selected = ref([]);
 const selectedSet = computed(() => new Set(selected.value));
-const selectedItems = computed(() => rows.value.filter((item) => selectedSet.value.has(item.name)));
+const selectedItems = computed(() =>
+	rows.value.filter((item) => selectedSet.value.has(item.name))
+);
 const allSelected = computed(
 	() =>
 		filteredRows.value.length > 0 &&
 		filteredRows.value.every((item) => selectedSet.value.has(item.name))
 );
 const someSelected = computed(
-	() =>
-		!allSelected.value &&
-		filteredRows.value.some((item) => selectedSet.value.has(item.name))
+	() => !allSelected.value && filteredRows.value.some((item) => selectedSet.value.has(item.name))
 );
 
 const multiMergeOpen = ref(false);
@@ -491,7 +491,11 @@ const actions = (value) => [
 		<div v-if="filters.loading && !filters.data" class="pt-4" aria-busy="true">
 			<div class="space-y-3">
 				<div class="h-8 w-96 max-w-full animate-pulse rounded bg-surface-gray-3" />
-				<div v-for="n in 4" :key="n" class="h-10 animate-pulse rounded bg-surface-gray-3" />
+				<div
+					v-for="n in 4"
+					:key="n"
+					class="h-10 animate-pulse rounded bg-surface-gray-3"
+				/>
 			</div>
 		</div>
 
@@ -667,9 +671,10 @@ const actions = (value) => [
 									</label>
 								</ListCell>
 								<ListCell>
-									<span class="truncate py-0.5 text-base leading-5 text-ink-gray-8">{{
-										item.label
-									}}</span>
+									<span
+										class="truncate py-0.5 text-base leading-5 text-ink-gray-8"
+										>{{ item.label }}</span
+									>
 								</ListCell>
 								<ListCell class="justify-end">
 									<span class="text-sm tabular-nums text-ink-gray-7">
@@ -774,7 +779,9 @@ const actions = (value) => [
 					:label="`Or name a new ${mergeUnitSingular}`"
 					type="text"
 					class="settings-mobile-input"
-					:placeholder="`Leave blank to keep ${mergeTargetLabel || 'the selection above'}`"
+					:placeholder="`Leave blank to keep ${
+						mergeTargetLabel || 'the selection above'
+					}`"
 					@keydown.enter.prevent="confirmMultiMerge"
 				/>
 				<div v-if="mergeTargetLabel && mergeRemovedLabels.length" class="space-y-1.5">
