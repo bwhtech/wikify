@@ -6,8 +6,6 @@ draft wiki and land the Import in `In Review`. Streams progress and log lines.
 
 from __future__ import annotations
 
-from functools import partial
-
 import fitz
 import frappe
 from frappe.utils import now_datetime
@@ -71,7 +69,6 @@ class _ImportRunner:
 		self.source_document: str | None = None
 		self.prior_events: set[str] = set()
 		self.read_cached = False
-		self.remediated_any = False
 		self.sections_cached = False
 		self.n_sections = 0
 
@@ -258,7 +255,6 @@ class _ImportRunner:
 
 		cached = page_count - len(pending)
 		remaining = len(pending)
-		self.remediated_any = True
 		if cached:
 			label = (
 				"Improving 1 remaining page" if remaining == 1 else f"Improving {remaining} remaining pages"
@@ -342,6 +338,7 @@ class _ImportRunner:
 			self._event("tags.cached", {"sections": count})
 			return
 		if llm.has_openrouter():
+			llm.reset_metrics()
 			tag_document_sections(
 				self.source_document,
 				self.n_sections,
@@ -350,6 +347,7 @@ class _ImportRunner:
 				self._event,
 				skip_tagged=self.sections_cached,
 			)
+			store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
 		else:
 			self._event("tags.skipped", {"reason": "no_model"})
 

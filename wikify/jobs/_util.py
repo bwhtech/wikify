@@ -27,11 +27,15 @@ def _owner_key(import_name: str) -> str:
 
 
 def claim_import_run(import_name: str, run_id: str) -> None:
-	frappe.cache.set_value(_owner_key(import_name), run_id)
+	frappe.cache.set_value(_owner_key(import_name), run_id, expires_in_sec=IMPORT_JOB_TIMEOUT * 2)
 
 
 def invalidate_import_run(import_name: str) -> None:
-	frappe.cache.set_value(_owner_key(import_name), f"retry:{frappe.generate_hash(length=8)}")
+	frappe.cache.set_value(
+		_owner_key(import_name),
+		f"retry:{frappe.generate_hash(length=8)}",
+		expires_in_sec=IMPORT_JOB_TIMEOUT * 2,
+	)
 
 
 def assert_import_run_owner(import_name: str, run_id: str) -> None:

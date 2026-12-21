@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import os
 import socket
 
@@ -17,7 +18,7 @@ STALLED_AFTER_MINUTES = 10
 STALLED_ERROR = "The background job stopped before it finished. Retry continues from where it stopped."
 STALLED_FIELDS = ["name", "stage_progress", "wiki_space", "modified"]
 LIVE_JOB_STATUSES = (JobStatus.QUEUED, JobStatus.STARTED)
-ENDED_JOB_STATUSES = (JobStatus.FINISHED, JobStatus.FAILED, JobStatus.STOPPED, JobStatus.CANCELED)
+ENDED_JOB_STATUSES = (JobStatus.FAILED, JobStatus.STOPPED, JobStatus.CANCELED)
 
 
 def fail_stalled_imports() -> None:
@@ -39,13 +40,13 @@ def fail_if_stalled(row) -> bool:
 		current = frappe.db.get_value(
 			"Wikify Import",
 			row.name,
-			["status", "wiki_space", "stage_progress"],
+			["name", "status", "wiki_space", "stage_progress", "modified"],
 			as_dict=True,
 			for_update=True,
 		)
 	except frappe.QueryDeadlockError:
 		return False
-	if not current or current.status != "Processing":
+	if not current or current.status != "Processing" or not is_stalled(current):
 		return False
 	clear_dead_job(import_job_id(row.name))
 	invalidate_import_run(row.name)
@@ -95,7 +96,8 @@ def clear_dead_job(job_id: str) -> bool:
 		worker_key = f"rq:worker:{job.worker_name}"
 		conn.srem("rq:workers", worker_key)
 		conn.delete(worker_key)
-	job.delete(remove_from_queue=True)
+	with contextlib.suppress(InvalidJobOperation):
+		job.delete(remove_from_queue=True)
 	return True
 
 
