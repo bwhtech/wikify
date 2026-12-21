@@ -132,7 +132,8 @@ def attach_page_values(pages: list[dict], imports: list[dict], groups: list[dict
 			section_values = get_values(list(set(by_page.values())), SECTION)
 
 	for page in pages:
-		sec_vals = section_values.get(by_page.get(page.name, ""), {})
+		page.section = by_page.get(page.name)
+		sec_vals = section_values.get(page.section or "", {})
 		combined = {
 			**page.imp["values"],
 			**{filter_name: sec_vals.get(filter_name, []) for filter_name in page_filters},
@@ -571,15 +572,21 @@ def page_rows(matching: list[dict], groups: list[dict], start: int, limit: int) 
 		)
 	)
 	filter_groups = [group for group in groups if group["key"] not in STRUCTURAL_KEYS]
+	can_write_import = {
+		imp_name: _can_write_import(imp_name) for imp_name in {row.imp.name for row in window}
+	}
 	pages = []
 	for row in window:
 		imp = row.imp
+		section = getattr(row, "section", None)
 		pages.append(
 			{
 				"name": row.name,
 				"title": row.title,
 				"route": row.route,
 				"modified": row.modified,
+				"section": section,
+				"can_write": bool(section and can_write_import.get(imp.name)),
 				"excerpt": excerpt(contents.get(row.name)),
 				"import": {"name": imp.name, "title": imp.import_title, "project": imp.project},
 				"values": {
@@ -592,6 +599,10 @@ def page_rows(matching: list[dict], groups: list[dict], start: int, limit: int) 
 			}
 		)
 	return pages, has_more
+
+
+def _can_write_import(import_name: str) -> bool:
+	return bool(frappe.has_permission("Wikify Import", "write", doc=import_name))
 
 
 def excerpt(markdown: str | None) -> str:

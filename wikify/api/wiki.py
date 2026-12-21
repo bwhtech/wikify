@@ -1,11 +1,17 @@
-"""The Pages tab: one draft wiki page rendered with the Wiki app's own renderer."""
+"""The Pages tab: draft wiki page rendering, space tags, and bulk page actions."""
 
 from __future__ import annotations
 
+import json
+import re
+
 import frappe
+from frappe import _
+from frappe.utils.nestedset import get_descendants_of
 from wiki.wiki.markdown import render_markdown
 
 from wikify import categories
+from wikify.engine import store
 
 
 @frappe.whitelist()
@@ -130,3 +136,216 @@ def _can_write_section(section: dict) -> bool:
 	if import_name:
 		return bool(frappe.has_permission(categories.IMPORT, "write", doc=import_name))
 	return bool(frappe.has_permission(categories.SECTION, "write", doc=section.name))
+
+
+def _as_list(value: list[str] | str | None) -> list[str]:
+	if value is None:
+		return []
+	if isinstance(value, str):
+		parsed = frappe.parse_json(value)
+		return list(parsed) if isinstance(parsed, list) else ([parsed] if parsed else [])
+	return list(value)
+
+
+def _require_editable_import(wiki_document: str):
+	"""Return the In Review Wikify Import owning `wiki_document`, enforcing write permission."""
+	from wiki.api.wiki_space import _get_wiki_space_for_document
+
+	if not frappe.db.exists("Wiki Document", wiki_document):
+		frappe.throw(_("Wiki page {0} not found.").format(wiki_document), frappe.DoesNotExistError)
+	space = _get_wiki_space_for_document(wiki_document)
+	import_name = space and frappe.db.get_value(categories.IMPORT, {"wiki_space": space}, "name")
+	if not import_name:
+		frappe.throw(_("Page {0} is not in a Wikify draft wiki.").format(wiki_document))
+	imp = frappe.get_doc(categories.IMPORT, import_name)
+	imp.check_permission("write")
+	if imp.status != "In Review":
+		frappe.throw(_("This wiki is {0}. Only a draft in review can be changed here.").format(imp.status))
+	return imp
+
+
+def _record_bulk_decision(
+	imp,
+	summary: str,
+	wiki_document: str | None = None,
+	before: str | None = None,
+	after: str | None = None,
+) -> None:
+	from wikify.jobs._util import log
+
+	store.add_review_decision(
+		imp.source_document,
+		{
+			"id": f"bulk:{frappe.generate_hash(length=10)}",
+			"code": "bulk",
+			"title": summary,
+			"target": {"doctype": "Wiki Document", "name": wiki_document},
+			"fingerprint": "",
+		},
+		"applied",
+		outcome=summary,
+		wiki_document=wiki_document,
+		content_before=before,
+		content_after=after,
+	)
+	log(imp.name, "info", "review", summary, meta={"wiki_document": wiki_document}, event="bulk_edit")
+
+
+def _replace_text(content: str, find: str, replace: str, case_sensitive: bool) -> tuple[str, int]:
+	if case_sensitive:
+		count = content.count(find)
+		return (content.replace(find, replace) if count else content), count
+	pattern = re.compile(re.escape(find), re.IGNORECASE)
+	return pattern.subn(lambda _match: replace, content)
+
+
+@frappe.whitelist(methods=["POST"])
+def bulk_find_replace(
+	wiki_documents: list[str] | str,
+	find: str,
+	replace: str = "",
+	case_sensitive: bool = True,
+	dry_run: bool = False,
+) -> dict:
+	"""Find and replace text across multiple draft wiki pages in review.
+	When `dry_run` is truthy, returns match counts without writing."""
+	names = list(dict.fromkeys(_as_list(wiki_documents)))
+	if not find:
+		frappe.throw(_("Provide text to find."))
+	if not names:
+		return {"matched_pages": 0, "total_matches": 0, "pages": []}
+
+	case_flag = bool(frappe.utils.cint(case_sensitive))
+	preview_only = bool(frappe.utils.cint(dry_run))
+	imports_by_page = {name: _require_editable_import(name) for name in names}
+	docs = {
+		row.name: row
+		for row in frappe.get_all(
+			"Wiki Document",
+			filters={"name": ["in", names]},
+			fields=["name", "title", "content", "is_group"],
+		)
+	}
+
+	matched_pages: list[dict] = []
+	total_matches = 0
+	for name in names:
+		doc = docs.get(name)
+		if not doc or doc.is_group:
+			continue
+		before = doc.content or ""
+		after, count = _replace_text(before, find, replace or "", case_flag)
+		if not count:
+			continue
+		total_matches += count
+		matched_pages.append({"name": name, "title": doc.title, "matches": count})
+		if not preview_only and after != before:
+			saved_after = store.set_wiki_content(name, after)
+			_record_bulk_decision(
+				imports_by_page[name],
+				f"Bulk replaced '{find}' on '{doc.title}' ({count} match{'es' if count != 1 else ''})",
+				name,
+				before,
+				saved_after,
+			)
+
+	return {
+		"matched_pages": len(matched_pages),
+		"total_matches": total_matches,
+		"pages": matched_pages,
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
+	"""Move multiple draft wiki pages under `new_parent` in the same draft wiki."""
+	from wiki.api.wiki_space import reorder_wiki_documents
+
+	names = list(dict.fromkeys(_as_list(wiki_documents)))
+	if not names:
+		return {"moved": 0, "titles": []}
+	parent_imp = _require_editable_import(new_parent)
+	if not frappe.db.get_value("Wiki Document", new_parent, "is_group"):
+		frappe.throw(_("The destination must be a group page."))
+
+	for name in names:
+		imp = _require_editable_import(name)
+		if imp.name != parent_imp.name:
+			frappe.throw(_("All selected pages must belong to the same wiki."))
+		if name == new_parent or new_parent in get_descendants_of(
+			"Wiki Document", name, ignore_permissions=True
+		):
+			frappe.throw(_("A page cannot move under itself."))
+
+	siblings = frappe.get_all(
+		"Wiki Document",
+		filters={"parent_wiki_document": new_parent, "name": ["not in", names]},
+		order_by="sort_order asc, lft asc",
+		pluck="name",
+	)
+	titles: list[str] = []
+	for name in names:
+		index = len(siblings)
+		siblings.append(name)
+		reorder_wiki_documents(name, new_parent, index, json.dumps(siblings))
+		titles.append(frappe.db.get_value("Wiki Document", name, "title") or name)
+
+	parent_title = frappe.db.get_value("Wiki Document", new_parent, "title") or new_parent
+	_record_bulk_decision(
+		parent_imp,
+		f"Moved {len(titles)} page{'s' if len(titles) != 1 else ''} under '{parent_title}'",
+	)
+	return {"moved": len(titles), "titles": titles, "parent_title": parent_title}
+
+
+@frappe.whitelist(methods=["POST"])
+def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
+	"""Delete multiple draft wiki pages (and groups whose children are also selected)."""
+	names = list(dict.fromkeys(_as_list(wiki_documents)))
+	if not names:
+		return {"deleted": 0, "titles": []}
+	imports_by_page = {name: _require_editable_import(name) for name in names}
+	selected_set = set(names)
+
+	# Order deepest-first (largest lft first) so leaves are deleted before their parent group.
+	rows = frappe.get_all(
+		"Wiki Document",
+		filters={"name": ["in", names]},
+		fields=["name", "title", "is_group", "lft"],
+		order_by="lft desc",
+	)
+	for row in rows:
+		if row.is_group:
+			children = frappe.get_all(
+				"Wiki Document", filters={"parent_wiki_document": row.name}, pluck="name"
+			)
+			unselected = [child for child in children if child not in selected_set]
+			if unselected:
+				frappe.throw(
+					_("Group '{0}' still holds unselected pages. Select or move them first.").format(
+						row.title
+					)
+				)
+
+	titles: list[str] = []
+	by_import: dict[str, tuple[object, list[str]]] = {}
+	for row in rows:
+		frappe.db.set_value("Source Section", {"wiki_document": row.name}, "wiki_document", None)
+		frappe.db.set_value("Wikify Review Decision", {"wiki_document": row.name}, "wiki_document", None)
+		frappe.db.set_value(
+			"Wikify Review Decision",
+			{"target_doctype": "Wiki Document", "target_name": row.name},
+			"target_name",
+			None,
+		)
+		frappe.delete_doc("Wiki Document", row.name, ignore_permissions=True)
+		titles.append(row.title)
+		imp = imports_by_page[row.name]
+		by_import.setdefault(imp.name, (imp, []))[1].append(row.title)
+
+	for imp, deleted_titles in by_import.values():
+		_record_bulk_decision(
+			imp,
+			f"Deleted {len(deleted_titles)} page{'s' if len(deleted_titles) != 1 else ''}",
+		)
+	return {"deleted": len(titles), "titles": titles}

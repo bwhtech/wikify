@@ -20,10 +20,10 @@ class Tool:
 
 
 def build_default_registry() -> dict[str, Tool]:
-	from wikify.agent.tools import converse, project, read, retrieve, wiki
+	from wikify.agent.tools import converse, project, read, retrieve, tags, wiki
 
 	registry: dict[str, Tool] = {}
-	for module in (read, retrieve, wiki, project, converse):
+	for module in (read, retrieve, wiki, tags, project, converse):
 		for tool in module.TOOLS:
 			registry[tool.name] = tool
 	return registry

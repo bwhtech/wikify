@@ -13,7 +13,7 @@ import {
 	useCall,
 	useShortcut,
 } from "frappe-ui";
-import { computed, h, markRaw, onMounted, ref, watch } from "vue";
+import { computed, h, markRaw, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { THEMES, useTheme } from "@/utils/useTheme";
 import { useIsMobile } from "@/composables/useMediaQuery";
@@ -23,8 +23,10 @@ import { agentPanel } from "@/data/agentPanel";
 import AppSettingsDialog from "@/components/AppSettingsDialog.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
+import { useCategoryFilters } from "@/data/categoryFilters";
 import { DESTINATIONS } from "@/data/navigation";
 import { openSettings, visibleRoute } from "@/data/settingsRoute";
+import { useSocket } from "@/socket";
 
 const route = useRoute();
 const { currentTheme, resolvedTheme, setTheme, initializeTheme } = useTheme();
@@ -153,7 +155,21 @@ function runMenuItem(item) {
 	item.onClick();
 }
 
-onMounted(initializeTheme);
+const categoryFilters = useCategoryFilters();
+const socket = useSocket();
+function onAgentTagMutation(payload) {
+	if ((payload?.layers || []).includes("tags")) {
+		categoryFilters.reload();
+	}
+}
+
+onMounted(() => {
+	initializeTheme();
+	socket?.on("wikify_agent_mutation", onAgentTagMutation);
+});
+onUnmounted(() => {
+	socket?.off("wikify_agent_mutation", onAgentTagMutation);
+});
 </script>
 
 <template>

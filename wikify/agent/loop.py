@@ -31,6 +31,14 @@ _TOOL_LAYERS = {
 	"move_wiki_page": ["wiki"],
 	"create_wiki_page": ["wiki"],
 	"delete_wiki_page": ["wiki"],
+	"bulk_edit_wiki_pages": ["wiki"],
+	"bulk_move_wiki_pages": ["wiki"],
+	"bulk_delete_wiki_pages": ["wiki"],
+	"create_tag": ["tags"],
+	"rename_tag": ["tags", "wiki"],
+	"merge_tags": ["tags", "wiki"],
+	"delete_tag": ["tags", "wiki"],
+	"edit_page_tags": ["tags", "wiki"],
 }
 
 # No-op guard (Builder's `claims_unbacked_action`): the model narrates a mutating action
@@ -38,7 +46,7 @@ _TOOL_LAYERS = {
 # verbs that map to a real write tool to avoid false positives on benign phrasing.
 _UNBACKED_CLAIM_RE = re.compile(
 	r"\bI(?:'ve| have)\s+(?:now\s+|just\s+|already\s+)?"
-	r"(?:moved|renamed|re-?parsed|rewrote|edited|deleted|embedded|toggled)\b",
+	r"(?:moved|renamed|merged|tagged|untagged|re-?parsed|rewrote|edited|replaced|deleted|removed|created|embedded|toggled)\b",
 	re.IGNORECASE,
 )
 _NO_OP_NUDGE = (
@@ -423,5 +431,5 @@ class AgentRunner:
 def _safe_json(raw: str) -> dict:
 	try:
 		return json.loads(raw) if raw else {}
-	except (ValueError, TypeError):
+	except ValueError, TypeError:
 		return {}

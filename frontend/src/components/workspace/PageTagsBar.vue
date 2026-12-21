@@ -1,6 +1,14 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from "vue";
-import { Combobox, LoadingIndicator, MultiSelect, toast } from "frappe-ui";
+import {
+	Button,
+	Checkbox,
+	Combobox,
+	LoadingIndicator,
+	MultiSelect,
+	Tooltip,
+	toast,
+} from "frappe-ui";
 import { useIsMobile, useMediaQuery } from "@/composables/useMediaQuery";
 import { pageFilters, sameValues, useCategoryFilters } from "@/data/categoryFilters";
 import {
@@ -107,9 +115,43 @@ watch(
 	}
 );
 
+// Dynamic scroll-fade tracking: show the bottom fade mask on the tag picker viewport ONLY
+// while more items sit below the fold, and remove it at the end of the list (or on short lists).
+let trackedViewport = null;
+function syncViewportFade() {
+	if (!trackedViewport) return;
+	const hasMoreBelow =
+		trackedViewport.scrollHeight - trackedViewport.scrollTop - trackedViewport.clientHeight > 4;
+	if (hasMoreBelow) trackedViewport.setAttribute("data-can-scroll-down", "true");
+	else trackedViewport.removeAttribute("data-can-scroll-down");
+}
+function detachViewportFade() {
+	if (!trackedViewport) return;
+	trackedViewport.removeEventListener("scroll", syncViewportFade);
+	trackedViewport.removeAttribute("data-can-scroll-down");
+	trackedViewport = null;
+}
+function attachViewportFade() {
+	detachViewportFade();
+	nextTick(() => {
+		requestAnimationFrame(() => {
+			const el = document.querySelector(
+				'[data-slot="content"][data-selection]:has(.page-tag-popover) [data-reka-combobox-viewport], [data-slot="content"][data-selection]:has(.page-tag-popover) [role="listbox"]'
+			);
+			if (!el) return;
+			trackedViewport = el;
+			el.addEventListener("scroll", syncViewportFade, { passive: true });
+			syncViewportFade();
+		});
+	});
+}
+
 // Support pressing Enter in the portaled search input when no tags match to create directly.
 const activeOpenFilter = computed(
 	() => tagFilters.value.find((filter) => open[filter.name] && filter.allow_multiple) || null
+);
+const anyOpenFilter = computed(
+	() => tagFilters.value.find((filter) => open[filter.name]) || null
 );
 
 function onWindowKeydown(event) {
@@ -124,6 +166,10 @@ function onWindowKeydown(event) {
 	createTagDirect(filter, trimmed);
 }
 
+function onWindowInput() {
+	requestAnimationFrame(syncViewportFade);
+}
+
 watch(
 	activeOpenFilter,
 	(filter) => {
@@ -132,14 +178,30 @@ watch(
 	},
 	{ immediate: true }
 );
-onBeforeUnmount(() => window.removeEventListener("keydown", onWindowKeydown, true));
+watch(
+	anyOpenFilter,
+	(filter) => {
+		if (filter) {
+			attachViewportFade();
+			window.addEventListener("input", onWindowInput, true);
+		} else {
+			detachViewportFade();
+			window.removeEventListener("input", onWindowInput, true);
+		}
+	},
+	{ immediate: true }
+);
+onBeforeUnmount(() => {
+	window.removeEventListener("keydown", onWindowKeydown, true);
+	window.removeEventListener("input", onWindowInput, true);
+	detachViewportFade();
+});
 
 function optionsFor(filter) {
 	return (filter.values || []).map((value) => ({ label: value.label, value: value.name }));
 }
 
-// Keep tags that were selected when the menu opened at the top so the popover opens at
-// the top of the list instead of scrolled mid-way down.
+// Group pinned selected tags cleanly above unselected tags when both exist.
 function multiOptionsFor(filter) {
 	const opts = optionsFor(filter);
 	const pinned = openedOrder[filter.name];
@@ -150,7 +212,11 @@ function multiOptionsFor(filter) {
 		if (pinned.has(option.value)) top.push(option);
 		else rest.push(option);
 	}
-	return [...top, ...rest];
+	if (!top.length || !rest.length) return [...top, ...rest];
+	return [
+		{ key: "selected", group: "Selected", options: top },
+		{ key: "all", group: `All ${pluralLabel(filter)}`, options: rest },
+	];
 }
 
 function singleOptionsFor(filter) {
@@ -163,6 +229,7 @@ function singleOptionsFor(filter) {
 }
 
 function onSingleOpen(filter, isOpen) {
+	open[filter.name] = isOpen;
 	if (isOpen) firstValue[filter.name] = currentIds(filter)[0] ?? "";
 	else restoreTriggerFocus(filter);
 }
@@ -199,6 +266,11 @@ function showCreateAction(filter, query) {
 	const trimmed = (query || "").trim();
 	if (!trimmed) return true;
 	return !hasExactMatch(filter, trimmed);
+}
+
+function isDirectCreatePrompt(filter, query) {
+	const trimmed = (query || "").trim();
+	return Boolean(canAdd && trimmed && !hasMatchingOption(filter, trimmed));
 }
 
 function searchPlaceholder(filter) {
@@ -248,7 +320,7 @@ async function removeChip(filter, categoryName, index) {
 }
 
 function onChipTap(filter) {
-	if (!isCoarse.value || !props.canWrite) return;
+	if (!useTouchSize.value || !props.canWrite) return;
 	if (filter.allow_multiple) {
 		open[filter.name] = true;
 	} else {
@@ -312,11 +384,26 @@ function onChipBeforeLeave(el) {
 }
 
 const reservingHeight = computed(() => filters.loading && !filters.data && props.canWrite);
+const loadFailed = computed(() => Boolean(filters.error && !filters.data && props.canWrite));
 const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 </script>
 
 <template>
 	<div v-if="reservingHeight" class="min-h-7 pt-1" aria-hidden="true" />
+	<div
+		v-else-if="loadFailed"
+		class="flex min-h-7 items-center gap-2 pt-1 text-xs text-ink-gray-5"
+		role="status"
+	>
+		<span>Could not load tags</span>
+		<Button
+			size="sm"
+			variant="ghost"
+			label="Try again"
+			:loading="filters.loading"
+			@click="filters.reload()"
+		/>
+	</div>
 	<div v-else-if="hasVisibleContent" class="flex flex-col gap-1.5 pt-1">
 		<div
 			v-for="filter in visibleFilters"
@@ -348,111 +435,181 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 					<span
 						v-for="(chip, index) in pickedChips(filter)"
 						:key="chip.name"
-						class="page-tag-chip inline-flex h-6 max-w-full items-center gap-1 rounded-full bg-surface-gray-2 pl-2.5 pr-1 text-xs font-medium text-ink-gray-8"
-						:class="isCoarse && 'cursor-pointer active:bg-surface-gray-3'"
+						class="page-tag-chip inline-flex h-6 max-w-full select-none items-center gap-1 rounded-full bg-surface-gray-2 pl-2.5 text-xs font-medium text-ink-gray-8"
+						:class="
+							useTouchSize
+								? 'cursor-pointer pr-2.5 touch-manipulation active:bg-surface-gray-3'
+								: 'pr-1'
+						"
 						@click="onChipTap(filter)"
 					>
-						<span
-							class="min-w-0 max-w-[220px] truncate sm:max-w-[260px]"
-							:title="chip.label"
-						>
+						<span class="min-w-0 max-w-[220px] truncate sm:max-w-[260px]">
 							{{ chip.label }}
 						</span>
 						<button
+							v-if="!useTouchSize"
 							type="button"
-							class="page-tag-remove inline-flex size-4 shrink-0 items-center justify-center rounded-full text-ink-gray-6 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:bg-surface-gray-4"
+							class="page-tag-remove relative inline-flex size-4 shrink-0 touch-manipulation items-center justify-center rounded-full text-ink-gray-6 transition-colors duration-100 after:absolute after:-inset-1 after:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.94] active:bg-surface-gray-4 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-4 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-gray-9"
 							:aria-label="`Remove ${chip.label}`"
-							:title="`Remove ${chip.label}`"
 							@click.stop="removeChip(filter, chip.name, index)"
 						>
 							<span class="lucide-x size-3" aria-hidden="true" />
 						</button>
 					</span>
 
-					<span
+					<Tooltip
 						key="__picker__"
-						class="inline-flex h-6 items-center leading-none [&>*]:inline-flex [&>*]:items-center"
+						:text="
+							filter.allow_multiple
+								? addValueLabel(filter)
+								: pickedChips(filter).length
+								? changeValueLabel(filter)
+								: addValueLabel(filter)
+						"
+						placement="right"
+						:disabled="
+							Boolean(open[filter.name]) ||
+							!pickedChips(filter).length ||
+							useTouchSize
+						"
 					>
-						<MultiSelect
-							v-if="filter.allow_multiple"
-							:id="triggerId(filter)"
-							v-model="draft[filter.name]"
-							v-model:open="open[filter.name]"
-							:size="useTouchSize ? 'lg' : 'sm'"
-							:align="isMobile ? 'center' : 'start'"
-							variant="ghost"
-							:disabled="Boolean(creating[filter.name])"
-							:options="multiOptionsFor(filter)"
-							:placeholder="searchPlaceholder(filter)"
-							:empty-text="emptyText(filter)"
+						<span
+							class="inline-flex h-6 items-center leading-none [&>*]:inline-flex [&>*]:items-center"
 						>
-							<template #trigger="{ open: isMenuOpen }">
-								<button
-									:id="triggerId(filter)"
-									type="button"
-									aria-haspopup="listbox"
-									:aria-expanded="isMenuOpen"
-									:aria-busy="creating[filter.name] || undefined"
-									:disabled="Boolean(creating[filter.name])"
-									:aria-label="addValueLabel(filter)"
-									:title="addValueLabel(filter)"
-									class="page-tag-trigger relative inline-flex items-center justify-center rounded-full text-xs font-medium transition-[background-color,border-color,color,transform] duration-100 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60"
+							<MultiSelect
+								v-if="filter.allow_multiple"
+								:id="triggerId(filter)"
+								v-model="draft[filter.name]"
+								v-model:open="open[filter.name]"
+								:size="useTouchSize ? 'md' : 'sm'"
+								:align="isMobile ? 'center' : 'start'"
+								:offset="6"
+								variant="ghost"
+								:disabled="Boolean(creating[filter.name])"
+								:options="multiOptionsFor(filter)"
+								:placeholder="searchPlaceholder(filter)"
+								:empty-text="emptyText(filter)"
+							>
+								<template #trigger="{ open: isMenuOpen }">
+									<button
+										:id="triggerId(filter)"
+										type="button"
+										aria-haspopup="listbox"
+										:aria-expanded="isMenuOpen"
+										:aria-busy="creating[filter.name] || undefined"
+										:disabled="Boolean(creating[filter.name])"
+										:aria-label="addValueLabel(filter)"
+										class="page-tag-trigger relative inline-flex touch-manipulation select-none items-center justify-center rounded-full text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60"
+										:class="[
+											pickedChips(filter).length
+												? 'size-6 border border-dashed border-outline-gray-3 bg-surface-base'
+												: 'h-6 gap-1 border border-outline-gray-2 bg-surface-base px-2.5 text-ink-gray-7',
+											isMenuOpen
+												? 'border-solid border-outline-gray-4 bg-surface-gray-2 text-ink-gray-9'
+												: pickedChips(filter).length && useTouchSize
+												? 'bg-surface-gray-1 text-ink-gray-7'
+												: pickedChips(filter).length
+												? 'text-ink-gray-6 [@media(hover:hover)_and_(pointer:fine)]:hover:border-outline-gray-4 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-2 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-gray-9'
+												: '[@media(hover:hover)_and_(pointer:fine)]:hover:border-outline-gray-3 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-2 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-gray-9',
+										]"
+									>
+										<LoadingIndicator
+											v-if="creating[filter.name]"
+											class="size-3.5 shrink-0"
+										/>
+										<span
+											v-else
+											class="lucide-plus size-3.5 shrink-0"
+											aria-hidden="true"
+										/>
+										<span v-if="!pickedChips(filter).length">{{
+											creating[filter.name]
+												? `Adding ${singularLabel(filter)}...`
+												: addValueLabel(filter)
+										}}</span>
+									</button>
+								</template>
+							<template #item="{ item, selected }">
+								<div
+									class="page-tag-option flex w-full items-center gap-2 rounded transition-colors duration-100"
 									:class="[
-										pickedChips(filter).length
-											? 'size-6'
-											: 'h-6 gap-1 border border-outline-gray-2 bg-surface-base px-2.5 text-ink-gray-7',
-										isMenuOpen
-											? 'bg-surface-gray-3 text-ink-gray-9'
-											: pickedChips(filter).length && isCoarse
-											? 'bg-surface-gray-2 text-ink-gray-7'
-											: pickedChips(filter).length
-											? 'text-ink-gray-6'
-											: '',
+										useTouchSize
+											? 'min-h-11 px-2.5 py-2 text-sm'
+											: 'min-h-7 px-2 py-1 text-sm',
+										selected
+											? 'font-medium text-ink-gray-9'
+											: 'text-ink-gray-8',
 									]"
 								>
-									<LoadingIndicator
-										v-if="creating[filter.name]"
-										class="size-3.5 shrink-0"
-									/>
-									<span
-										v-else
-										class="lucide-plus size-3.5 shrink-0"
+									<Checkbox
+										:model-value="selected"
+										size="sm"
+										tabindex="-1"
 										aria-hidden="true"
+										class="page-tag-checkbox pointer-events-none shrink-0"
 									/>
-									<span v-if="!pickedChips(filter).length">{{
-										creating[filter.name]
-											? `Adding ${singularLabel(filter)}...`
-											: addValueLabel(filter)
-									}}</span>
-								</button>
+									<span class="min-w-0 flex-1 truncate">{{ item.label }}</span>
+								</div>
 							</template>
-							<template #empty>
-								<span class="text-ink-gray-6">{{ emptyText(filter) }}</span>
+							<template #empty="{ query }">
+								<span
+									v-if="!isDirectCreatePrompt(filter, query)"
+									class="block px-1 py-0.5 text-xs text-ink-gray-5"
+								>
+									{{ emptyText(filter) }}
+								</span>
+								<span v-else class="page-tag-empty-hidden hidden" />
 							</template>
 							<template #footer="{ query }">
-								<div v-if="showCreateAction(filter, query)" @keydown.enter.stop>
-									<div class="border-t border-outline-gray-2 p-1">
+								<div
+									v-if="showCreateAction(filter, query)"
+									class="page-tag-popover"
+									@keydown.enter.stop
+								>
+									<div
+										class="p-1"
+										:class="
+											!isDirectCreatePrompt(filter, query) &&
+											'border-t border-outline-gray-2'
+										"
+									>
 										<button
 											type="button"
-											class="flex w-full items-center gap-2 rounded text-left text-ink-gray-7 transition-colors hover:bg-surface-gray-2 active:bg-surface-gray-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-											:class="
+											class="flex w-full touch-manipulation select-none items-center gap-2 rounded text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.99] active:bg-surface-gray-3"
+											:class="[
 												useTouchSize
-													? 'min-h-11 px-3 py-2 text-lg'
-													: 'min-h-7 px-2 py-1.5 text-base'
-											"
+													? 'min-h-11 px-2.5 py-2 text-sm'
+													: 'min-h-7 px-2 py-1.5 text-sm',
+												isDirectCreatePrompt(filter, query)
+													? 'bg-surface-gray-2 font-medium text-ink-gray-9 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-3'
+													: 'text-ink-gray-8 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-2 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-gray-9',
+											]"
 											@click="addTag(filter, query)"
 										>
 											<span
 												class="lucide-plus size-3.5 shrink-0 text-ink-gray-6"
 												aria-hidden="true"
 											/>
-											<span class="truncate">{{
+											<span class="min-w-0 flex-1 truncate">{{
 												createActionLabel(filter, query)
 											}}</span>
+											<kbd
+												v-if="
+													isDirectCreatePrompt(filter, query) &&
+													!useTouchSize
+												"
+												aria-label="Press Enter"
+												class="inline-flex shrink-0 items-center justify-center rounded border border-outline-gray-3 bg-surface-base px-1 py-0.5 text-ink-gray-6"
+											>
+												<span
+													class="lucide-corner-down-left size-3"
+													aria-hidden="true"
+												/>
+											</kbd>
 										</button>
 									</div>
 								</div>
-								<span v-else class="hidden" />
+								<span v-else class="page-tag-popover hidden" aria-hidden="true" />
 							</template>
 						</MultiSelect>
 
@@ -460,8 +617,9 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 							v-else
 							:id="triggerId(filter)"
 							trigger="button"
-							:size="useTouchSize ? 'lg' : 'sm'"
+							:size="useTouchSize ? 'md' : 'sm'"
 							:align="isMobile ? 'center' : 'start'"
+							:offset="6"
 							variant="ghost"
 							:disabled="Boolean(creating[filter.name])"
 							:model-value="currentIds(filter)[0]"
@@ -484,23 +642,18 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 											? changeValueLabel(filter)
 											: addValueLabel(filter)
 									"
-									:title="
-										pickedChips(filter).length
-											? changeValueLabel(filter)
-											: addValueLabel(filter)
-									"
-									class="page-tag-trigger relative inline-flex items-center justify-center rounded-full text-xs font-medium transition-[background-color,border-color,color,transform] duration-100 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60"
+									class="page-tag-trigger relative inline-flex touch-manipulation select-none items-center justify-center rounded-full text-xs font-medium transition-[background-color,border-color,color,transform] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60"
 									:class="[
 										pickedChips(filter).length
-											? 'size-6'
+											? 'size-6 border border-dashed border-outline-gray-3 bg-surface-base'
 											: 'h-6 gap-1 border border-outline-gray-2 bg-surface-base px-2.5 text-ink-gray-7',
 										isMenuOpen
-											? 'bg-surface-gray-3 text-ink-gray-9'
-											: pickedChips(filter).length && isCoarse
-											? 'bg-surface-gray-2 text-ink-gray-7'
+											? 'border-solid border-outline-gray-4 bg-surface-gray-2 text-ink-gray-9'
+											: pickedChips(filter).length && useTouchSize
+											? 'bg-surface-gray-1 text-ink-gray-7'
 											: pickedChips(filter).length
-											? 'text-ink-gray-6'
-											: '',
+											? 'text-ink-gray-6 [@media(hover:hover)_and_(pointer:fine)]:hover:border-outline-gray-4 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-2 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-gray-9'
+											: '[@media(hover:hover)_and_(pointer:fine)]:hover:border-outline-gray-3 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-2 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-gray-9',
 									]"
 								>
 									<LoadingIndicator
@@ -523,24 +676,39 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 									}}</span>
 								</button>
 							</template>
-							<template #empty>
-								<span class="text-ink-gray-6">{{ emptyText(filter) }}</span>
+							<template #empty="{ query }">
+								<span
+									v-if="!isDirectCreatePrompt(filter, query)"
+									class="block px-1 py-0.5 text-xs text-ink-gray-5"
+								>
+									{{ emptyText(filter) }}
+								</span>
+								<span v-else class="page-tag-empty-hidden hidden" />
 							</template>
 							<template #footer="{ query, setOpen }">
 								<div
 									v-if="showCreateAction(filter, query)"
-									class="min-w-[--reka-combobox-trigger-width]"
+									class="page-tag-popover min-w-[--reka-combobox-trigger-width]"
 									@keydown.enter.stop
 								>
-									<div class="border-t border-outline-gray-2 p-1">
+									<div
+										class="p-1"
+										:class="
+											!isDirectCreatePrompt(filter, query) &&
+											'border-t border-outline-gray-2'
+										"
+									>
 										<button
 											type="button"
-											class="flex w-full items-center gap-2 rounded text-left text-ink-gray-7 transition-colors hover:bg-surface-gray-2 active:bg-surface-gray-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-											:class="
+											class="flex w-full touch-manipulation select-none items-center gap-2 rounded text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.99] active:bg-surface-gray-3"
+											:class="[
 												useTouchSize
-													? 'min-h-11 px-3 py-2 text-lg'
-													: 'min-h-7 px-2 py-1.5 text-base'
-											"
+													? 'min-h-11 px-2.5 py-2 text-sm'
+													: 'min-h-7 px-2 py-1.5 text-sm',
+												isDirectCreatePrompt(filter, query)
+													? 'bg-surface-gray-2 font-medium text-ink-gray-9 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-3'
+													: 'text-ink-gray-8 [@media(hover:hover)_and_(pointer:fine)]:hover:bg-surface-gray-2 [@media(hover:hover)_and_(pointer:fine)]:hover:text-ink-gray-9',
+											]"
 											@click="
 												setOpen(false);
 												addTag(filter, query);
@@ -550,16 +718,17 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 												class="lucide-plus size-3.5 shrink-0 text-ink-gray-6"
 												aria-hidden="true"
 											/>
-											<span class="truncate">{{
+											<span class="min-w-0 flex-1 truncate">{{
 												createActionLabel(filter, query)
 											}}</span>
 										</button>
 									</div>
 								</div>
-								<span v-else class="hidden" />
+								<span v-else class="page-tag-popover hidden" aria-hidden="true" />
 							</template>
 						</Combobox>
-					</span>
+						</span>
+					</Tooltip>
 				</TransitionGroup>
 			</template>
 
@@ -569,10 +738,7 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 					:key="chip.name"
 					class="inline-flex h-6 max-w-full items-center rounded-full bg-surface-gray-2 px-2.5 text-xs font-medium text-ink-gray-8"
 				>
-					<span
-						class="min-w-0 max-w-[220px] truncate sm:max-w-[260px]"
-						:title="chip.label"
-					>
+					<span class="min-w-0 max-w-[220px] truncate sm:max-w-[260px]">
 						{{ chip.label }}
 					</span>
 				</span>
@@ -582,26 +748,8 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 </template>
 
 <style scoped>
-@media (hover: hover) {
-	.page-tag-remove:hover {
-		background-color: var(--surface-gray-4);
-		color: var(--ink-gray-9);
-	}
-	.page-tag-trigger:hover {
-		background-color: var(--surface-gray-2);
-		color: var(--ink-gray-8);
-	}
-}
-
-/* On touch screens, tapping any chip or + opens the picker so chips never carry tiny x targets,
-   and expand the + trigger hit area to 44px without bloating the bar visually. */
-@media (pointer: coarse) {
-	.page-tag-chip {
-		padding-right: 0.625rem;
-	}
-	.page-tag-remove {
-		display: none;
-	}
+/* Expand the + trigger hit area to 44px on touch screens without bloating the bar visually. */
+@media (pointer: coarse), (max-width: 639px) {
 	.page-tag-trigger::after {
 		content: "";
 		position: absolute;
@@ -644,33 +792,110 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 </style>
 
 <style>
-/* Phone viewport margins for portaled lg tag pickers (kept out of touch tablets so start-aligned pickers stay flush). */
+/* Anchor all tag-picker rules on `.page-tag-popover` (always mounted in #footer) so width,
+   direct-create spacing, and mobile 16px input rules never drop when 0 options match. */
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="content-body"] {
+	width: 16.5rem;
+	max-width: calc(100vw - 2rem);
+}
+
+/* Decouple checked state from hover/keyboard highlight: checkbox + Selected group convey
+   selection cleanly while highlight stays reserved for the active row. */
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-state="checked"] {
+	background-color: transparent;
+}
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-highlighted],
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-state="checked"][data-highlighted] {
+	background-color: var(--surface-gray-2);
+}
+
+/* Collapse the empty viewport completely during direct-create so zero blank gap appears above
+   the "Create ..." button. */
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="empty"]:has(.page-tag-empty-hidden) {
+	display: none;
+}
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-reka-combobox-viewport]:has(.page-tag-empty-hidden),
+[data-slot="content"][data-selection]:has(.page-tag-popover) [role="listbox"]:has(.page-tag-empty-hidden) {
+	display: none;
+	padding: 0;
+}
+
+[data-slot="content"][data-selection]:has(.page-tag-popover) [role="listbox"],
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-reka-combobox-viewport] {
+	max-height: 14.5rem;
+	padding-bottom: 0.375rem;
+	scroll-padding-block: 0.25rem;
+	overscroll-behavior: contain;
+}
+
+/* Show subtle bottom fade ONLY while more tags sit below the viewport fold. */
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-can-scroll-down="true"] {
+	-webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
+	mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent 100%);
+}
+
+[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="group"] + [data-slot="group"] {
+	margin-top: 0.25rem;
+	padding-top: 0.25rem;
+	border-top: 1px solid var(--outline-gray-1);
+}
+
+/* Crisp dark-mode contrast for active highlight, dividers, and unchecked checkboxes (>= 3:1). */
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-highlighted],
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-state="checked"][data-highlighted],
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-highlighted],
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-state="checked"][data-highlighted] {
+	background-color: var(--surface-gray-3);
+}
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) .page-tag-checkbox input[type="checkbox"]:not(:checked),
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) .page-tag-checkbox input[type="checkbox"]:not(:checked) {
+	border-color: var(--outline-gray-5);
+}
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-highlighted] .page-tag-checkbox input[type="checkbox"]:not(:checked),
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="item"][data-highlighted] .page-tag-checkbox input[type="checkbox"]:not(:checked) {
+	border-color: var(--outline-gray-6);
+}
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="content-body"],
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="content-body"] {
+	border-color: var(--outline-gray-2);
+}
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="group"] + [data-slot="group"],
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="group"] + [data-slot="group"] {
+	border-top-color: var(--outline-gray-2);
+}
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="input-wrapper"],
+[data-theme="dark"] [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="search"],
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="input-wrapper"],
+.dark [data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="search"] {
+	border-bottom-color: var(--outline-gray-2);
+}
+
+/* Phone viewport sizing: centered near-full-width popover with deliberate compact height,
+   readable 14px items, 44px touch rows, and 16px search input so iOS Safari never auto-zooms. */
 @media (max-width: 639px) {
-	[data-slot="content"][data-selection][data-size="lg"] {
+	[data-slot="content"][data-selection]:has(.page-tag-popover) {
+		width: 100vw;
 		padding-inline: 1rem;
 		box-sizing: border-box;
-		max-width: 100vw;
+		display: flex;
+		justify-content: center;
 	}
-	[data-slot="content"][data-selection][data-size="lg"] [data-slot="content-body"] {
-		max-width: calc(100vw - 2rem);
+	[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="content-body"] {
+		width: calc(100vw - 2rem);
+		max-width: 24rem;
+		box-shadow: 0 12px 32px -4px rgb(0 0 0 / 0.14), 0 4px 12px -2px rgb(0 0 0 / 0.06);
 	}
 }
 
-/* Touch-friendly sizing and scroll cue for portaled lg tag pickers on phones/coarse screens. */
 @media (max-width: 639px), (pointer: coarse) {
-	[data-slot="content"][data-selection][data-size="lg"] [data-slot="input"] {
+	[data-slot="content"][data-selection]:has(.page-tag-popover) [data-slot="input"] {
 		font-size: 1rem;
 		padding-top: 0.625rem;
 		padding-bottom: 0.625rem;
 	}
-	[data-slot="content"][data-selection][data-size="lg"] [role="listbox"],
-	[data-slot="content"][data-selection][data-size="lg"] [data-reka-combobox-viewport] {
-		max-height: min(15.5rem, 40dvh);
-	}
-	[data-slot="content"][data-selection][data-size="lg"]
-		[data-slot="item"]
-		[data-slot="item-list-row"] {
-		min-height: 2.75rem;
+	[data-slot="content"][data-selection]:has(.page-tag-popover) [role="listbox"],
+	[data-slot="content"][data-selection]:has(.page-tag-popover) [data-reka-combobox-viewport] {
+		max-height: min(17.75rem, 42dvh);
 	}
 }
 </style>
