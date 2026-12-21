@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -55,7 +56,9 @@ class TestImportResume(IntegrationTestCase):
 				_cleanup.delete_wiki_space(space)
 
 	def _make_import(self, title: str = "Resume Doc") -> str:
-		pdf_file = Path(tempfile.mkdtemp()) / "sample.pdf"
+		tmp_dir = tempfile.mkdtemp()
+		self.addCleanup(shutil.rmtree, tmp_dir, True)
+		pdf_file = Path(tmp_dir) / "sample.pdf"
 		_make_sample_pdf(str(pdf_file))
 		uploaded = frappe.get_doc(
 			{
@@ -493,7 +496,9 @@ class TestImportResume(IntegrationTestCase):
 			if done == 1:
 				from wikify.jobs._util import invalidate_import_run
 
+				stale_local = dict(frappe.local.cache)
 				invalidate_import_run(imp_name)
+				frappe.local.cache = stale_local
 
 		real_parse_pdf = parse_pdf
 
@@ -515,3 +520,54 @@ class TestImportResume(IntegrationTestCase):
 
 		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "Processing")
 		self.assertFalse(frappe.db.get_value("Wikify Import", imp_name, "error"))
+
+	def test_resume_rebuilds_sections_when_remediation_ran_after_earlier_sections(self):
+		imp_name = self._make_import("Stale Sections Guard")
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=False),
+			patch("wikify.jobs.parse.build_draft", side_effect=RuntimeError("wiki boom")),
+			self.assertRaises(RuntimeError),
+		):
+			parse_job.run(imp_name)
+
+		with (
+			patch.object(imports_api, "is_job_enqueued", return_value=False),
+			patch.object(frappe, "enqueue"),
+		):
+			imports_api.retry(imp_name)
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch(
+				"wikify.engine.remediate.clean_markdown",
+				side_effect=lambda md, **kw: f"{md}\n\nIMPROVED_SENTINEL",
+			),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID),
+			patch("wikify.jobs.parse.sectionize_document", side_effect=RuntimeError("sectionize boom")),
+			self.assertRaises(RuntimeError),
+		):
+			parse_job.run(imp_name)
+
+		with (
+			patch.object(imports_api, "is_job_enqueued", return_value=False),
+			patch.object(frappe, "enqueue"),
+		):
+			imports_api.retry(imp_name)
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.jobs.parse.parse_pdf") as parse_mock,
+			patch("wikify.engine.remediate.vlm.parse_page_image") as vlm_mock,
+		):
+			parse_job.run(imp_name)
+
+		self._track_space(imp_name)
+		parse_mock.assert_not_called()
+		vlm_mock.assert_not_called()
+		sd = frappe.db.get_value("Wikify Import", imp_name, "source_document")
+		markdowns = frappe.get_all("Source Section", filters={"source_document": sd}, pluck="markdown")
+		self.assertTrue(any("IMPROVED_SENTINEL" in (md or "") for md in markdowns))
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")

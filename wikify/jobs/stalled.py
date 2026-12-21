@@ -6,6 +6,7 @@ import socket
 import frappe
 from frappe.utils import add_to_date, now_datetime
 from frappe.utils.background_jobs import get_job, get_job_status, get_redis_conn
+from rq.exceptions import InvalidJobOperation
 from rq.job import JobStatus
 
 from wikify.jobs._util import import_job_id, invalidate_import_run, log, publish_progress
@@ -34,12 +35,19 @@ def check_import(import_name: str) -> bool:
 def fail_if_stalled(row) -> bool:
 	if not is_stalled(row):
 		return False
-	clear_dead_job(import_job_id(row.name))
-	current = frappe.db.get_value(
-		"Wikify Import", row.name, ["status", "wiki_space", "stage_progress"], as_dict=True
-	)
+	try:
+		current = frappe.db.get_value(
+			"Wikify Import",
+			row.name,
+			["status", "wiki_space", "stage_progress"],
+			as_dict=True,
+			for_update=True,
+		)
+	except frappe.QueryDeadlockError:
+		return False
 	if not current or current.status != "Processing":
 		return False
+	clear_dead_job(import_job_id(row.name))
 	invalidate_import_run(row.name)
 	frappe.db.set_value("Wikify Import", row.name, "error", STALLED_ERROR)
 	status = "In Review" if current.wiki_space else "Failed"
@@ -66,7 +74,10 @@ def _worker_state(job) -> str:
 			pass
 	current_job = (data.get(b"current_job") or b"").decode()
 	if current_job != job.id:
-		if job.get_status(refresh=True) != JobStatus.STARTED:
+		try:
+			if job.get_status(refresh=True) != JobStatus.STARTED:
+				return "alive"
+		except InvalidJobOperation:
 			return "alive"
 		return "job_orphaned"
 	return "alive"
@@ -74,7 +85,7 @@ def _worker_state(job) -> str:
 
 def clear_dead_job(job_id: str) -> bool:
 	job = get_job(job_id)
-	if not job or job.get_status() != JobStatus.STARTED:
+	if not job or job.get_status(refresh=False) != JobStatus.STARTED:
 		return False
 	state = _worker_state(job)
 	if state == "alive":
@@ -96,7 +107,9 @@ def is_stalled(row) -> bool:
 		return True
 	if job_status == JobStatus.STARTED:
 		job = get_job(job_id)
-		return bool(job and job.get_status() == JobStatus.STARTED and _worker_state(job) != "alive")
+		return bool(
+			job and job.get_status(refresh=False) == JobStatus.STARTED and _worker_state(job) != "alive"
+		)
 	if job_status in LIVE_JOB_STATUSES:
 		return False
 	return row.modified < add_to_date(now_datetime(), minutes=-STALLED_AFTER_MINUTES)

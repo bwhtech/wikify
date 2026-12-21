@@ -41,7 +41,12 @@ def run(import_name: str) -> None:
 		return
 	except Exception as error:
 		frappe.db.rollback()
-		imp.db_set("status", "In Review" if imp.wiki_space else "Failed")
+		try:
+			assert_import_run_owner(import_name, run_id)
+		except SupersededRunError:
+			return
+		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
+		imp.db_set("status", "In Review" if wiki_space else "Failed")
 		imp.db_set("error", frappe.get_traceback())
 		frappe.db.commit()  # nosemgrep
 		log(
@@ -76,7 +81,7 @@ class _ImportRunner:
 		publish_progress(self.import_name, 0, "Parsing", status="Processing")
 
 		self.source_document = self._resolve_source_document()
-		self.prior_events = _latest_stage_events(self.import_name)
+		self.prior_events = _latest_stage_events(self.import_name, self.source_document)
 		self.pdf_path = frappe.get_doc("File", {"file_url": self.imp.pdf}).get_full_path()
 		self.pdf_total = _pdf_page_count(self.pdf_path)
 
@@ -211,7 +216,9 @@ class _ImportRunner:
 		page_count = len(pages)
 		pending = [p for p in pages if is_target(p, "pending")]
 		adopted_count = sum(1 for p in pages if (p.get("canonical_source") or "baseline") != "baseline")
-		sections_done = "sections.done" in self.prior_events
+		sections_done = "sections.done" in self.prior_events and bool(
+			frappe.db.exists("Source Section", {"source_document": self.source_document})
+		)
 
 		if self.read_cached and sections_done and (not pending or not llm.has_openrouter()):
 			if not pending:
@@ -238,6 +245,8 @@ class _ImportRunner:
 			return
 
 		if not llm.has_openrouter():
+			if any(not p.get("canonical_source") for p in pages):
+				remediate_pdf(self.source_document, self.pdf_path, scope="none", sectionize=False)
 			log(
 				self.import_name,
 				"warn",
@@ -288,6 +297,7 @@ class _ImportRunner:
 			event_cb=self._event,
 			sectionize=False,
 		)
+		self._check_owner()
 		log(
 			self.import_name,
 			"info",
@@ -299,7 +309,7 @@ class _ImportRunner:
 
 	def _split_sections(self) -> None:
 		self._check_owner()
-		if self.sections_cached and not self.remediated_any:
+		if self.sections_cached:
 			self.n_sections = frappe.db.count("Source Section", {"source_document": self.source_document})
 			self._event(
 				"sections.cached",
@@ -313,7 +323,11 @@ class _ImportRunner:
 		store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
 		self._event(
 			"sections.done",
-			{"sections": self.n_sections, "top_level": store.count_top_sections(self.source_document)},
+			{
+				"source_document": self.source_document,
+				"sections": self.n_sections,
+				"top_level": store.count_top_sections(self.source_document),
+			},
 		)
 
 	def _should_tag_sections(self) -> bool:
@@ -356,6 +370,7 @@ class _ImportRunner:
 
 		publish_progress(self.import_name, 100, "Building wiki")
 		build_draft(self.imp, stage_cb=self._stage)
+		self._check_owner()
 		self.imp.db_set("completed_at", now_datetime())
 		publish_progress(self.import_name, 100, "Ready for review", status="In Review")
 
@@ -402,7 +417,7 @@ def _pdf_page_count(pdf_path: str) -> int:
 		return doc.page_count
 
 
-def _latest_stage_events(import_name: str) -> set[str]:
+def _latest_stage_events(import_name: str, source_document: str | None) -> set[str]:
 	rows = frappe.get_all(
 		"Import Log Entry",
 		filters={"import": import_name},
@@ -414,8 +429,17 @@ def _latest_stage_events(import_name: str) -> set[str]:
 	for row in rows:
 		meta = activity.load(row.details)
 		event = meta.get("event")
-		if event == "sections.done":
-			seen.add("sections.done")
+		if event in ("parse.page", "remediate.start", "remediate.page", "remediate.done") or (
+			event == "parse.start" and not meta.get("resumed")
+		):
+			seen.discard("sections.done")
+			seen.discard("tags.done")
+		elif event == "sections.done":
+			event_sd = meta.get("source_document")
+			if not event_sd or event_sd == source_document:
+				seen.add("sections.done")
+			else:
+				seen.discard("sections.done")
 			seen.discard("tags.done")
 		elif event == "tags.done" and not meta.get("failed_batches"):
 			seen.add("tags.done")

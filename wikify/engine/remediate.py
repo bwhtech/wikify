@@ -68,6 +68,8 @@ def pick_winner(candidates: list[tuple], baseline_composite: float, baseline_mar
 
 
 def is_target(page: dict, scope: str) -> bool:
+	if scope == "none":
+		return False
 	if scope == "all":
 		return True
 	if scope == "pending":
@@ -156,7 +158,7 @@ def _sync_non_target_canonical(
 			pno = p["page_no"]
 			page_image = p.get("image") or ""
 			figures = images.page_figures(doc[pno - 1], repeated, p["name"], pno)
-			if p.get("remediation_adopted") and p.get("remediation_markdown"):
+			if p.get("remediation_adopted") and p.get("remediation_method") and p.get("remediation_markdown"):
 				md = p["remediation_markdown"]
 				canon_comp[pno] = p.get("remediation_composite")
 				canon_src[pno] = p["remediation_method"]

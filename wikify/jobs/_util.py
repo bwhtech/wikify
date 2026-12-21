@@ -35,7 +35,7 @@ def invalidate_import_run(import_name: str) -> None:
 
 
 def assert_import_run_owner(import_name: str, run_id: str) -> None:
-	owner = frappe.cache.get_value(_owner_key(import_name))
+	owner = frappe.cache.get_value(_owner_key(import_name), use_local_cache=False)
 	if owner and owner != run_id:
 		raise SupersededRunError(f"Import {import_name} run {run_id} was superseded by {owner}")
 

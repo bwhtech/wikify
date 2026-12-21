@@ -114,6 +114,8 @@ def tag_document_sections(
 			**extra,
 		)
 	except Exception as error:
+		if type(error).__name__ == "SupersededRunError":
+			raise
 		frappe.log_error(title="Wikify section tagging failed")
 		emit("tags.error", {"error": str(error) or type(error).__name__})
 		return
