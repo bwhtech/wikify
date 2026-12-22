@@ -103,7 +103,7 @@ class AgentRunner:
 		project = self.resolved.project or self.doc.project
 		source_document = self.resolved.source_document or self.doc.source_document
 		self.model = self.doc.model or llm.resolve_model(project=project)
-		self.registry = build_registry_for_user(user, project=project, source_document=source_document)
+		self.registry = build_registry_for_user(user)
 		self.read_only = not any(tool.mutates for tool in self.registry.values())
 		# No-op guard bookkeeping: did any mutating tool actually run this turn, and have
 		# we already spent the single corrective round?

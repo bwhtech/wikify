@@ -89,7 +89,6 @@ def get_document_graph(source_document: str) -> dict:
 def get_project_graph(project: str) -> dict:
 	if not frappe.db.exists("Wikify Project", project):
 		frappe.throw(_("Project {0} not found.").format(project))
-	frappe.has_permission("Wikify Project", "read", doc=project, throw=True)
 	assert_readable(project)
 	docs = frappe.get_all(
 		"Source Document", filters={"project": project}, pluck="name", order_by="creation asc"

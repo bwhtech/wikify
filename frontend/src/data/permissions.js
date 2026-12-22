@@ -3,42 +3,42 @@ function perms() {
 	return window.permissions || {};
 }
 
-export function isWikifyAdmin() {
-	return Boolean(window.is_wikify_admin || window.is_system_manager);
-}
-
 export function hasDeskAccess() {
-	return Boolean(window.has_desk_access ?? isWikifyAdmin());
+	return Boolean(window.has_desk_access);
 }
 
 export function canCreateProject() {
-	return Boolean(perms().can_create_project ?? isWikifyAdmin());
+	return Boolean(perms().can_create_project);
 }
 
 export function canWriteProject() {
-	return Boolean(perms().can_write_project ?? isWikifyAdmin());
+	return Boolean(perms().can_write_project);
 }
 
 export function canDeleteProject() {
-	return Boolean(perms().can_delete_project ?? isWikifyAdmin());
+	return Boolean(perms().can_delete_project);
 }
 
 export function canCreateImport() {
-	return Boolean(perms().can_create_import ?? isWikifyAdmin());
+	return Boolean(perms().can_create_import);
 }
 
 export function canWriteImport() {
-	return Boolean(perms().can_write_import ?? isWikifyAdmin());
+	return Boolean(perms().can_write_import);
 }
 
 export function canDeleteImport() {
-	return Boolean(perms().can_delete_import ?? isWikifyAdmin());
+	return Boolean(perms().can_delete_import);
 }
 
 export function canManageSettings() {
-	return Boolean(perms().can_manage_settings ?? isWikifyAdmin());
+	return Boolean(perms().can_manage_settings);
+}
+
+export function canManageModelKey() {
+	return Boolean(perms().can_manage_model_key);
 }
 
 export function canManageFilters() {
-	return Boolean(perms().can_manage_filters ?? isWikifyAdmin());
+	return Boolean(perms().can_manage_filters);
 }

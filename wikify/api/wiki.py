@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 
 import frappe
@@ -11,7 +10,7 @@ from frappe.utils.nestedset import get_descendants_of
 from wiki.wiki.markdown import render_markdown
 
 from wikify import categories
-from wikify.api.permission import can_read_wiki_page, can_read_wiki_space
+from wikify.api.permission import can_edit_wiki_space, can_read_wiki_page, can_read_wiki_space
 from wikify.engine import store
 
 
@@ -184,6 +183,8 @@ def _require_editable_import(wiki_document: str):
 		frappe.throw(_("Page {0} is not in a Wikify draft wiki.").format(wiki_document))
 	imp = frappe.get_doc(categories.IMPORT, import_name)
 	imp.check_permission("write")
+	if not can_edit_wiki_space(space):
+		frappe.throw(_("You are not allowed to change this wiki."), frappe.PermissionError)
 	if imp.status != "In Review":
 		frappe.throw(_("This wiki is {0}. Only a draft in review can be changed here.").format(imp.status))
 	return imp
@@ -281,24 +282,15 @@ def bulk_find_replace(
 	}
 
 
-def reorder_draft_wiki_document(
-	doc_name: str,
-	new_parent: str,
-	index: int,
-	siblings: list[str],
-) -> None:
-	"""Move/reorder a draft Wiki Document after the caller has authorized write access on its import.
-
-	Falls back to the wiki app's internal move steps when the caller holds Wikify Admin
-	(draft import write) without Wiki Manager / System Manager on the Wiki Space itself.
-	"""
+def reorder_draft_wiki_document(doc_name: str, new_parent: str, siblings: list[str]) -> None:
+	"""The Wiki app's `reorder_wiki_documents` without its role check, which Wikify roles do not
+	pass. The caller must have checked write access on the import."""
 	from wiki.api.wiki_space import (
 		_batch_update_sort_order,
 		_get_wiki_space_for_document,
 		_sync_main_revision_for_space,
 		lock_wiki_space,
 		move_wiki_document,
-		reorder_wiki_documents,
 	)
 	from wiki.frappe_wiki.doctype.wiki_document.wiki_document import (
 		clear_wiki_tree_cache,
@@ -307,10 +299,6 @@ def reorder_draft_wiki_document(
 	from wiki.permissions import assert_space_writable
 
 	doc = frappe.get_doc("Wiki Document", doc_name)
-	if frappe.has_permission("Wiki Document", "write", doc=doc):
-		reorder_wiki_documents(doc_name, new_parent, index, json.dumps(siblings))
-		return
-
 	old_space = _get_wiki_space_for_document(doc.name)
 	assert_space_writable(old_space)
 	if old_space:
@@ -359,9 +347,8 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 	)
 	titles: list[str] = []
 	for name in names:
-		index = len(siblings)
 		siblings.append(name)
-		reorder_draft_wiki_document(name, new_parent, index, siblings)
+		reorder_draft_wiki_document(name, new_parent, siblings)
 		titles.append(frappe.db.get_value("Wiki Document", name, "title") or name)
 
 	parent_title = frappe.db.get_value("Wiki Document", new_parent, "title") or new_parent

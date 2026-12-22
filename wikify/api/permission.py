@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from wiki.permissions import can_read_space
+from wiki.permissions import can_read_space, can_write_space
 
 
 def can_read_wiki_space(wiki_space: str) -> bool:
@@ -16,6 +16,14 @@ def can_read_wiki_space(wiki_space: str) -> bool:
 		frappe.has_permission("Wikify Import", "read")
 		and frappe.get_list("Wikify Import", filters={"wiki_space": wiki_space}, limit=1)
 	)
+
+
+def can_edit_wiki_space(wiki_space: str) -> bool:
+	"""For callers that already checked write access on the import. A space with role rows also
+	needs a Write row. An open space does not, because there the Wiki app asks for Wiki Approver."""
+	if frappe.db.exists("Wiki Space Role", {"parent": wiki_space, "parenttype": "Wiki Space"}):
+		return can_write_space(wiki_space)
+	return can_read_wiki_space(wiki_space)
 
 
 def can_read_wiki_page(wiki_document: str) -> bool:
@@ -31,13 +39,25 @@ def readable_projects() -> list[str]:
 	return frappe.get_list("Wikify Project", pluck="name", limit_page_length=0)
 
 
+def can_read(project: str | None, source_document: str | None = None) -> bool:
+	"""False when either argument belongs to a project the user cannot read."""
+	projects = {project}
+	if source_document:
+		projects.add(frappe.db.get_value("Source Document", source_document, "project"))
+	return all(frappe.has_permission("Wikify Project", doc=name) for name in projects if name)
+
+
 def assert_readable(project: str | None, source_document: str | None = None) -> None:
-	if source_document and not project:
-		project = frappe.db.get_value("Source Document", source_document, "project")
-	if not project:
-		return
-	if not frappe.has_permission("Wikify Project", doc=project):
-		frappe.throw(_("You are not allowed to read {0}.").format(project), frappe.PermissionError)
+	if not can_read(project, source_document):
+		frappe.throw(
+			_("You are not allowed to read {0}.").format(project or source_document), frappe.PermissionError
+		)
+
+
+def assert_readable_file(file_url: str) -> None:
+	names = frappe.get_all("File", filters={"file_url": file_url}, pluck="name")
+	if not any(frappe.has_permission("File", ptype="read", doc=name) for name in names):
+		frappe.throw(_("You are not allowed to import {0}.").format(file_url), frappe.PermissionError)
 
 
 def documents_in_projects(projects: list[str]) -> list[str]:

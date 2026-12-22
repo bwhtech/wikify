@@ -9,11 +9,8 @@ from wikify import categories
 from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
 from wikify.api import categories as categories_api
-from wikify.roles import is_wikify_admin
-
-
-def _is_admin() -> bool:
-	return is_wikify_admin()
+from wikify.api.permission import assert_readable
+from wikify.roles import can_manage_wikify
 
 
 def _resolve_filter(explicit: str | None) -> tuple[str | None, str | None]:
@@ -74,6 +71,7 @@ def _list_tags(ctx: Ctx, args: dict) -> str:
 		lines.append("(no tags yet)")
 
 	source_document = ctx.default_document(args.get("source_document"))
+	assert_readable(None, source_document)
 	if is_page and args.get("tag"):
 		tag_pages = _pages_with_tag(filter_name, str(args.get("tag")), source_document)
 		if tag_pages:
@@ -154,8 +152,8 @@ def _document_tag_breakdown(source_document: str, filter_name: str, labels: dict
 
 
 def _create_tag(ctx: Ctx, args: dict) -> str:
-	if not _is_admin():
-		return _("Only a Wikify Admin or System Manager can create new tags.")
+	if not can_manage_wikify():
+		return _("Only a Wikify Admin or Wikify Manager can create new tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -170,8 +168,8 @@ def _create_tag(ctx: Ctx, args: dict) -> str:
 
 
 def _rename_tag(ctx: Ctx, args: dict) -> str:
-	if not _is_admin():
-		return _("Only a Wikify Admin or System Manager can rename tags.")
+	if not can_manage_wikify():
+		return _("Only a Wikify Admin or Wikify Manager can rename tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -220,8 +218,8 @@ def _ensure_merge_target(filter_name: str, into_token: str) -> tuple[frappe._dic
 
 
 def _merge_tags(ctx: Ctx, args: dict) -> str:
-	if not _is_admin():
-		return _("Only a Wikify Admin or System Manager can merge tags.")
+	if not can_manage_wikify():
+		return _("Only a Wikify Admin or Wikify Manager can merge tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -256,8 +254,8 @@ def _merge_tags(ctx: Ctx, args: dict) -> str:
 
 
 def _delete_tag(ctx: Ctx, args: dict) -> str:
-	if not _is_admin():
-		return _("Only a Wikify Admin or System Manager can delete tags.")
+	if not can_manage_wikify():
+		return _("Only a Wikify Admin or Wikify Manager can delete tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -276,7 +274,7 @@ def _resolve_tag_tokens(
 	"""Resolve tag IDs or labels into `(category_names, labels, error)`."""
 	names: list[str] = []
 	labels: list[str] = []
-	admin = _is_admin()
+	can_manage = can_manage_wikify()
 	for raw in tokens:
 		token = " ".join(str(raw or "").split())
 		if not token:
@@ -286,17 +284,17 @@ def _resolve_tag_tokens(
 			names.append(found.name)
 			labels.append(found.label)
 			continue
-		if create_missing and admin:
+		if create_missing and can_manage:
 			new_name, _created = categories.ensure_value(filter_name, token)
 			stored = frappe.db.get_value("Wikify Category", new_name, "label") or token
 			names.append(new_name)
 			labels.append(stored)
-		elif create_missing and not admin:
+		elif create_missing and not can_manage:
 			return (
 				[],
 				[],
 				_(
-					"Tag '{0}' does not exist, and only a Wikify Admin or System Manager can create new tags."
+					"Tag '{0}' does not exist, and only a Wikify Admin or Wikify Manager can create new tags."
 				).format(token),
 			)
 		else:
@@ -426,7 +424,7 @@ TOOLS = [
 	Tool(
 		name="create_tag",
 		side="server",
-		description="Create a new tag under the Tags filter (or another filter). Admin only.",
+		description="Create a new tag under the Tags filter (or another filter). Admin or Manager only.",
 		parameters={
 			"type": "object",
 			"properties": {
@@ -443,7 +441,7 @@ TOOLS = [
 		side="server",
 		description=(  # nosemgrep
 			"Rename an existing tag site-wide, updating every page that uses it. "
-			"Pass either the tag's current label or id. Admin only."
+			"Pass either the tag's current label or id. Admin or Manager only."
 		),
 		parameters={
 			"type": "object",
@@ -463,7 +461,7 @@ TOOLS = [
 		description=(  # nosemgrep
 			"Merge one or more source tags into a target tag across all pages, then delete the "
 			"source tags. If the target tag does not exist yet, it is created automatically. "
-			"Admin only; requires user confirmation."
+			"Admin or Manager only; requires user confirmation."
 		),
 		parameters={
 			"type": "object",
@@ -488,7 +486,7 @@ TOOLS = [
 		side="server",
 		description=(  # nosemgrep
 			"Remove a tag from every page and delete it. Pages stay intact. "
-			"Admin only; requires user confirmation."
+			"Admin or Manager only; requires user confirmation."
 		),
 		parameters={
 			"type": "object",
@@ -536,7 +534,7 @@ TOOLS = [
 				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
 				"create_missing": {
 					"type": "boolean",
-					"description": "Create unknown tags automatically when an admin (default true).",
+					"description": "Create unknown tags automatically when an admin or manager (default true).",
 				},
 			},
 			"required": ["wiki_documents"],

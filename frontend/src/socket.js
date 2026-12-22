@@ -16,6 +16,9 @@ export function initSocket() {
 		reconnectionAttempts: 5,
 	});
 
+	// Import progress goes only to sockets in this room, which the server opens to readers of imports.
+	socket.on("connect", () => socket.emit("doctype_subscribe", "Wikify Import"));
+
 	// frappe-ui resource auto-refetch on server-side doc updates.
 	socket.on("refetch_resource", (data) => {
 		if (data.cache_key) {

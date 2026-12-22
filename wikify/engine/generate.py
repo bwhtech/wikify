@@ -76,7 +76,7 @@ def _upsert_wiki_document(
 
 def _resolve_or_create_space(wiki_space: str | None, new_space: dict | None):
 	"""Return a Wiki Space doc — an existing one by name, or a freshly created one
-	(its `root_group` auto-creates on insert)."""
+	with its `root_group`."""
 	if wiki_space:
 		return frappe.get_doc("Wiki Space", wiki_space)
 	if not new_space or not (new_space.get("space_name") and new_space.get("route")):
@@ -85,6 +85,17 @@ def _resolve_or_create_space(wiki_space: str | None, new_space: dict | None):
 	space.space_name = new_space["space_name"]
 	space.route = new_space["route"].strip().strip("/")
 	space.is_published = 0
+	# The Wiki app inserts a missing root group with permission checks on, and Wikify roles hold no Wiki role.
+	root_group = frappe.get_doc(
+		{
+			"doctype": "Wiki Document",
+			"title": f"{space.space_name} [Root Group]",
+			"route": f"/{space.route}",
+			"is_group": 1,
+			"content": "[root_group]",
+		}
+	).insert(ignore_permissions=True)
+	space.root_group = root_group.name
 	space.insert(ignore_permissions=True)
 	return space
 

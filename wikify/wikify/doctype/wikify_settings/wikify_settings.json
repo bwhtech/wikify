@@ -53,7 +53,7 @@
   },
   {
    "default": "anthropic/claude-sonnet-4.6",
-   "description": "Independent grader \u2014 a different model from the parser (avoids self-confirmation).",
+   "description": "Independent grader — a different model from the parser (avoids self-confirmation).",
    "fieldname": "judge_model",
    "fieldtype": "Data",
    "label": "Judge Model"
@@ -79,7 +79,8 @@
    "description": "OpenRouter API key. Falls back to site config / the app .env when blank.",
    "fieldname": "openrouter_api_key",
    "fieldtype": "Password",
-   "label": "OpenRouter API Key"
+   "label": "OpenRouter API Key",
+   "permlevel": 1
   },
   {
    "fieldname": "thresholds_section",
@@ -149,7 +150,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-22 04:35:00.000000",
+ "modified": "2026-12-22 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Settings",
@@ -171,6 +172,27 @@
    "read": 1,
    "role": "Wikify Admin",
    "share": 1,
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "Wikify Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Wikify Admin",
    "write": 1
   }
  ],

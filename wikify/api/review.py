@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils.background_jobs import is_job_enqueued
 
-from wikify.api.permission import assert_readable
+from wikify.api.permission import assert_readable, can_edit_wiki_space, can_read_wiki_space
 from wikify.engine import llm, store
 from wikify.engine.review import ReviewQueue, actions, preview, regions
 from wikify.jobs._util import import_job_id, log
@@ -18,7 +18,7 @@ def get_review(import_name: str) -> dict:
 	imp = _get_import(import_name, "read")
 	return {
 		**ReviewQueue(imp.source_document).overview(),
-		"read_only": imp.status != "In Review" or not imp.has_permission("write"),
+		"read_only": _is_read_only(imp),
 		"fixing": is_job_enqueued(fix_all_job_id(import_name)),
 	}
 
@@ -34,7 +34,7 @@ def get_issue(import_name: str, issue_id: str) -> dict:
 	)
 	return {
 		**detail,
-		"read_only": imp.status != "In Review" or not imp.has_permission("write"),
+		"read_only": _is_read_only(imp),
 		"reading": reading,
 		"asking": is_job_enqueued(ask_job_id(imp.source_document, issue_id)),
 		"regions": _regions(imp.source_document, detail),
@@ -200,10 +200,22 @@ def reopen(import_name: str, issue_id: str) -> dict:
 	return {"ok": True}
 
 
+def _is_read_only(imp) -> bool:
+	return imp.status != "In Review" or not imp.has_permission("write") or not _can_edit_wiki(imp)
+
+
+def _can_edit_wiki(imp) -> bool:
+	return not imp.wiki_space or can_edit_wiki_space(imp.wiki_space)
+
+
 def _get_import(import_name: str, ptype: str):
 	imp = frappe.get_doc("Wikify Import", import_name)
 	imp.check_permission(ptype)
 	assert_readable(imp.project, imp.source_document)
+	if imp.wiki_space and not can_read_wiki_space(imp.wiki_space):
+		frappe.throw(_("You are not allowed to read this wiki."), frappe.PermissionError)
+	if ptype == "write" and not _can_edit_wiki(imp):
+		frappe.throw(_("You are not allowed to change this wiki."), frappe.PermissionError)
 	if not imp.source_document:
 		frappe.throw(_("Nothing to review yet. The import has not produced a document."))
 	if ptype == "write" and imp.status != "In Review":
@@ -215,7 +227,7 @@ def _get_import(import_name: str, ptype: str):
 
 def _assert_model() -> None:
 	if not llm.has_openrouter():
-		frappe.throw(_("This needs a model key. Add one in Wikify Settings."))
+		frappe.throw(_("This needs a model key. A Wikify Admin can add one in Wikify Settings."))
 
 
 def _find(queue: ReviewQueue, issue_id: str) -> dict:

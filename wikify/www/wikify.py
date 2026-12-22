@@ -7,7 +7,7 @@ from frappe.core.api.file import get_max_file_size
 from frappe.utils import get_system_timezone
 
 from wikify.api.permission import has_app_permission
-from wikify.roles import is_wikify_admin
+from wikify.roles import can_manage_wikify
 
 no_cache = 1
 
@@ -44,8 +44,6 @@ def get_context_for_dev():
 
 
 def get_boot():
-	roles = set(frappe.get_roles())
-	admin = is_wikify_admin()
 	user_type = (
 		"System User"
 		if frappe.session.user == "Administrator"
@@ -60,8 +58,6 @@ def get_boot():
 			"max_file_size": get_max_file_size(),
 			"system_timezone": get_system_timezone(),
 			"developer_mode": bool(frappe.conf.developer_mode),
-			"is_system_manager": "System Manager" in roles,
-			"is_wikify_admin": admin,
 			"has_desk_access": user_type == "System User",
 			"permissions": {
 				"can_create_project": bool(frappe.has_permission("Wikify Project", "create")),
@@ -71,7 +67,8 @@ def get_boot():
 				"can_write_import": bool(frappe.has_permission("Wikify Import", "write")),
 				"can_delete_import": bool(frappe.has_permission("Wikify Import", "delete")),
 				"can_manage_settings": bool(frappe.has_permission("Wikify Settings", "write")),
-				"can_manage_filters": admin,
+				"can_manage_model_key": 1 in frappe.get_meta("Wikify Settings").get_permlevel_access("write"),
+				"can_manage_filters": can_manage_wikify(),
 			},
 		}
 	)

@@ -151,6 +151,7 @@ def _owned_session(session_id: str):
 
 @frappe.whitelist(methods=["POST"])
 def rename_session(session_id: str, title: str) -> dict:
+	assert_app_permission()
 	title = (title or "").strip()
 	if not title:
 		frappe.throw(_("Title can't be empty."))
@@ -161,6 +162,7 @@ def rename_session(session_id: str, title: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def archive_session(session_id: str) -> dict:
+	assert_app_permission()
 	_owned_session(session_id)
 	frappe.db.set_value("Wikify Agent Session", session_id, "status", "Archived")
 	return {"ok": True}

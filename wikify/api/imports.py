@@ -5,6 +5,7 @@ from frappe import _
 from frappe.utils import now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
+from wikify.api.permission import assert_readable_file, can_edit_wiki_space
 from wikify.engine.generate import publish_wiki
 from wikify.jobs import stalled
 from wikify.jobs._util import (
@@ -16,12 +17,6 @@ from wikify.jobs._util import (
 )
 
 MAX_BATCH = 25
-
-
-def assert_readable_file(file_url: str) -> None:
-	names = frappe.get_all("File", filters={"file_url": file_url}, pluck="name")
-	if not any(frappe.has_permission("File", ptype="read", doc=name) for name in names):
-		frappe.throw(_("You are not allowed to import {0}.").format(file_url), frappe.PermissionError)
 
 
 def _create_import(pdf_file_url: str, title: str, project: str) -> str:
@@ -112,6 +107,8 @@ def publish(import_name: str) -> str:
 	imp.check_permission("write")
 	if imp.status != "In Review" or not imp.wiki_space:
 		frappe.throw(_("Only a document in review with a draft wiki can be published."))
+	if not can_edit_wiki_space(imp.wiki_space):
+		frappe.throw(_("You are not allowed to change this wiki."), frappe.PermissionError)
 
 	started = now_datetime()
 	pages = publish_wiki(imp.wiki_space)

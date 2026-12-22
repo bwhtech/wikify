@@ -16,3 +16,4 @@ class WikifyProject(Document):
 				_("Move or delete this project's {0} import(s) first.").format(count),
 				title=_("Project not empty"),
 			)
+		frappe.db.set_value("Wikify Agent Session", {"project": self.name}, "project", None)

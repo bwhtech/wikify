@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import frappe
+import pymupdf
 
 from wikify.api.projects import create_project
 
@@ -29,3 +30,17 @@ def make_user(email: str) -> str:
 	).insert(ignore_permissions=True)
 	user.add_roles("Wiki Approver")
 	return user.name
+
+
+def make_file(file_name: str) -> str:
+	document = pymupdf.open()
+	document.new_page().insert_text((72, 90), file_name, fontsize=12)
+	uploaded = frappe.get_doc(
+		{
+			"doctype": "File",
+			"file_name": f"{frappe.generate_hash(length=6)}-{file_name}",
+			"content": document.tobytes(),
+			"is_private": 1,
+		}
+	).insert(ignore_permissions=True)
+	return uploaded.file_url

@@ -30,11 +30,7 @@ after_app_install = "wikify.install.after_app_install"
 
 # Fetch the retrieval models on deploy rather than inside the first question — see
 # `rag.warm` for what that costs on the web worker.
-after_migrate = [
-	"wikify.roles.ensure_roles",
-	"wikify.rag.warm.warm_models",
-	"wikify.install.add_wiki_title_customizations",
-]
+after_migrate = ["wikify.rag.warm.warm_models", "wikify.install.add_wiki_title_customizations"]
 
 # Only the ORM writes to Source Section reach these. The writes that go through
 # `engine.store` use `frappe.db.set_value`, which fires no doc_event, so that path

@@ -5,7 +5,7 @@ from frappe import _
 from frappe.model.document import Document
 
 from wikify import categories
-from wikify.roles import only_for_admin
+from wikify.roles import only_for_managers
 
 FILTER_FIELDS = [
 	"name",
@@ -32,9 +32,9 @@ CREATABLE_FILTER_FIELDS = [*EDITABLE_FILTER_FIELDS, "level"]
 @frappe.whitelist(methods=["GET"])
 def get_filters(with_counts: bool = False) -> list[dict]:
 	"""Every filter by `sort_order`, each with its values. Labels are not private, so any
-	signed-in user may read them. `with_counts` adds admin-only document counts."""
+	signed-in user may read them. `with_counts` adds document counts, for managers only."""
 	if with_counts:
-		only_for_admin()
+		only_for_managers()
 	filters = frappe.get_all("Wikify Filter", fields=FILTER_FIELDS, order_by="sort_order asc, label asc")
 	values = frappe.get_all(
 		"Wikify Category",
@@ -84,21 +84,21 @@ def section_counts() -> dict[str, int]:
 
 @frappe.whitelist(methods=["POST"])
 def rename(category: str, label: str) -> dict:
-	only_for_admin()
+	only_for_managers()
 	return categories.rename_value(category, label)
 
 
 @frappe.whitelist(methods=["POST"])
 def merge(category: str, into: str) -> dict:
 	"""Point every link to `category` at `into`, drop the duplicates, then delete `category`."""
-	only_for_admin()
+	only_for_managers()
 	return categories.merge_values([category], into)
 
 
 @frappe.whitelist(methods=["POST"])
 def merge_many(sources: list[str] | str, into: str) -> dict:
 	"""Merge multiple values of the same filter into `into`, then delete them."""
-	only_for_admin()
+	only_for_managers()
 	source_list = _as_list(sources)
 	return categories.merge_values(source_list, into)
 
@@ -106,7 +106,7 @@ def merge_many(sources: list[str] | str, into: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def remove(category: str) -> dict:
 	"""Take the value off every document, page and project, then delete it. They stay."""
-	only_for_admin()
+	only_for_managers()
 	return categories.remove_value(category)
 
 
@@ -168,7 +168,7 @@ def _as_list(value: list[str] | str | None) -> list[str]:
 @frappe.whitelist(methods=["POST"])
 def save_filter(name: str | None = None, values: dict | None = None) -> str:
 	"""Create a filter when `name` is empty, otherwise update it. A new label renames it."""
-	only_for_admin()
+	only_for_managers()
 	if not name:
 		fields = {key: value for key, value in (values or {}).items() if key in CREATABLE_FILTER_FIELDS}
 		last = max(frappe.get_all("Wikify Filter", pluck="sort_order"), default=0) or 0
@@ -185,7 +185,7 @@ def save_filter(name: str | None = None, values: dict | None = None) -> str:
 
 @frappe.whitelist(methods=["POST"])
 def delete_filter(name: str) -> None:
-	only_for_admin()
+	only_for_managers()
 	frappe.delete_doc("Wikify Filter", name)
 
 

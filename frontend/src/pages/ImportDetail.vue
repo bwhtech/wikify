@@ -292,7 +292,9 @@ onUnmounted(() => {
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
 					<Button
-						v-if="status === 'In Review' && canWrite"
+						v-if="
+							status === 'In Review' && canWrite && review.data?.read_only === false
+						"
 						variant="solid"
 						label="Publish"
 						:loading="publishCall.loading"

@@ -12,16 +12,30 @@ from frappe.model.document import Document
 from frappe.utils.file_manager import save_file
 from PIL import Image
 
+from wikify.api.permission import assert_readable_file
 from wikify.categories import project_defaults
 
 RUNNING_STATUSES = ("Processing",)
 THUMBNAIL_WIDTH = 480
+# The jobs trust these, and even delete the Source Document they point at.
+PIPELINE_FIELDS = ("pdf", "status", "source_document", "wiki_space")
 
 
 class WikifyImport(Document):
 	def before_insert(self) -> None:
 		own = {row.filter for row in self.categories}
 		self.extend("categories", [row for row in project_defaults(self.project) if row.filter not in own])
+
+	def validate(self) -> None:
+		if self.flags.ignore_permissions or "System Manager" in frappe.get_roles():
+			return
+		if self.is_new():
+			assert_readable_file(self.pdf)
+		before = self.get_doc_before_save() or frappe._dict(pdf=self.pdf, status="Processing")
+		if any((self.get(field) or None) != (before.get(field) or None) for field in PIPELINE_FIELDS):
+			frappe.throw(
+				_("The PDF, status and wiki of a document cannot be changed here."), frappe.PermissionError
+			)
 
 	def after_insert(self) -> None:
 		update_import_count(self.project)

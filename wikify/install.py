@@ -17,7 +17,6 @@ def before_install() -> None:
 
 
 def after_install() -> None:
-	ensure_roles()
 	add_wiki_title_customizations()
 	seed_filters()
 

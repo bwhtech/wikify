@@ -4,6 +4,7 @@ import { Button, dialog, Dropdown, Spinner, Textarea } from "frappe-ui";
 import MarkdownPreview from "@/components/MarkdownPreview.vue";
 import { useAgentChat } from "@/composables/useAgentChat";
 import { agentPanel } from "@/data/agentPanel";
+import { canWriteImport } from "@/data/permissions";
 
 const props = defineProps({
 	open: { type: Boolean, default: false },
@@ -227,10 +228,19 @@ function onKeydown(e) {
 				class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-ink-gray-5"
 			>
 				<span class="lucide-sparkles size-7" aria-hidden="true" />
-				<p class="text-base text-ink-gray-7">Ask about pages, tags, or bulk edits</p>
-				<p class="text-sm">
+				<p class="text-base text-ink-gray-7">
+					{{
+						canWriteImport()
+							? "Ask about pages, tags, or bulk edits"
+							: "Ask about pages and tags"
+					}}
+				</p>
+				<p v-if="canWriteImport()" class="text-sm">
 					Try: “Merge Hostel Rules and Dorm Policy into Hostel” or “Add the Fees tag to
 					these pages”.
+				</p>
+				<p v-else class="text-sm">
+					Try: “Which pages mention hostel fees?” or “Summarise this page”.
 				</p>
 			</div>
 

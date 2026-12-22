@@ -462,7 +462,7 @@ const rowFocus =
 					<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
 						{{ issue.title }}
 					</span>
-					<template v-if="issue.fixable">
+					<template v-if="issue.fixable && !readOnly">
 						<span
 							class="lucide-wand-sparkles size-3.5 shrink-0 text-ink-gray-5"
 							aria-hidden="true"

@@ -14,7 +14,12 @@ from wikify import categories
 from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
 from wikify.api import wiki as wiki_api
-from wikify.api.permission import assert_readable, can_read_wiki_page
+from wikify.api.permission import (
+	assert_readable,
+	can_edit_wiki_space,
+	can_read_wiki_page,
+	can_read_wiki_space,
+)
 from wikify.engine import store
 
 BODY_LIMIT = 6000
@@ -60,7 +65,7 @@ def import_of_page(wiki_document: str):
 	if not name:
 		raise Refused(_("Page {0} is not in a Wikify draft wiki.").format(wiki_document))
 	imp = frappe.get_doc("Wikify Import", name)
-	if not frappe.has_permission("Wikify Import", "write", doc=imp):
+	if not (frappe.has_permission("Wikify Import", "write", doc=imp) and can_edit_wiki_space(space)):
 		raise Refused(_("You cannot change this wiki."))
 	if imp.status != "In Review":
 		raise Refused(_("This wiki is {0}. Only a draft in review can be changed here.").format(imp.status))
@@ -91,6 +96,8 @@ def render_wiki_tree(source_document: str) -> str:
 	root = space and frappe.db.get_value("Wiki Space", space, "root_group")
 	if not root:
 		return _("Document {0} has no draft wiki yet.").format(source_document)
+	if not can_read_wiki_space(space):
+		return _("You are not allowed to read this wiki.")
 	docs = frappe.get_all(
 		"Wiki Document",
 		filters={"name": ["in", get_descendants_of("Wiki Document", root, ignore_permissions=True) or [""]]},
@@ -402,7 +409,7 @@ def _move_wiki_page(ctx: Ctx, args: dict) -> str:
 	index = args.get("index")
 	index = len(siblings) if index is None else max(0, min(int(index), len(siblings)))
 	siblings.insert(index, name)
-	wiki_api.reorder_draft_wiki_document(name, parent, index, siblings)
+	wiki_api.reorder_draft_wiki_document(name, parent, siblings)
 	title, parent_title = (frappe.db.get_value("Wiki Document", n, "title") for n in (name, parent))
 	record(imp, f"Moved '{title}' under '{parent_title}'", name)
 	return _("Moved '{0}' under '{1}' at position {2}.").format(title, parent_title, index + 1)
