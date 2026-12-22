@@ -2,7 +2,10 @@
 import { reactive } from "vue";
 import { Button, LoadingIndicator, Progress, dayjs, dayjsLocal } from "frappe-ui";
 import StepDetail from "@/components/activity/StepDetail.vue";
+import { canWriteImport } from "@/data/permissions";
 import { duration } from "@/utils/format";
+
+const canWrite = canWriteImport();
 
 defineProps({ runs: { type: Array, required: true } });
 const emit = defineEmits(["show-raw", "retry", "open-page"]);
@@ -150,7 +153,7 @@ function progressText(step) {
 
 						<div v-if="step.status === 'error'" class="flex gap-2 px-2 pt-1 pb-2">
 							<Button
-								v-if="step.retry"
+								v-if="step.retry && canWrite"
 								variant="solid"
 								size="sm"
 								icon-left="lucide-rotate-ccw"

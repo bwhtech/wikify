@@ -2,8 +2,12 @@
 # See license.txt
 
 import frappe
+from frappe import _
 from frappe.core.api.file import get_max_file_size
 from frappe.utils import get_system_timezone
+
+from wikify.api.permission import has_app_permission
+from wikify.roles import is_wikify_admin
 
 no_cache = 1
 
@@ -12,11 +16,15 @@ def get_context(context):
 	"""Server-side gate + boot payload for the Wikify SPA.
 
 	Guests are bounced to the login screen (with a redirect back to /wikify);
-	authenticated users get the boot dict that main.js reads off `window`.
+	authenticated users without Wikify access get 403; permitted users get the
+	boot dict that main.js reads off `window`.
 	"""
 	if frappe.session.user == "Guest":
 		frappe.local.flags.redirect_location = "/login?redirect-to=/wikify"
 		raise frappe.Redirect
+
+	if not has_app_permission():
+		frappe.throw(_("You do not have permission to access Wikify."), frappe.PermissionError)
 
 	csrf_token = frappe.sessions.get_csrf_token()
 	frappe.db.commit()
@@ -36,6 +44,13 @@ def get_context_for_dev():
 
 
 def get_boot():
+	roles = set(frappe.get_roles())
+	admin = is_wikify_admin()
+	user_type = (
+		"System User"
+		if frappe.session.user == "Administrator"
+		else frappe.db.get_value("User", frappe.session.user, "user_type")
+	)
 	return frappe._dict(
 		{
 			"frappe_version": frappe.__version__,
@@ -45,6 +60,18 @@ def get_boot():
 			"max_file_size": get_max_file_size(),
 			"system_timezone": get_system_timezone(),
 			"developer_mode": bool(frappe.conf.developer_mode),
-			"is_system_manager": "System Manager" in frappe.get_roles(),
+			"is_system_manager": "System Manager" in roles,
+			"is_wikify_admin": admin,
+			"has_desk_access": user_type == "System User",
+			"permissions": {
+				"can_create_project": bool(frappe.has_permission("Wikify Project", "create")),
+				"can_write_project": bool(frappe.has_permission("Wikify Project", "write")),
+				"can_delete_project": bool(frappe.has_permission("Wikify Project", "delete")),
+				"can_create_import": bool(frappe.has_permission("Wikify Import", "create")),
+				"can_write_import": bool(frappe.has_permission("Wikify Import", "write")),
+				"can_delete_import": bool(frappe.has_permission("Wikify Import", "delete")),
+				"can_manage_settings": bool(frappe.has_permission("Wikify Settings", "write")),
+				"can_manage_filters": admin,
+			},
 		}
 	)

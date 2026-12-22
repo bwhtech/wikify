@@ -10,6 +10,7 @@ import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
+import { canCreateImport, canWriteProject } from "@/data/permissions";
 
 const props = defineProps({
 	name: { type: String, required: true },
@@ -36,6 +37,8 @@ watch(
 
 const route = useRoute();
 const router = useRouter();
+const canUpload = canCreateImport();
+const canEditProject = canWriteProject();
 const showNewImport = ref(false);
 const showSettings = ref(false);
 
@@ -44,8 +47,8 @@ watch(
 	() => [route.query.upload, route.query.settings],
 	([upload, settings]) => {
 		if (!upload && !settings) return;
-		if (upload) showNewImport.value = true;
-		if (settings) showSettings.value = true;
+		if (upload && canUpload) showNewImport.value = true;
+		if (settings && canEditProject) showSettings.value = true;
 		const { upload: _upload, settings: _settings, ...query } = route.query;
 		router.replace({ query });
 	},
@@ -71,14 +74,19 @@ watch(
 				</nav>
 			</div>
 			<template #actions>
-				<div class="flex shrink-0 items-center gap-2 pl-2">
+				<div
+					v-if="canUpload || canEditProject"
+					class="flex shrink-0 items-center gap-2 pl-2"
+				>
 					<Button
+						v-if="canUpload"
 						variant="solid"
 						theme="gray"
 						v-bind="actionButtonProps(isMobile, 'lucide-plus', 'New Document')"
 						@click="showNewImport = true"
 					/>
 					<Button
+						v-if="canEditProject"
 						variant="ghost"
 						icon="lucide-settings"
 						label="Project settings"
@@ -90,11 +98,13 @@ watch(
 
 		<ImportList :project="name" />
 
-		<NewImportDialog v-model:open="showNewImport" :project="name" />
+		<NewImportDialog v-if="canUpload" v-model:open="showNewImport" :project="name" />
 		<ProjectSettingsDialog
+			v-if="canEditProject"
 			v-model:open="showSettings"
 			:name="name"
 			@saved="project.reload()"
+			@deleted="router.replace({ name: 'Projects' })"
 		/>
 	</div>
 </template>

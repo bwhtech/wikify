@@ -17,7 +17,7 @@ from frappe import _
 from wikify.agent import llm, session
 from wikify.agent.context import Ctx, resolve_attachments
 from wikify.agent.prompts import system_prompt
-from wikify.agent.registry import build_default_registry
+from wikify.agent.registry import build_registry_for_user
 
 MAX_ROUNDS = 25
 
@@ -103,7 +103,8 @@ class AgentRunner:
 		project = self.resolved.project or self.doc.project
 		source_document = self.resolved.source_document or self.doc.source_document
 		self.model = self.doc.model or llm.resolve_model(project=project)
-		self.registry = build_default_registry()
+		self.registry = build_registry_for_user(user, project=project, source_document=source_document)
+		self.read_only = not any(tool.mutates for tool in self.registry.values())
 		# No-op guard bookkeeping: did any mutating tool actually run this turn, and have
 		# we already spent the single corrective round?
 		self._turn_mutated = False
@@ -393,7 +394,10 @@ class AgentRunner:
 		if not project_context and self.doc.project:
 			project_context = frappe.db.get_value("Wikify Project", self.doc.project, "context_prompt") or ""
 		messages: list[dict] = [
-			{"role": "system", "content": self._cacheable(system_prompt(project_context))}
+			{
+				"role": "system",
+				"content": self._cacheable(system_prompt(project_context, read_only=self.read_only)),
+			}
 		]
 		if self.resolved.block:
 			# A second system message carries the bounded attachment context for this turn.

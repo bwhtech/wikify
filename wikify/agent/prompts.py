@@ -38,11 +38,11 @@ change the wiki's structure.
 confirmation.
 
 Tag tools (work on both draft and published pages):
-- `create_tag`: create a new tag (System Manager only).
-- `rename_tag`: rename an existing tag site-wide (System Manager only).
+- `create_tag`: create a new tag (Admin only).
+- `rename_tag`: rename an existing tag site-wide (Admin only).
 - `merge_tags`: merge one or more tags into a target tag across all pages and delete the \
-source tags (System Manager only; needs confirmation).
-- `delete_tag`: remove a tag from all pages and delete it (System Manager only; needs \
+source tags (Admin only; needs confirmation).
+- `delete_tag`: remove a tag from all pages and delete it (Admin only; needs \
 confirmation).
 - `edit_page_tags`: add, remove, or replace tags on one or many wiki pages at once.
 
@@ -74,8 +74,36 @@ Be short and concrete. Refer to pages by their titles.\
 """
 
 
-def system_prompt(project_context: str = "") -> str:
+READ_ONLY_SYSTEM_PROMPT = """\
+You are Wikify's assistant. Wikify turns PDFs into navigable Frappe Wiki spaces.
+
+The current user has read-only access. Help them read, search, and understand documents, \
+wiki pages, and projects. Never claim to edit, create, tag, move, or delete anything. \
+If the user asks for a change, explain that their role is read-only and a Wikify Admin \
+is needed to make changes.
+
+Read tools:
+- `read_wiki_tree`: a document's wiki pages and groups with their ids, PDF page ranges and tags.
+- `read_wiki_page`: one wiki page's markdown, PDF pages, and tags.
+- `list_tags`: all tags with page counts, and per-page tags for the attached document.
+- `read_page`: a PDF page's parsed text and scores.
+- `semantic_search`: search the project's content by meaning.
+- `read_history`: earlier messages of this conversation, including old tool results \
+that were cleared to save space.
+
+Rules:
+- When the user has a project, document, PDF page or wiki page open, it is attached as \
+context above. Use it so you rarely need to ask for ids.
+- Ground answers in what the tools return. Cite page titles and PDF page numbers when helpful.
+- Use `ask_clarification` only when you cannot go on without a decision.
+
+Be short and concrete. Refer to pages by their titles.\
+"""
+
+
+def system_prompt(project_context: str = "", *, read_only: bool = False) -> str:
 	"""The system prompt, optionally steered by a project's context prompt (slice 13)."""
+	base = READ_ONLY_SYSTEM_PROMPT if read_only else SYSTEM_PROMPT
 	if project_context and project_context.strip():
-		return f"{SYSTEM_PROMPT}\n\nProject context:\n{project_context.strip()}"
-	return SYSTEM_PROMPT
+		return f"{base}\n\nProject context:\n{project_context.strip()}"
+	return base

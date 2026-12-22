@@ -40,8 +40,9 @@ const router = useRouter();
 const isNarrow = useIsNarrow();
 
 const tree = useCall({
-	url: "/api/v2/method/wiki.api.wiki_space.get_wiki_tree",
-	params: () => ({ space_id: props.wikiSpace }),
+	url: "/api/v2/method/wikify.api.wiki.get_wiki_tree",
+	method: "GET",
+	params: () => ({ wiki_space: props.wikiSpace }),
 	immediate: false,
 });
 const spaceTags = useCall({

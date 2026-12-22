@@ -55,9 +55,9 @@ def set_defaults(project: str, defaults: dict[str, list[str]] | None) -> None:
 		categories.set_values(project, filter_name, values, categories.PROJECT)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def list_projects() -> list[dict]:
-	return frappe.get_all(
+	return frappe.get_list(
 		"Wikify Project",
 		fields=[
 			"name",
@@ -67,4 +67,5 @@ def list_projects() -> list[dict]:
 			"import_count",
 		],
 		order_by="project_name asc",
+		limit_page_length=0,
 	)

@@ -18,7 +18,7 @@ def get_review(import_name: str) -> dict:
 	imp = _get_import(import_name, "read")
 	return {
 		**ReviewQueue(imp.source_document).overview(),
-		"read_only": imp.status != "In Review",
+		"read_only": imp.status != "In Review" or not imp.has_permission("write"),
 		"fixing": is_job_enqueued(fix_all_job_id(import_name)),
 	}
 
@@ -34,7 +34,7 @@ def get_issue(import_name: str, issue_id: str) -> dict:
 	)
 	return {
 		**detail,
-		"read_only": imp.status != "In Review",
+		"read_only": imp.status != "In Review" or not imp.has_permission("write"),
 		"reading": reading,
 		"asking": is_job_enqueued(ask_job_id(imp.source_document, issue_id)),
 		"regions": _regions(imp.source_document, detail),

@@ -48,12 +48,14 @@ def _enqueue_parse(import_name: str) -> None:
 
 @frappe.whitelist(methods=["POST"])
 def start_import(pdf_file_url: str, title: str, project: str) -> str:
+	frappe.has_permission("Wikify Import", "create", throw=True)
 	assert_readable_file(pdf_file_url)
 	return _create_import(pdf_file_url, title, project)
 
 
 @frappe.whitelist(methods=["POST"])
 def start_imports(files: list[dict] | str, project: str) -> list[str]:
+	frappe.has_permission("Wikify Import", "create", throw=True)
 	if isinstance(files, str):
 		files = frappe.parse_json(files)
 	if not files:
@@ -100,7 +102,7 @@ def retry(import_name: str) -> str:
 @frappe.whitelist(methods=["POST"])
 def check_stalled(import_name: str) -> bool:
 	"""Mark the import failed if its job is gone. The page calls this when it opens."""
-	frappe.get_doc("Wikify Import", import_name).check_permission("read")
+	frappe.get_doc("Wikify Import", import_name).check_permission("write")
 	return stalled.check_import(import_name)
 
 

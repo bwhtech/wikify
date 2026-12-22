@@ -1,6 +1,9 @@
 <script setup>
 import { computed } from "vue";
 import { Alert, Button, LoadingIndicator, Progress } from "frappe-ui";
+import { canWriteImport } from "@/data/permissions";
+
+const canWrite = canWriteImport();
 
 const props = defineProps({
 	imp: { type: Object, required: true },
@@ -43,6 +46,7 @@ const failure = computed(() => {
 			<template #footer>
 				<div class="mt-3 flex gap-2">
 					<Button
+						v-if="canWrite"
 						variant="solid"
 						size="sm"
 						icon-left="lucide-rotate-ccw"

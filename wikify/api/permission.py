@@ -4,6 +4,25 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from wiki.permissions import can_read_space
+
+
+def can_read_wiki_space(wiki_space: str) -> bool:
+	"""Readable through the Wiki app's own roles, or through a Wikify Import that built the space.
+	Role restrictions set on the space apply either way."""
+	if frappe.has_permission("Wiki Space", "read", doc=wiki_space):
+		return True
+	return can_read_space(wiki_space) and bool(
+		frappe.has_permission("Wikify Import", "read")
+		and frappe.get_list("Wikify Import", filters={"wiki_space": wiki_space}, limit=1)
+	)
+
+
+def can_read_wiki_page(wiki_document: str) -> bool:
+	if frappe.has_permission("Wiki Document", "read", doc=wiki_document):
+		return True
+	wiki_space = frappe.db.get_value("Wiki Document", wiki_document, "wiki_space")
+	return bool(wiki_space) and can_read_wiki_space(wiki_space)
 
 
 def readable_projects() -> list[str]:
@@ -37,3 +56,8 @@ def has_app_permission() -> bool:
 		return True
 
 	return bool(frappe.has_permission("Wikify Import", ptype="read"))
+
+
+def assert_app_permission() -> None:
+	if not has_app_permission():
+		frappe.throw(_("You do not have permission to access Wikify."), frappe.PermissionError)

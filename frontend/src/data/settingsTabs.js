@@ -1,3 +1,5 @@
+import { canManageFilters, canManageSettings } from "@/data/permissions";
+
 export const SETTINGS_TABS = [
 	{ value: "openrouter", label: "OpenRouter", icon: "lucide-key-round" },
 	{ value: "models", label: "Models", icon: "lucide-cpu" },
@@ -7,5 +9,6 @@ export const SETTINGS_TABS = [
 
 // A function, because the dev server sets the boot values on `window` after imports run.
 export function visibleSettingsTabs() {
-	return SETTINGS_TABS.filter((tab) => !tab.adminOnly || window.is_system_manager);
+	if (!canManageSettings()) return [];
+	return SETTINGS_TABS.filter((tab) => !tab.adminOnly || canManageFilters());
 }

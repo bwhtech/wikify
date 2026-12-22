@@ -6,6 +6,10 @@ import { usePdfUpload } from "@/composables/usePdfUpload";
 import UploadQueue from "@/components/UploadQueue.vue";
 import { displayStatus, isActive, statusTheme } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
+import { canCreateImport, canDeleteImport } from "@/data/permissions";
+
+const canUpload = canCreateImport();
+const canDelete = canDeleteImport();
 
 // Project-scoped document cards, embedded in ProjectDetail. The header + New Document
 // button live in the parent; this owns the list body, its empty state, and realtime.
@@ -62,17 +66,18 @@ function hasFiles(e) {
 }
 
 function onDragEnter(e) {
-	if (!hasFiles(e)) return;
+	if (!canUpload || !hasFiles(e)) return;
 	dragDepth.value += 1;
 }
 
 function onDragLeave() {
+	if (!canUpload) return;
 	dragDepth.value = Math.max(0, dragDepth.value - 1);
 }
 
 async function onDrop(e) {
 	dragDepth.value = 0;
-	if (!hasFiles(e)) return;
+	if (!canUpload || !hasFiles(e)) return;
 	if (!addFiles(e.dataTransfer.files)) return;
 	// The project comes from the route, so there's nothing to ask — upload and go.
 	const names = await uploadAndStart(props.project);
@@ -232,7 +237,11 @@ function actions(row) {
 					</div>
 				</RouterLink>
 				<!-- A running job is still writing this document's rows; the server refuses the delete. -->
-				<Dropdown v-if="!isActive(row.status)" :options="actions(row)" placement="right">
+				<Dropdown
+					v-if="canDelete && !isActive(row.status)"
+					:options="actions(row)"
+					placement="right"
+				>
 					<button
 						class="absolute top-2 right-2 rounded bg-surface-white p-1 text-ink-gray-6 shadow-sm hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
 						aria-label="Document actions"

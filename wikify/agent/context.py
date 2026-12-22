@@ -4,6 +4,9 @@ from dataclasses import dataclass, field
 
 import frappe
 
+from wikify.api.permission import can_read_wiki_page
+from wikify.roles import is_wikify_admin
+
 _BODY_LIMIT = 4000
 
 
@@ -69,6 +72,7 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 	if not attachments:
 		return resolved
 
+	attachments = [att for att in attachments if _is_readable(att)]
 	sections: list[str] = []
 
 	wiki_page_names = [
@@ -129,6 +133,13 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 	return resolved
 
 
+def _is_readable(attachment: dict) -> bool:
+	name = attachment.get("name")
+	if attachment.get("type") != "wiki_page" or not name or not frappe.db.exists("Wiki Document", name):
+		return True
+	return can_read_wiki_page(name)
+
+
 def _render_project(name: str) -> str:
 	row = frappe.db.get_value("Wikify Project", name, ["project_name", "description"], as_dict=True)
 	if not row:
@@ -184,10 +195,13 @@ def _render_selected_wiki_pages(names: list[str]) -> tuple[str, str | None]:
 	if not docs:
 		return "", None
 	tag_map = _tag_labels_for_wiki_docs([n for n in unique if n in docs and not docs[n].is_group])
-	hint = (
-		"Use `read_wiki_page` to read any page's full text, or act on all of them directly with "
-		"`edit_page_tags`, `bulk_edit_wiki_pages`, `bulk_move_wiki_pages`, or `bulk_delete_wiki_pages`."
-	)
+	if is_wikify_admin():
+		hint = (
+			"Use `read_wiki_page` to read any page's full text, or act on all of them directly with "
+			"`edit_page_tags`, `bulk_edit_wiki_pages`, `bulk_move_wiki_pages`, or `bulk_delete_wiki_pages`."
+		)
+	else:
+		hint = "Use `read_wiki_page` to read any page's full text."
 	lines = [f"## Selected wiki pages ({len(docs)})", hint]
 	first_sd: str | None = None
 	for name in unique:

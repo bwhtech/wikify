@@ -9,12 +9,11 @@ from wikify import categories
 from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
 from wikify.api import categories as categories_api
-
-ADMIN_ROLE = "System Manager"
+from wikify.roles import is_wikify_admin
 
 
 def _is_admin() -> bool:
-	return ADMIN_ROLE in frappe.get_roles()
+	return is_wikify_admin()
 
 
 def _resolve_filter(explicit: str | None) -> tuple[str | None, str | None]:
@@ -156,7 +155,7 @@ def _document_tag_breakdown(source_document: str, filter_name: str, labels: dict
 
 def _create_tag(ctx: Ctx, args: dict) -> str:
 	if not _is_admin():
-		return _("Only a System Manager can create new tags.")
+		return _("Only a Wikify Admin or System Manager can create new tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -172,7 +171,7 @@ def _create_tag(ctx: Ctx, args: dict) -> str:
 
 def _rename_tag(ctx: Ctx, args: dict) -> str:
 	if not _is_admin():
-		return _("Only a System Manager can rename tags.")
+		return _("Only a Wikify Admin or System Manager can rename tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -222,7 +221,7 @@ def _ensure_merge_target(filter_name: str, into_token: str) -> tuple[frappe._dic
 
 def _merge_tags(ctx: Ctx, args: dict) -> str:
 	if not _is_admin():
-		return _("Only a System Manager can merge tags.")
+		return _("Only a Wikify Admin or System Manager can merge tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -258,7 +257,7 @@ def _merge_tags(ctx: Ctx, args: dict) -> str:
 
 def _delete_tag(ctx: Ctx, args: dict) -> str:
 	if not _is_admin():
-		return _("Only a System Manager can delete tags.")
+		return _("Only a Wikify Admin or System Manager can delete tags.")
 	filter_name, error = _resolve_filter(args.get("filter"))
 	if error:
 		return error
@@ -296,7 +295,9 @@ def _resolve_tag_tokens(
 			return (
 				[],
 				[],
-				_("Tag '{0}' does not exist, and only a System Manager can create new tags.").format(token),
+				_(
+					"Tag '{0}' does not exist, and only a Wikify Admin or System Manager can create new tags."
+				).format(token),
 			)
 		else:
 			return [], [], _("Tag '{0}' not found under {1}.").format(token, filter_name)
@@ -425,7 +426,7 @@ TOOLS = [
 	Tool(
 		name="create_tag",
 		side="server",
-		description="Create a new tag under the Tags filter (or another filter). System Manager only.",
+		description="Create a new tag under the Tags filter (or another filter). Admin only.",
 		parameters={
 			"type": "object",
 			"properties": {
@@ -442,7 +443,7 @@ TOOLS = [
 		side="server",
 		description=(  # nosemgrep
 			"Rename an existing tag site-wide, updating every page that uses it. "
-			"Pass either the tag's current label or id. System Manager only."
+			"Pass either the tag's current label or id. Admin only."
 		),
 		parameters={
 			"type": "object",
@@ -462,7 +463,7 @@ TOOLS = [
 		description=(  # nosemgrep
 			"Merge one or more source tags into a target tag across all pages, then delete the "
 			"source tags. If the target tag does not exist yet, it is created automatically. "
-			"System Manager only; requires user confirmation."
+			"Admin only; requires user confirmation."
 		),
 		parameters={
 			"type": "object",
@@ -487,7 +488,7 @@ TOOLS = [
 		side="server",
 		description=(  # nosemgrep
 			"Remove a tag from every page and delete it. Pages stay intact. "
-			"System Manager only; requires user confirmation."
+			"Admin only; requires user confirmation."
 		),
 		parameters={
 			"type": "object",
@@ -535,7 +536,7 @@ TOOLS = [
 				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
 				"create_missing": {
 					"type": "boolean",
-					"description": "Create unknown tags automatically when System Manager (default true).",
+					"description": "Create unknown tags automatically when an admin (default true).",
 				},
 			},
 			"required": ["wiki_documents"],

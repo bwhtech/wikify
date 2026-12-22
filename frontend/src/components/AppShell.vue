@@ -25,6 +25,7 @@ import CommandPalette from "@/components/CommandPalette.vue";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { DESTINATIONS } from "@/data/navigation";
+import { canManageSettings, hasDeskAccess } from "@/data/permissions";
 import { openSettings, visibleRoute } from "@/data/settingsRoute";
 import { useSocket } from "@/socket";
 
@@ -44,7 +45,7 @@ const DESK = {
 // The other Frappe apps this user can open, like the switcher in Helpdesk and Builder.
 const apps = useCall({ url: "/api/v2/method/frappe.apps.get_apps", method: "GET" });
 const otherApps = computed(() => [
-	DESK,
+	...(hasDeskAccess() ? [DESK] : []),
 	...(apps.data || []).filter((app) => app.name !== "wikify"),
 ]);
 
@@ -56,20 +57,28 @@ const checkMark = ({ selected }) =>
 	selected ? h("span", { class: "lucide-check size-4 shrink-0 text-ink-gray-7" }) : null;
 
 const menuItems = computed(() => [
-	{
-		label: "Apps",
-		icon: "lucide-layout-grid",
-		submenu: otherApps.value.map((app) => ({
-			label: app.title,
-			icon: appLogo(app.logo),
-			onClick: () => window.location.assign(app.route),
-		})),
-	},
-	{
-		label: "Settings",
-		icon: "lucide-settings",
-		onClick: () => openSettings(),
-	},
+	...(otherApps.value.length
+		? [
+				{
+					label: "Apps",
+					icon: "lucide-layout-grid",
+					submenu: otherApps.value.map((app) => ({
+						label: app.title,
+						icon: appLogo(app.logo),
+						onClick: () => window.location.assign(app.route),
+					})),
+				},
+		  ]
+		: []),
+	...(canManageSettings()
+		? [
+				{
+					label: "Settings",
+					icon: "lucide-settings",
+					onClick: () => openSettings(),
+				},
+		  ]
+		: []),
 	{
 		label: "Theme",
 		icon: resolvedTheme.value === "dark" ? "lucide-moon" : "lucide-sun",
@@ -278,7 +287,7 @@ onUnmounted(() => {
 			<AgentChatPanel v-model:open="agentPanel.open" docked />
 		</div>
 
-		<AppSettingsDialog />
+		<AppSettingsDialog v-if="canManageSettings()" />
 		<CommandPalette
 			v-if="!isMobile"
 			v-model:open="paletteOpen"

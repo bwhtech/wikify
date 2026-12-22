@@ -13,11 +13,13 @@ import HomeRollupList from "@/components/home/HomeRollupList.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { clear as clearAgentContext } from "@/data/agentContext";
+import { canCreateImport } from "@/data/permissions";
 import { useSocket } from "@/socket";
 
 const route = useRoute();
 const router = useRouter();
 const isMobile = useIsMobile();
+const canUpload = canCreateImport();
 const showUpload = ref(false);
 const view = useStorage("wikify.home.view", "list");
 const VIEWS = [
@@ -346,7 +348,7 @@ function clearAll() {
 						</template>
 					</TextInput>
 					<Button
-						v-if="!noPagesYet"
+						v-if="!noPagesYet && canUpload"
 						variant="solid"
 						theme="gray"
 						v-bind="actionButtonProps(isMobile, 'lucide-upload', 'Upload PDF')"
@@ -375,9 +377,14 @@ function clearAll() {
 			<span class="lucide-library size-6 text-ink-gray-4" aria-hidden="true" />
 			<h2 class="mt-3 text-base-semibold text-ink-gray-8">No wiki pages yet</h2>
 			<p class="mt-1 max-w-xs text-balance text-p-sm text-ink-gray-5">
-				Upload a PDF. Wikify turns it into a wiki.
+				{{
+					canUpload
+						? "Upload a PDF. Wikify turns it into a wiki."
+						: "Published wiki pages will appear here."
+				}}
 			</p>
 			<Button
+				v-if="canUpload"
 				variant="solid"
 				theme="gray"
 				class="mt-4"
@@ -516,6 +523,6 @@ function clearAll() {
 			</div>
 		</div>
 
-		<NewImportDialog v-model:open="showUpload" />
+		<NewImportDialog v-if="canUpload" v-model:open="showUpload" />
 	</div>
 </template>

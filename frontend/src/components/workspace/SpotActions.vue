@@ -289,7 +289,13 @@ function attachAgentContext(found) {
 					aria-hidden="true"
 				/>
 				<p class="min-w-0 flex-1 truncate text-sm text-ink-gray-7">{{ settledText }}</p>
-				<Button size="sm" label="Reopen" :loading="reopenCall.loading" @click="reopen" />
+				<Button
+					v-if="!issue.read_only"
+					size="sm"
+					label="Reopen"
+					:loading="reopenCall.loading"
+					@click="reopen"
+				/>
 			</div>
 		</div>
 	</div>

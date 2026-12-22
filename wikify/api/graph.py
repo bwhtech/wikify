@@ -3,6 +3,8 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from wikify.api.permission import assert_readable
+
 
 def _document_graph(source_document: str) -> tuple[list[dict], list[dict]]:
 	sd = frappe.db.get_value("Source Document", source_document, ["title", "page_count"], as_dict=True)
@@ -69,8 +71,12 @@ def _document_graph(source_document: str) -> tuple[list[dict], list[dict]]:
 	return nodes, edges
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_document_graph(source_document: str) -> dict:
+	if not frappe.db.exists("Source Document", source_document):
+		frappe.throw(_("Source Document {0} not found.").format(source_document))
+	frappe.has_permission("Source Document", "read", doc=source_document, throw=True)
+	assert_readable(None, source_document)
 	nodes, edges = _document_graph(source_document)
 	return {
 		"nodes": nodes,
@@ -79,10 +85,12 @@ def get_document_graph(source_document: str) -> dict:
 	}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_project_graph(project: str) -> dict:
 	if not frappe.db.exists("Wikify Project", project):
 		frappe.throw(_("Project {0} not found.").format(project))
+	frappe.has_permission("Wikify Project", "read", doc=project, throw=True)
+	assert_readable(project)
 	docs = frappe.get_all(
 		"Source Document", filters={"project": project}, pluck="name", order_by="creation asc"
 	)

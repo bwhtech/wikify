@@ -144,9 +144,10 @@
    "options": "Wikify Category Link"
   }
  ],
+ "image_field": "thumbnail",
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-10 00:00:00",
+ "modified": "2026-12-22 04:35:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Import",
@@ -164,12 +165,32 @@
    "role": "System Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Wikify Admin",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Wikify User",
+   "select": 1
   }
  ],
  "search_fields": "import_title,project_name",
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],
- "title_field": "import_title",
- "image_field": "thumbnail"
+ "title_field": "import_title"
 }

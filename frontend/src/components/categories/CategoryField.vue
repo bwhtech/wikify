@@ -2,6 +2,7 @@
 import { computed, ref, useId, watch } from "vue";
 import { Button, Combobox, MultiSelect } from "frappe-ui";
 import { sameValues } from "@/data/categoryFilters";
+import { canManageFilters } from "@/data/permissions";
 import { addValueLabel, promptCategoryValue } from "@/utils/addCategoryValue";
 
 const model = defineModel({ type: Array, default: () => [] });
@@ -15,7 +16,7 @@ const props = defineProps({
 const emit = defineEmits(["commit"]);
 
 const id = useId();
-const canAdd = Boolean(window.is_system_manager);
+const canAdd = canManageFilters();
 
 const emptyLabel = computed(() => props.filter.empty_label || "Not set");
 const options = computed(() =>
