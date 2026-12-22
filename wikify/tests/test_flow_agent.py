@@ -1,0 +1,193 @@
+# Copyright (c) 2026, BWH and contributors
+# For license information, please see license.txt
+"""Wikify's tools as Frappe Flow calls them: through its callback, as the owner of the chat."""
+
+from __future__ import annotations
+
+from unittest.mock import patch
+
+import frappe
+from frappe.flow.daemon.callback import tool_callback
+from frappe.flow.lib.agent import sync_agents
+from frappe.tests import IntegrationTestCase
+
+from wikify.agent import flow, registry
+from wikify.engine import generate_wiki, store
+from wikify.engine.loader.sectionizer import Section
+from wikify.roles import WIKIFY_MANAGER, WIKIFY_USER, ensure_roles
+from wikify.tests import _cleanup
+from wikify.tests._projects import make_project, make_user
+
+
+class TestFlowAgent(IntegrationTestCase):
+	def setUp(self):
+		ensure_roles()
+		self.addCleanup(frappe.set_user, "Administrator")
+		for doctype in ("Flow Agent", "Flow Model"):
+			frappe.db.delete(doctype, {"name": ["like", "%ikify%"]})
+		frappe.db.set_value("Flow Model", {"enabled": 1}, "enabled", 0)
+
+	def test_agent_waits_for_the_first_chat_model(self):
+		sync_agents()
+		self.assertFalse(frappe.db.exists("Flow Agent", flow.AGENT_NAME))
+
+		make_model("Wikify Embedder", embedding=1)
+		self.assertFalse(frappe.db.exists("Flow Agent", flow.AGENT_NAME))
+
+		model = make_model()
+		self.assertEqual(frappe.db.get_value("Flow Agent", flow.AGENT_NAME, "model"), model)
+
+	def test_every_tool_reaches_the_agent(self):
+		make_model()
+		expected = registry.build_default_registry().keys() - flow.WITHOUT_FLOW_TOOL
+		tools = frappe.get_doc("Flow Agent", flow.AGENT_NAME).client_tools()
+		self.assertEqual({tool.name for tool in tools}, {f"wikify__{name}" for name in expected})
+
+	def test_a_later_model_leaves_the_sites_choice_alone(self):
+		first = make_model()
+		make_model("Wikify Second")
+		self.assertEqual(frappe.db.get_value("Flow Agent", flow.AGENT_NAME, "model"), first)
+
+	def test_only_tools_that_need_the_user_ask(self):
+		asking = {tool.name for tool in flow.TOOLS if tool.needs_user}
+		self.assertEqual(
+			asking,
+			{
+				"rewrite_wiki_page_from_pdf",
+				"delete_wiki_page",
+				"bulk_delete_wiki_pages",
+				"merge_tags",
+				"delete_tag",
+				"save_project_rule",
+			},
+		)
+
+
+class TestFlowTools(IntegrationTestCase):
+	def setUp(self):
+		ensure_roles()
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.manager = make_role_user("wikify-flow-manager", WIKIFY_MANAGER)
+		self.reader = make_role_user("wikify-flow-reader", WIKIFY_USER)
+		self.outsider = make_role_user("wikify-flow-outsider")
+		if not frappe.db.exists("Flow Agent", flow.AGENT_NAME):
+			make_model()
+
+		self.document = self.make_draft_wiki()
+		self.page = frappe.db.get_value(
+			"Source Section", {"source_document": self.document, "title": "Leave"}, "wiki_document"
+		)
+
+	def make_draft_wiki(self) -> str:
+		document = (
+			frappe.get_doc({"doctype": "Source Document", "title": "Flow Handbook"})
+			.insert(ignore_permissions=True)
+			.name
+		)
+		self.addCleanup(_cleanup.delete_document, document)
+		store.replace_sections(
+			document,
+			[
+				Section(
+					title="Leave",
+					level=1,
+					hierarchy_path=["Leave"],
+					page_start=1,
+					page_end=1,
+					markdown="Staff get 12 days.",
+				)
+			],
+		)
+		project = make_project("Flow Test")
+		self.addCleanup(_cleanup.delete_project, project)
+		frappe.get_doc(
+			{
+				"doctype": "Wikify Import",
+				"import_title": "Flow Handbook",
+				"project": project,
+				"pdf": "/files/flow.pdf",
+				"status": "In Review",
+				"source_document": document,
+			}
+		).insert(ignore_permissions=True)
+		space = generate_wiki(
+			document,
+			new_space={"space_name": "Flow Test", "route": f"flow-test-{frappe.generate_hash(length=8)}"},
+		)["space"]
+		self.addCleanup(_cleanup.delete_wiki_space, space)
+		frappe.db.set_value("Wikify Import", {"source_document": document}, "wiki_space", space)
+		return document
+
+	def call(self, user: str, tool: str, args: dict, mode: str = "execute") -> dict:
+		session = frappe.get_doc({"doctype": "Flow Session", "agent": flow.AGENT_NAME, "title": "Test"})
+		session.insert(ignore_permissions=True)
+		session.db_set("owner", user)
+		# A failed call rolls back its request and Logs commits; both would end this test's transaction.
+		with patch.object(frappe.db, "rollback"), patch.object(frappe.db, "commit"):
+			return tool_callback(session.name, f"wikify__{tool}", args, mode)
+
+	def content(self) -> str:
+		return frappe.db.get_value("Wiki Document", self.page, "content")
+
+	def test_reader_reads_the_draft(self):
+		tree = self.call(self.reader, "read_wiki_tree", {"source_document": self.document})
+		self.assertFalse(tree["is_error"], tree)
+		self.assertIn(self.page, tree["content"])
+
+	def test_manager_edit_is_applied_and_undoable(self):
+		edit = {"wiki_document": self.page, "find": "12 days", "replace": "15 days"}
+		result = self.call(self.manager, "edit_wiki_page", edit)
+		self.assertFalse(result["is_error"], result)
+		self.assertIn("15 days", self.content())
+		change = frappe.get_last_doc("Wikify Review Decision", {"source_document": self.document})
+		self.assertIn("12 days", change.content_before)
+		self.assertIn("15 days", change.content_after)
+
+	def test_reader_cannot_edit(self):
+		edit = {"wiki_document": self.page, "find": "12 days", "replace": "15 days"}
+		result = self.call(self.reader, "edit_wiki_page", edit)
+		self.assertTrue(result["is_error"])
+		self.assertIn("Your role cannot make this change", result["content"])
+		self.assertIn("12 days", self.content())
+
+	def test_delete_asks_the_user_but_never_the_reader(self):
+		page = {"wiki_document": self.page}
+		card = self.call(self.manager, "delete_wiki_page", page, mode="confirm")
+		self.assertTrue(card["needs_user"])
+		self.assertIn("cannot be undone", card["prompt"])
+
+		self.assertEqual(
+			self.call(self.reader, "delete_wiki_page", page, mode="confirm"),
+			{"requires_confirmation": False},
+		)
+		self.assertTrue(self.call(self.reader, "delete_wiki_page", page)["is_error"])
+		self.assertTrue(frappe.db.exists("Wiki Document", self.page))
+
+	def test_flow_access_alone_gives_no_wikify_access(self):
+		result = self.call(self.outsider, "list_tags", {})
+		self.assertTrue(result["is_error"])
+		self.assertIn("do not have access to Wikify", result["content"])
+
+
+def make_model(title: str = "Wikify Test Model", embedding: int = 0) -> str:
+	return (
+		frappe.get_doc(
+			{
+				"doctype": "Flow Model",
+				"title": title,
+				"model_id": "openai/gpt-4o-mini",
+				"enabled": 1,
+				"embedding": embedding,
+			}
+		)
+		.insert()
+		.name
+	)
+
+
+def make_role_user(prefix: str, *roles: str) -> str:
+	user = frappe.get_doc("User", make_user(f"{prefix}@example.com"))
+	user.set("roles", [])
+	user.save(ignore_permissions=True)
+	user.add_roles("Flow User", *roles)
+	return user.name

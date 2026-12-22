@@ -40,18 +40,13 @@ def build_registry_for_user(user: str | None = None) -> dict[str, Tool]:
 	Admins and managers get every tool. Read-only users (such as Wikify User) receive only
 	non-mutating read/query tools so the assistant cannot attempt edits or deletions.
 	"""
-	registry = build_default_registry()
-	if can_manage_wikify(user):
-		return registry
+	return {name: tool for name, tool in build_default_registry().items() if is_allowed(tool, user)}
 
-	can_write_document = frappe.has_permission("Wikify Import", "write", user=user)
-	can_write_project = frappe.has_permission("Wikify Project", "write", user=user)
-	return {
-		name: tool
-		for name, tool in registry.items()
-		if not tool.mutates
-		or (
-			name not in MANAGER_ONLY_TOOLS
-			and (can_write_project if name == "save_project_rule" else can_write_document)
-		)
-	}
+
+def is_allowed(tool: Tool, user: str | None = None) -> bool:
+	if not tool.mutates or can_manage_wikify(user):
+		return True
+	if tool.name in MANAGER_ONLY_TOOLS:
+		return False
+	doctype = "Wikify Project" if tool.name == "save_project_rule" else "Wikify Import"
+	return bool(frappe.has_permission(doctype, "write", user=user))

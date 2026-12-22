@@ -76,13 +76,13 @@ TOOLS = [
 	Tool(
 		name="read_page",
 		side="server",
-		description="Read a page's canonical markdown, verdict, and scores. Defaults to the attached document.",
+		description="Read a page's canonical markdown, verdict, and scores.",
 		parameters={
 			"type": "object",
 			"properties": {
 				"source_document": {
 					"type": "string",
-					"description": "Source Document name. Omit to use the attached document.",
+					"description": "The document's id.",
 				},
 				"page_no": {"type": "integer", "description": "1-based page number."},
 			},

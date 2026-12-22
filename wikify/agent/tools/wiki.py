@@ -536,15 +536,10 @@ TOOLS = [
 	Tool(
 		name="read_wiki_tree",
 		side="server",
-		description=(  # nosemgrep
-			"Read a document's draft wiki: every page and group with its id and PDF page range. "
-			"Defaults to the attached document."
-		),
+		description="Read a document's draft wiki: every page and group with its id and PDF page range.",
 		parameters={
 			"type": "object",
-			"properties": {
-				"source_document": {"type": "string", "description": "Omit to use the attached document."}
-			},
+			"properties": {"source_document": {"type": "string", "description": "The document's id."}},
 		},
 		handler=_read_wiki_tree,
 	),

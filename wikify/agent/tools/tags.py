@@ -402,7 +402,7 @@ TOOLS = [
 		side="server",
 		description=(  # nosemgrep
 			"List all tags (and page counts) under the page-level Tags filter, or another named "
-			"filter. When a document is attached, also shows each wiki page's current tags. "
+			"filter. With `source_document`, also shows each wiki page's current tags. "
 			"Pass `tag` to list all readable wiki pages carrying that tag."
 		),
 		parameters={
@@ -415,7 +415,7 @@ TOOLS = [
 				},
 				"source_document": {
 					"type": "string",
-					"description": "Optional document id to include per-page tags; defaults to attached document.",
+					"description": "Optional document id to include per-page tags.",
 				},
 			},
 		},
@@ -514,7 +514,7 @@ TOOLS = [
 				"wiki_documents": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "Wiki page ids from read_wiki_tree or attached context.",
+					"description": "Wiki page ids from read_wiki_tree.",
 				},
 				"add": {
 					"type": "array",

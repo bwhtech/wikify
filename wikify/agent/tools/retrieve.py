@@ -48,7 +48,7 @@ TOOLS = [
 		description=(
 			"Search the indexed wiki content by meaning and by keyword, returning ranked "
 			"excerpts with their section ids — follow up with read_wiki_page to read a hit in "
-			"full, then search again. Defaults to the attached project/document."
+			"full, then search again. Pass the project or document the user is in to stay inside it."
 		),
 		parameters={
 			"type": "object",

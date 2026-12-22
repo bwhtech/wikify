@@ -67,7 +67,7 @@ TOOLS = [
 			"properties": {
 				"project": {
 					"type": "string",
-					"description": "The project's name as shown in the attached context.",
+					"description": "The project's name or id.",
 				},
 				"rule": {
 					"type": "string",
