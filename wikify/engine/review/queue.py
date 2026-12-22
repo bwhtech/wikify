@@ -60,7 +60,8 @@ class ReviewQueue:
 
 	@cached_property
 	def content(self) -> dict[str, str]:
-		return {s.wiki_document: s.content for s in self.sections if s.wiki_document}
+		"""The current text of every page a decision changed. Some, such as Contents, have no section."""
+		return store.get_wiki_contents([d.wiki_document for d in self.decisions if d.wiki_document])
 
 	def summary(self) -> dict:
 		return {

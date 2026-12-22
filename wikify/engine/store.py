@@ -555,17 +555,19 @@ def get_review_sections(source_document: str) -> list[dict]:
 		order_by="lft asc",
 	)
 	pages = wiki_content_pages(sections)
-	docs = frappe.get_all(
-		"Wiki Document",
-		filters={"name": ["in", list(pages.values()) or [""]]},
-		fields=["name", "content"],
-	)
-	content = {d.name: d.content or "" for d in docs}
+	content = get_wiki_contents(list(pages.values()))
 	for section in sections:
 		page = pages.get(section.name)
 		section.wiki_document = page if page in content else None
 		section.content = content.get(page, "")
 	return sections
+
+
+def get_wiki_contents(wiki_documents: list[str]) -> dict[str, str]:
+	docs = frappe.get_all(
+		"Wiki Document", filters={"name": ["in", wiki_documents or [""]]}, fields=["name", "content"]
+	)
+	return {doc.name: doc.content or "" for doc in docs}
 
 
 def wiki_content_pages(sections: list[dict]) -> dict[str, str]:

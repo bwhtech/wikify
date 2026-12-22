@@ -98,6 +98,15 @@ class TestAgentWikiTools(IntegrationTestCase):
 		review_api.undo(self.imp.name, done["name"])
 		self.assertEqual(self.content("Beta"), "Third body")
 
+	def test_an_edit_to_a_page_without_a_section_can_be_undone(self):
+		created = wiki._create_wiki_page({"parent": self.page["Alpha"], "title": "Gamma", "content": "New"})
+		gamma = created.rsplit("`", 2)[1]
+		wiki._edit_wiki_page({"wiki_document": gamma, "find": "New", "replace": "Newer"})
+		done = next(d for d in review_api.get_review(self.imp.name)["reviewed"] if "Edited" in d["outcome"])
+		self.assertTrue(done["can_undo"])
+		review_api.undo(self.imp.name, done["name"])
+		self.assertEqual(frappe.db.get_value("Wiki Document", gamma, "content"), "New")
+
 	def test_an_edit_that_misses_changes_nothing(self):
 		out = wiki._edit_wiki_page({"wiki_document": self.page["Beta"], "find": "Absent", "replace": "x"})
 		self.assertIn("exactly ONE occurrence", out)
