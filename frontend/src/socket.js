@@ -1,6 +1,7 @@
 import { io } from "socket.io-client";
 import { socketio_port } from "../../../../sites/common_site_config.json";
 import { getCachedListResource, getCachedResource } from "frappe-ui";
+import { answerCurrentView } from "@/data/currentView";
 
 let socket = null;
 
@@ -29,6 +30,8 @@ export function initSocket() {
 			}
 		}
 	});
+
+	socket.on("wikify_current_view", answerCurrentView);
 
 	return socket;
 }

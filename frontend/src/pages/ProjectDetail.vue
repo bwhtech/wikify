@@ -10,6 +10,7 @@ import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
+import { useCurrentView } from "@/data/currentView";
 import { canCreateImport, canWriteProject } from "@/data/permissions";
 
 const props = defineProps({
@@ -19,6 +20,8 @@ const props = defineProps({
 const isMobile = useIsMobile();
 
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
+
+useCurrentView(() => ({ project: props.name }));
 
 // Attach this project as the agent's default context.
 watch(

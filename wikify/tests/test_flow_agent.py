@@ -12,8 +12,11 @@ from frappe.flow.lib.agent import sync_agents
 from frappe.tests import IntegrationTestCase
 
 from wikify.agent import flow, registry
+from wikify.agent.context import describe_view
+from wikify.api.assistant import answer_current_view
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
+from wikify.engine.review.queue import ReviewQueue
 from wikify.roles import WIKIFY_MANAGER, WIKIFY_USER, ensure_roles
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project, make_user
@@ -39,7 +42,7 @@ class TestFlowAgent(IntegrationTestCase):
 
 	def test_every_tool_reaches_the_agent(self):
 		make_model()
-		expected = registry.build_default_registry().keys() - flow.WITHOUT_FLOW_TOOL
+		expected = registry.build_default_registry().keys() - flow.WITHOUT_FLOW_TOOL | {"current_view"}
 		tools = frappe.get_doc("Flow Agent", flow.AGENT_NAME).client_tools()
 		self.assertEqual({tool.name for tool in tools}, {f"wikify__{name}" for name in expected})
 
@@ -63,7 +66,7 @@ class TestFlowAgent(IntegrationTestCase):
 		)
 
 
-class TestFlowTools(IntegrationTestCase):
+class FlowTestCase(IntegrationTestCase):
 	def setUp(self):
 		ensure_roles()
 		self.addCleanup(frappe.set_user, "Administrator")
@@ -98,8 +101,17 @@ class TestFlowTools(IntegrationTestCase):
 				)
 			],
 		)
-		project = make_project("Flow Test")
+		frappe.get_doc(
+			{
+				"doctype": "Source Page",
+				"source_document": document,
+				"page_no": 1,
+				"canonical_markdown": "text of PDF page 1",
+			}
+		).insert(ignore_permissions=True)
+		project = self.project = make_project("Flow Test")
 		self.addCleanup(_cleanup.delete_project, project)
+		frappe.db.set_value("Source Document", document, "project", project)
 		frappe.get_doc(
 			{
 				"doctype": "Wikify Import",
@@ -118,13 +130,19 @@ class TestFlowTools(IntegrationTestCase):
 		frappe.db.set_value("Wikify Import", {"source_document": document}, "wiki_space", space)
 		return document
 
-	def call(self, user: str, tool: str, args: dict, mode: str = "execute") -> dict:
+	def new_session(self, user: str) -> str:
 		session = frappe.get_doc({"doctype": "Flow Session", "agent": flow.AGENT_NAME, "title": "Test"})
 		session.insert(ignore_permissions=True)
 		session.db_set("owner", user)
+		return session.name
+
+
+class TestFlowTools(FlowTestCase):
+	def call(self, user: str, tool: str, args: dict, mode: str = "execute", token: str | None = None) -> dict:
+		session = self.new_session(user)
 		# A failed call rolls back its request and Logs commits; both would end this test's transaction.
 		with patch.object(frappe.db, "rollback"), patch.object(frappe.db, "commit"):
-			return tool_callback(session.name, f"wikify__{tool}", args, mode)
+			return tool_callback(session, f"wikify__{tool}", args, mode, result_token=token)
 
 	def content(self) -> str:
 		return frappe.db.get_value("Wiki Document", self.page, "content")
@@ -166,7 +184,63 @@ class TestFlowTools(IntegrationTestCase):
 	def test_flow_access_alone_gives_no_wikify_access(self):
 		result = self.call(self.outsider, "list_tags", {})
 		self.assertTrue(result["is_error"])
-		self.assertIn("do not have access to Wikify", result["content"])
+		self.assertIn("do not have permission to access Wikify", result["content"])
+
+	def test_current_view_asks_the_browser_and_waits(self):
+		with patch("frappe.publish_realtime") as publish:
+			reply = self.call(self.reader, "current_view", {}, token="t1")
+		self.assertEqual(reply, {"pending": True, "timeout": flow.VIEW_TIMEOUT})
+		((event, payload), options) = publish.call_args
+		self.assertEqual((event, payload["token"], options), (flow.VIEW_EVENT, "t1", {"user": self.reader}))
+
+
+class TestCurrentView(FlowTestCase):
+	def test_every_open_thing_is_described(self):
+		frappe.db.set_value("Wikify Project", self.project, "context_prompt", "- Keep dates as printed.")
+		view = describe_view(self.project, self.document, 1, self.page)
+		self.assertIn("Keep dates as printed.", view)
+		self.assertIn(f"## Document: Flow Handbook `{self.document}`\nStatus: In Review.", view)
+		self.assertIn("## PDF page 1 of", view)
+		self.assertIn("text of PDF page 1", view)
+		self.assertIn(f"## Wiki page `{self.page}`", view)
+		self.assertIn("Staff get 12 days.", view)
+		self.assertNotIn("not change it", view)
+
+	def test_the_selected_spot_is_described(self):
+		frappe.db.set_value("Wiki Document", self.page, "content", "Staff get <b>12 days.")
+		spot = ReviewQueue(self.document).open[0]
+		view = describe_view(self.project, self.document, 1, self.page, spot["id"])
+		self.assertIn(f"## Review spot to fix: {spot['title']}", view)
+
+	def test_project_comes_from_the_document(self):
+		self.assertIn("## Project: Flow Test", describe_view(document=self.document))
+
+	def test_reader_is_told_apart(self):
+		frappe.set_user(self.reader)
+		self.assertIn("can read this but not change it", describe_view(document=self.document))
+
+	def test_nothing_open(self):
+		self.assertIn("no project or document open", describe_view())
+
+	def test_gone_and_private_things_are_left_out(self):
+		self.assertIn("no project or document open", describe_view("gone", "gone", 3, "gone", "gone"))
+		frappe.set_user(self.outsider)
+		view = describe_view(self.project, self.document, 1, self.page)
+		self.assertNotIn("Staff get", view)
+		self.assertNotIn("Flow Handbook", view)
+
+	def test_answer_goes_to_the_waiting_call(self):
+		session = self.new_session(self.reader)
+		frappe.set_user(self.reader)
+		with patch("wikify.api.assistant.screen_result", return_value={"delivered": True}) as answer:
+			answer_current_view(session, "t1", document=self.document, pdf_page=1)
+		self.assertEqual(answer.call_args.args, (session, "t1"))
+		self.assertIn("text of PDF page 1", answer.call_args.kwargs["screen"])
+
+	def test_outsider_cannot_answer(self):
+		frappe.set_user(self.outsider)
+		with self.assertRaises(frappe.PermissionError):
+			answer_current_view("any", "t1", document=self.document)
 
 
 def make_model(title: str = "Wikify Test Model", embedding: int = 0) -> str:

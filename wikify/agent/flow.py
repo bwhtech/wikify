@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from frappe.flow import Agent, Tool, ToolContext
+from frappe.flow import Agent, Tool, ToolContext, tool
+from frappe.flow.lib.tool import Pending
 
 from wikify.agent import registry
 from wikify.agent.context import Ctx
 from wikify.agent.prompts import INSTRUCTIONS
-from wikify.api.permission import has_app_permission
+from wikify.api.permission import assert_app_permission
 
 AGENT = "Wikify"
 AGENT_NAME = f"wikify/{AGENT}"
@@ -18,6 +19,8 @@ DESCRIPTION = "Answers questions about the wikis Wikify builds from PDFs, and fi
 WITHOUT_FLOW_TOOL = {"read_history", "ask_clarification"}
 # Flow stops waiting for a tool after two minutes unless it runs in the background.
 BACKGROUND_TOOLS = {"rewrite_wiki_page_from_pdf"}
+VIEW_EVENT = "wikify_current_view"
+VIEW_TIMEOUT = 20
 
 
 def agents() -> list[Agent]:
@@ -37,8 +40,7 @@ def sync_on_first_model(doc, method=None) -> None:
 
 def as_flow_tool(tool: registry.Tool) -> Tool:
 	def run(*, ctx: ToolContext, **args) -> str:
-		if not has_app_permission():
-			frappe.throw(_("You do not have access to Wikify."), frappe.PermissionError)
+		assert_app_permission()
 		if not registry.is_allowed(tool):
 			frappe.throw(_("Your role cannot make this change in Wikify."), frappe.PermissionError)
 		return tool.handler(Ctx(session=ctx.session_id, user=ctx.user), args)
@@ -57,10 +59,26 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 	)
 
 
+@tool
+def current_view(*, ctx: ToolContext) -> Pending:
+	"""What the user has open in Wikify right now, with ids: the project and its rules, the document,
+	the PDF page they scrolled to, the wiki page and the review spot they selected, with their text.
+	Call it when the user means what is in front of them ("this page", "here", "this spot") or when
+	you need an id they did not give. They can move between messages, so call it again then."""
+	assert_app_permission()
+	if not ctx.result_token:
+		frappe.throw(_("current_view can only answer a call that waits for a result."))
+	frappe.publish_realtime(VIEW_EVENT, {"session": ctx.session_id, "token": ctx.result_token}, user=ctx.user)
+	return Pending(timeout=VIEW_TIMEOUT)
+
+
 TOOLS = [
-	as_flow_tool(tool)
-	for tool in registry.build_default_registry().values()
-	if tool.name not in WITHOUT_FLOW_TOOL
+	current_view,
+	*(
+		as_flow_tool(tool)
+		for tool in registry.build_default_registry().values()
+		if tool.name not in WITHOUT_FLOW_TOOL
+	),
 ]
 # Flow calls a tool back by its import path, so each one must be a module attribute.
 globals().update({tool.name: tool for tool in TOOLS})

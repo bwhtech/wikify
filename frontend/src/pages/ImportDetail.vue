@@ -12,6 +12,7 @@ import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
 import { setDocument, setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
+import { useCurrentView } from "@/data/currentView";
 import { canDeleteImport, canWriteImport } from "@/data/permissions";
 
 const canWrite = canWriteImport();
@@ -99,6 +100,8 @@ watch(
 	},
 	{ immediate: true }
 );
+
+useCurrentView(() => ({ project: imp.doc?.project, document: imp.doc?.source_document }));
 
 watch(
 	() => imp.doc?.import_title,

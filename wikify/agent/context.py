@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import frappe
+from frappe import _
 
 from wikify.api.permission import can_read, can_read_wiki_page
 from wikify.roles import can_manage_wikify
@@ -133,6 +134,56 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 	return resolved
 
 
+def describe_view(
+	project: str | None = None,
+	document: str | None = None,
+	pdf_page: int | None = None,
+	wiki_page: str | None = None,
+	spot: str | None = None,
+) -> str:
+	"""What the user has open in Wikify, as text for the model. The ids come from the browser, so
+	one that is gone or not readable is left out."""
+	document = document if frappe.db.exists("Source Document", document or "") else None
+	project = project or frappe.db.get_value("Source Document", document or "", "project")
+	project = project if frappe.db.exists("Wikify Project", project or "") else None
+	if not can_read(project, document):
+		project = document = None
+	wiki_page = wiki_page if frappe.db.exists("Wiki Document", wiki_page or "") else None
+	if wiki_page and not can_read_wiki_page(wiki_page):
+		wiki_page = None
+
+	sections = [
+		_render_project(project) if project else "",
+		_render_rules(project) if project else "",
+		_render_open_document(document) if document else "",
+		_render_open_pdf_page(document, pdf_page) if document and pdf_page else "",
+		_render_wiki_page(wiki_page)[0] if wiki_page else "",
+		_render_spot(spot, document, {wiki_page}) if document and spot else "",
+	]
+	sections = [section for section in sections if section]
+	if not sections:
+		return _("The user has no project or document open in Wikify.")
+	if not frappe.has_permission("Wikify Import", "write"):
+		sections.append(_("The user can read this but not change it."))
+	return "\n\n".join(sections)
+
+
+def _render_rules(project: str) -> str:
+	rules = (frappe.db.get_value("Wikify Project", project, "context_prompt") or "").strip()
+	return f"## Project rules to follow\n{rules}" if rules else ""
+
+
+def _render_open_document(name: str) -> str:
+	title, page_count = frappe.db.get_value("Source Document", name, ["title", "page_count"])
+	status = frappe.db.get_value("Wikify Import", {"source_document": name}, "status")
+	return f"## Document: {title or name} `{name}`\nStatus: {status}. PDF pages: {page_count or 'unknown'}."
+
+
+def _render_open_pdf_page(document: str, page_no: int) -> str:
+	page = frappe.db.get_value("Source Page", {"source_document": document, "page_no": page_no})
+	return _render_page(page)[0] if page else ""
+
+
 def _is_readable(attachment: dict) -> bool:
 	kind, name = attachment.get("type"), attachment.get("name")
 	doctype = {
@@ -180,7 +231,7 @@ def _render_page(name: str) -> tuple[str, str | None]:
 	if not row:
 		return "", None
 	body = row.canonical_markdown or row.baseline_markdown or "(no markdown yet)"
-	header = f"## Page {row.page_no} of {row.source_document} (verdict: {row.verdict or '—'})"
+	header = f"## PDF page {row.page_no} of {row.source_document} (verdict: {row.verdict or '—'})"
 	return f"{header}\n{_truncate(body)}", row.source_document
 
 

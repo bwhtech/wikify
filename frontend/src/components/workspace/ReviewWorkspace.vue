@@ -10,6 +10,7 @@ import { useIsNarrow } from "@/composables/useMediaQuery";
 import { useDragOffset } from "@/composables/useDragOffset";
 import { HOVER_DELAY, useFixPreview } from "@/composables/useFixPreview";
 import { usePaneSplit } from "@/composables/usePaneSplit";
+import { useCurrentView } from "@/data/currentView";
 
 const props = defineProps({
 	importName: { type: String, required: true },
@@ -43,6 +44,12 @@ const peekPage = ref(null);
 const chosenFix = ref("");
 let pageBeforeHover = null;
 let hoverTimer = null;
+
+// A hovered spot turns the PDF for a moment; the page the user was on is still the one they mean.
+useCurrentView(() => ({
+	pdf_page: showPdf.value ? pageBeforeHover ?? pdfPage.value : null,
+	spot: spotId.value,
+}));
 
 const previewTarget = computed(() => {
 	if (hoverId.value && hoverId.value !== spotId.value)
