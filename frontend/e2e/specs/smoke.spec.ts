@@ -1,9 +1,14 @@
-import { waitForTurn } from "../helpers/assistant";
+import {
+	NO_MODEL,
+	hasAssistant,
+	openAssistant,
+	sendPrompt,
+	waitForTurn,
+} from "../helpers/assistant";
 import { env, PREFIX } from "../helpers/env";
 import { writePdfs } from "../helpers/pdf";
 import { expect, test } from "../helpers/test";
 import { pickInDialog } from "../helpers/upload";
-import { waitFor } from "../helpers/wait";
 import {
 	cloneImport,
 	createProject,
@@ -17,6 +22,7 @@ const stamp = Date.now();
 const NAME = `${PREFIX} smoke ${stamp}`;
 // One background worker serves every agent's parses and jobs, so queues can be long.
 const QUEUE_TIMEOUT = 1_800_000;
+const TURN_TIMEOUT = 300_000;
 
 const run = {
 	project: "",
@@ -159,28 +165,20 @@ test.describe("smoke", () => {
 		"S-06 assistant renames a wiki page, the Pages tab updates without a reload",
 		{ tag: ["@smoke", "@agent", "@llm"] },
 		async ({ page, api }) => {
-			test.setTimeout(2 * QUEUE_TIMEOUT);
+			test.skip(!(await hasAssistant(api)), NO_MODEL);
+			test.setTimeout(3 * TURN_TIMEOUT);
 			const newTitle = `${NAME} renamed by agent`;
 			const prompt = `${NAME} Rename the wiki page "${run.pageTitle}" to "${newTitle}"`;
 
 			await page.goto(`/wikify/import/${run.import}/wiki?page=${run.page}`);
 			await page.evaluate(() => ((window as any).__noReload = "smoke"));
-			await page.locator("nav").getByText("Assistant", { exact: true }).click();
-			const panel = page.getByRole("complementary").filter({ hasText: "Assistant" });
-			const input = panel.getByPlaceholder("Ask the assistant…");
+			await openAssistant(page);
 			for (let attempt = 1; attempt <= 2; attempt++) {
-				await input.fill(prompt);
-				await input.press("Enter");
-				const [session] = await waitFor(
-					() =>
-						api.getList("Wikify Agent Session", {
-							filters: { source_document: run.sourceDocument, title: prompt.slice(0, 120) },
-						}),
-					(rows) => rows.length > 0,
-					{ timeout: 60_000, label: "agent session" },
-				);
-				await waitForTurn(api, session.name, prompt, QUEUE_TIMEOUT);
+				const text = attempt === 1 ? prompt : `${prompt} (retry)`;
+				await sendPrompt(page, text);
+				const turn = await waitForTurn(api, text, TURN_TIMEOUT);
 				if ((await api.getValue("Wiki Document", run.page, "title")) === newTitle) break;
+				console.warn(`assistant turn ${attempt}: ${turn.status} ${turn.output || turn.error}`);
 			}
 
 			await expect(

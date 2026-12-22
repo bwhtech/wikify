@@ -191,18 +191,6 @@ def page_image(page: dict, section: dict) -> dict:
 	)
 
 
-def ask_agent(proposal: dict) -> dict:
-	return suggestion(
-		"ask_agent",
-		"Use the assistant's edit",
-		f'You asked: "{proposal["instruction"].rstrip(".")}".',
-		outcome="Applied the assistant's edit",
-		recommended=True,
-		instruction=proposal["instruction"],
-		make=lambda: proposal["content"],
-	)
-
-
 def alternative(page: dict) -> dict | None:
 	"""The stored version of the page that is not the one in use, if it has content. A
 	fresh re-read comes first, then whichever pipeline version is not adopted."""

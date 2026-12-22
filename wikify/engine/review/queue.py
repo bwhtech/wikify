@@ -6,8 +6,8 @@ from __future__ import annotations
 from functools import cached_property
 
 from wikify.engine import settings, store
-from wikify.engine.review import assist, rules
-from wikify.engine.review.suggestions import ask_agent, suggestions_for
+from wikify.engine.review import rules
+from wikify.engine.review.suggestions import suggestions_for
 
 
 class ReviewQueue:
@@ -51,18 +51,8 @@ class ReviewQueue:
 
 	def suggestions(self, found: dict) -> list[dict]:
 		if found["id"] not in self._offered:
-			self._offered[found["id"]] = self._suggestions(found)
+			self._offered[found["id"]] = suggestions_for(found, self.row(found), self.section_of(found))
 		return self._offered[found["id"]]
-
-	def _suggestions(self, found: dict) -> list[dict]:
-		section = self.section_of(found)
-		offered = suggestions_for(found, self.row(found), section)
-		proposal = section and assist.get_proposal(self.source_document, found["id"], section.content)
-		if proposal:
-			for option in offered:
-				option["recommended"] = False
-			offered.insert(0, ask_agent(proposal))
-		return offered
 
 	@cached_property
 	def open(self) -> list[dict]:

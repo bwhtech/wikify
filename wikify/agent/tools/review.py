@@ -6,8 +6,8 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
-from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.agent.tools.lookup import find_document
 from wikify.api import review as review_api
 from wikify.engine.review import ReviewQueue
 from wikify.jobs.review import fix_with
@@ -32,8 +32,8 @@ def describe_spot(queue: ReviewQueue, found: dict) -> str:
 	return "\n".join(lines)
 
 
-def _list_review_spots(ctx: Ctx, args: dict) -> str:
-	queue = _queue(ctx, args)
+def _list_review_spots(tool_args: dict) -> str:
+	queue = _queue(tool_args)
 	if not queue.open:
 		return _("No open review spots.")
 	summary = queue.summary()
@@ -63,9 +63,9 @@ def _listed(queue: ReviewQueue, found: dict) -> str:
 	)
 
 
-def _read_review_spot(ctx: Ctx, args: dict) -> str:
-	queue = _queue(ctx, args)
-	found = queue.find(args.get("spot"))
+def _read_review_spot(tool_args: dict) -> str:
+	queue = _queue(tool_args)
+	found = queue.find(tool_args.get("spot"))
 	if not found:
 		return _("That spot is gone. It may have been fixed. List the spots again.")
 	page = found["target"].get("wiki_document")
@@ -73,13 +73,13 @@ def _read_review_spot(ctx: Ctx, args: dict) -> str:
 	return describe_spot(queue, found) + on_page
 
 
-def _fix_review_spot(ctx: Ctx, args: dict) -> str:
-	imp = _import(ctx, args, "write")
+def _fix_review_spot(tool_args: dict) -> str:
+	imp = _import(tool_args, "write")
 	queue = ReviewQueue(imp.source_document, imp.name)
-	found = queue.find(args.get("spot"))
+	found = queue.find(tool_args.get("spot"))
 	if not found or found not in queue.open:
 		return _("That spot is not open any more. List the spots again.")
-	result = fix_with(imp, queue, found, args.get("suggestion"))
+	result = fix_with(imp, queue, found, tool_args.get("suggestion"))
 	still_open = any(spot["id"] == found["id"] for spot in ReviewQueue(imp.source_document).open)
 	state = _("The spot is still open.") if still_open else _("The spot is fixed.")
 	answer = f"{result['outcome']}. {state}"
@@ -88,23 +88,23 @@ def _fix_review_spot(ctx: Ctx, args: dict) -> str:
 	return answer
 
 
-def _auto_fix_review_spots(ctx: Ctx, args: dict) -> str:
-	imp = _import(ctx, args, "write")
+def _auto_fix_review_spots(tool_args: dict) -> str:
+	imp = _import(tool_args, "write")
 	count = review_api.fix_all(imp.name)["count"]
 	return _(
 		"Auto-fix started on {0} spots and runs in the background. The review tray shows its progress."
 	).format(count)
 
 
-def _import(ctx: Ctx, args: dict, ptype: str):
-	name = ctx.default_import(args.get("source_document"))
-	if not name:
-		frappe.throw(_("No document has the id {0}.").format(args.get("source_document")))
+def _import(tool_args: dict, ptype: str):
+	name = frappe.db.get_value(
+		"Wikify Import", {"source_document": find_document(tool_args.get("source_document"))}
+	)
 	return review_api.get_import_for_review(name, ptype)
 
 
-def _queue(ctx: Ctx, args: dict) -> ReviewQueue:
-	imp = _import(ctx, args, "read")
+def _queue(tool_args: dict) -> ReviewQueue:
+	imp = _import(tool_args, "read")
 	return ReviewQueue(imp.source_document, imp.name)
 
 
@@ -113,7 +113,7 @@ def _re_reads(call: dict) -> bool:
 
 
 def _re_read_summary(call: dict) -> str:
-	found = _queue(Ctx(session="", user=frappe.session.user), call).find(call.get("spot"))
+	found = _queue(call).find(call.get("spot"))
 	if not (found and found["target"].get("wiki_document")):
 		return _("Read the PDF page again with the vision model. Takes 10 to 30 seconds and costs money.")
 	return _(
@@ -135,7 +135,6 @@ SPOT = {"type": "string", "description": "The spot's id from list_review_spots o
 TOOLS = [
 	Tool(
 		name="list_review_spots",
-		side="server",
 		description=(  # nosemgrep
 			"List every open review spot of a draft: what is wrong, where, whether it blocks "
 			"publishing, and the id of its suggested fix."
@@ -149,7 +148,6 @@ TOOLS = [
 	),
 	Tool(
 		name="read_review_spot",
-		side="server",
 		description="Read one review spot: why it was flagged and every fix on offer.",
 		parameters={
 			"type": "object",
@@ -160,7 +158,6 @@ TOOLS = [
 	),
 	Tool(
 		name="fix_review_spot",
-		side="server",
 		description=(  # nosemgrep
 			"Apply one of the fixes on offer for a review spot, the same as Apply fix in the tray. "
 			"`reparse` reads the PDF page again with the vision model first: slow, and costs money."
@@ -182,7 +179,6 @@ TOOLS = [
 	),
 	Tool(
 		name="auto_fix_review_spots",
-		side="server",
 		description=(  # nosemgrep
 			"Apply the suggested fix to every open spot of a draft, the same as Auto-fix in the tray. "
 			"Use it only when the user asks to fix all of them."

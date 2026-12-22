@@ -2,11 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
 
 import frappe
 
-from wikify.agent.context import Ctx
 from wikify.roles import can_manage_wikify
 
 MANAGER_ONLY_TOOLS = frozenset({"create_tag", "rename_tag", "merge_tags", "delete_tag"})
@@ -15,10 +13,9 @@ MANAGER_ONLY_TOOLS = frozenset({"create_tag", "rename_tag", "merge_tags", "delet
 @dataclass
 class Tool:
 	name: str
-	side: Literal["server", "terminal"]
 	description: str
 	parameters: dict
-	handler: Callable[[Ctx, dict], str]
+	handler: Callable[[dict], str]
 	confirm: bool | Callable[[dict], bool] = False
 	confirm_summary: Callable[[dict], str] | None = None
 	mutates: bool = False
@@ -27,28 +24,20 @@ class Tool:
 
 
 def build_default_registry() -> dict[str, Tool]:
-	from wikify.agent.tools import converse, project, read, retrieve, review, tags, wiki
+	from wikify.agent.tools import project, read, retrieve, review, tags, wiki
 
 	registry: dict[str, Tool] = {}
-	for module in (read, retrieve, wiki, review, tags, project, converse):
+	for module in (read, retrieve, wiki, review, tags, project):
 		for tool in module.TOOLS:
 			registry[tool.name] = tool
 	return registry
 
 
-def build_registry_for_user(user: str | None = None) -> dict[str, Tool]:
-	"""Return only the tools the user is allowed to execute.
-
-	Admins and managers get every tool. Read-only users (such as Wikify User) receive only
-	non-mutating read/query tools so the assistant cannot attempt edits or deletions.
-	"""
-	return {name: tool for name, tool in build_default_registry().items() if is_allowed(tool, user)}
-
-
-def is_allowed(tool: Tool, user: str | None = None) -> bool:
-	if not tool.mutates or can_manage_wikify(user):
+def is_allowed(tool: Tool) -> bool:
+	"""Whether the session user's role may run the tool. Anyone may run one that only reads."""
+	if not tool.mutates or can_manage_wikify():
 		return True
 	if tool.name in MANAGER_ONLY_TOOLS:
 		return False
 	doctype = "Wikify Project" if tool.name == "save_project_rule" else "Wikify Import"
-	return bool(frappe.has_permission(doctype, "write", user=user))
+	return bool(frappe.has_permission(doctype, "write"))

@@ -6,8 +6,8 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from wikify.agent import context as agent_context
 from wikify.agent.registry import build_default_registry
+from wikify.agent.tools.lookup import find_project
 from wikify.api import permission
 from wikify.api import rag as api_rag
 from wikify.rag import events as rag_events
@@ -143,14 +143,12 @@ class TestAgentProjectScope(IntegrationTestCase):
 		self.addCleanup(frappe.set_user, "Administrator")
 
 	def test_a_readable_project_still_resolves_by_title(self):
-		ctx = agent_context.Ctx(session="S", user="Administrator")
-		self.assertEqual(ctx.default_project(self.project.project_name), self.project.name)
+		self.assertEqual(find_project(self.project.project_name).name, self.project.name)
 
 	def test_an_unreadable_project_does_not_resolve_by_title(self):
 		frappe.set_user("Guest")
-		ctx = agent_context.Ctx(session="S", user="Guest", project=None)
-		self.assertIsNone(ctx.default_project(self.project.project_name))
-		self.assertIsNone(ctx.default_project(self.project.name))
+		self.assertIsNone(find_project(self.project.project_name))
+		self.assertIsNone(find_project(self.project.name))
 
 
 class TestRagApiAgainstTheRealIndex(IntegrationTestCase):
@@ -191,17 +189,15 @@ class TestRagApiAgainstTheRealIndex(IntegrationTestCase):
 class TestRagAgentTool(IntegrationTestCase):
 	def test_semantic_search_is_registered(self):
 		tool = build_default_registry()["semantic_search"]
-		self.assertEqual(tool.side, "server")
 		self.assertFalse(tool.confirm)
 		self.assertFalse(tool.mutates)
 
 	def test_tool_reuses_the_api(self):
-		from wikify.agent.context import Ctx
 		from wikify.agent.tools import retrieve
 
 		payload = {"hits": [make_hit(rerank_score=9.0).as_dict()], "mode": "hybrid"}
 		with patch.object(api_rag, "search", return_value=payload) as search:
-			output = retrieve.semantic_search(Ctx(session="s", user="Administrator"), {"query": "roles"})
+			output = retrieve.semantic_search({"query": "roles"})
 		search.assert_called_once()
 		self.assertIn("no wiki page", output)
 

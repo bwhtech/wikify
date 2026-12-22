@@ -14,7 +14,6 @@ import {
 } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
-import { setWikiPage } from "@/data/agentContext";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { useCurrentView } from "@/data/currentView";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
@@ -250,7 +249,6 @@ defineExpose({
 let sourced = null;
 watch(loaded, (shown) => {
 	if (!shown || shown.name === props.peek) return;
-	setWikiPage({ name: shown.name, label: shown.title });
 	if (shown.name !== sourced) emit("source-page", shown);
 	sourced = shown.name;
 });

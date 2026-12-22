@@ -3,30 +3,18 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
-from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.agent.tools.lookup import find_project
 
 
-def find_project(project: str | None) -> frappe._dict | None:
-	if not project or not frappe.has_permission("Wikify Project", ptype="read"):
-		return None
-	matched = frappe.get_list(
-		"Wikify Project",
-		or_filters={"name": project, "project_name": project},
-		fields=["name", "project_name"],
-		limit=1,
-	)
-	return matched[0] if matched else None
-
-
-def save_project_rule(ctx: Ctx, args: dict) -> str:
-	rule = " ".join((args.get("rule") or "").split())
+def save_project_rule(tool_args: dict) -> str:
+	rule = " ".join((tool_args.get("rule") or "").split())
 	if not rule:
 		return _("Provide the `rule` to save.")
-	project = find_project(args.get("project"))
+	project = find_project(tool_args.get("project"))
 	if not project:
 		return _("Project '{0}' not found. Pass the project id that current_view shows.").format(
-			args.get("project")
+			tool_args.get("project")
 		)
 	if not frappe.has_permission("Wikify Project", "write", project.name):
 		return _("You don't have permission to edit project '{0}', so the rule was not saved.").format(
@@ -60,7 +48,6 @@ DESCRIPTION = (
 TOOLS = [
 	Tool(
 		name="save_project_rule",
-		side="server",
 		description=DESCRIPTION,
 		parameters={
 			"type": "object",

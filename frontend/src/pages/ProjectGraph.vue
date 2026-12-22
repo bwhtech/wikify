@@ -8,6 +8,7 @@ import { useRouter } from "vue-router";
 import { Button, useDoc, useList } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import GraphView from "@/components/GraphView.vue";
+import { useCurrentProject } from "@/data/currentProject";
 import { useCurrentView } from "@/data/currentView";
 
 const props = defineProps({
@@ -17,6 +18,7 @@ const props = defineProps({
 const router = useRouter();
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
 useCurrentView(() => ({ project: props.name }));
+useCurrentProject(() => ({ name: props.name, label: project.doc?.project_name || props.name }));
 
 // Section/document node ids are Source Document-side; navigation needs the Import.
 const imports = useList({

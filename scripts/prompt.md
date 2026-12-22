@@ -65,13 +65,13 @@ Follow the plan's **Verification** section, in order:
 
 1. **Headless first** — `bench --site pdf.localhost execute <dotted.path>` or
    `bench --site pdf.localhost console`; assert the rows/fields/status the slice produces.
-   For agent slices, exercise `AgentRunner.run()` headlessly (mock or live model) before
+   For agent slices, call the tools through Flow's callback, as `test_flow_agent.py` does, before
    the UI.
 2. **Automated** — add/extend `FrappeTestCase` tests under
    `wikify/wikify/doctype/**/test_*.py` or `wikify/tests/`; run
    `bench --site pdf.localhost run-tests --app wikify` (scope to the new module where
    possible). When fixing a bug, temp-revert the fix first to confirm the test fails, then
-   restore it. Mock litellm for agent unit tests.
+   restore it.
 3. **UI walkthrough** — at `/wikify` as **Administrator / admin**, reproduce the slice's
    demo and confirm realtime (progress/log/stream) where applicable. Use the
    **agent-browser** skill (or the `/verify` skill) against `pdf.localhost` — NEVER launch

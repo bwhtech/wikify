@@ -21,11 +21,10 @@ def context_block(project_context: str | None) -> str:
 
 
 def instruction_block(instruction: str | None) -> str:
-	"""A delimited one-off steering instruction (0.2 Slice 14 — agent re-parse).
+	"""A delimited one-off steering instruction for a single re-parse.
 
-	The agent's `reparse_page` / `reparse_document` tools pass a plain-English instruction
-	("keep the table as a real markdown table", "don't make this a mermaid diagram") that
-	steers a single re-parse on top of the project context. Blank returns `""`, so a
+	A plain-English instruction ("keep the table as a real markdown table", "don't make this
+	a mermaid diagram") steers one re-parse on top of the project context. Blank returns `""`, so a
 	re-parse with no instruction reproduces the plain cleanup/VLM prompt byte-for-byte.
 	"""
 	instruction = (instruction or "").strip()

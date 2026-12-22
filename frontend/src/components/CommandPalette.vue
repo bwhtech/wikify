@@ -2,8 +2,8 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Dialog, KeyboardShortcut, useCall, useList, useShortcut } from "frappe-ui";
-import { agentContext } from "@/data/agentContext";
 import { PALETTE_SHORTCUT, keepRecents, loadRecents, recents } from "@/data/commandPalette";
+import { currentProject } from "@/data/currentProject";
 import { DESTINATIONS } from "@/data/navigation";
 import {
 	canCreateImport,
@@ -93,10 +93,6 @@ watch(query, (text) => {
 	searchTimer = setTimeout(() => search.submit({ query: text.trim() }), SEARCH_DEBOUNCE_MS);
 });
 
-const contextProject = computed(() =>
-	route.params.name && agentContext.project ? agentContext.project : null
-);
-
 function go(to) {
 	return () => router.push(to);
 }
@@ -122,7 +118,7 @@ function action(key, label, icon, run, synonyms = "", extra = {}) {
 }
 
 const contextActions = computed(() => {
-	const project = contextProject.value;
+	const project = currentProject.value;
 	if (!project) return [];
 	const params = { name: project.name };
 	return [
@@ -252,7 +248,7 @@ const sourceGroups = computed(() => {
 });
 
 const groups = computed(() =>
-	rankGroups(query.value, sourceGroups.value, contextProject.value?.name)
+	rankGroups(query.value, sourceGroups.value, currentProject.value?.name)
 );
 const flatItems = computed(() => flattenGroups(groups.value));
 const activeItem = computed(

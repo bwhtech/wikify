@@ -10,15 +10,12 @@ from frappe.flow.lib.model import is_enabled
 from frappe.flow.lib.tool import Pending
 
 from wikify.agent import registry
-from wikify.agent.context import Ctx
 from wikify.agent.prompts import INSTRUCTIONS
 from wikify.api.permission import assert_app_permission
 
 AGENT = "Wikify"
 AGENT_NAME = f"wikify/{AGENT}"
 DESCRIPTION = "Answers questions about the wikis Wikify builds from PDFs, and fixes them during review."
-# Flow keeps its own chat history and asks questions itself.
-WITHOUT_FLOW_TOOL = {"read_history", "ask_clarification"}
 CHANGE_EVENT = "wikify_agent_mutation"
 VIEW_EVENT = "wikify_current_view"
 VIEW_TIMEOUT = 20
@@ -59,7 +56,7 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 		assert_app_permission()
 		if not registry.is_allowed(tool):
 			frappe.throw(_("Your role cannot make this change in Wikify."), frappe.PermissionError)
-		result = tool.handler(Ctx(session=ctx.session_id, user=ctx.user), args)
+		result = tool.handler(args)
 		if tool.mutates:
 			frappe.publish_realtime(CHANGE_EVENT, {"tool": tool.name}, user=ctx.user, after_commit=True)
 		return result
@@ -94,13 +91,6 @@ def current_view(*, ctx: ToolContext) -> Pending:
 	return Pending(timeout=VIEW_TIMEOUT)
 
 
-TOOLS = [
-	current_view,
-	*(
-		as_flow_tool(tool)
-		for tool in registry.build_default_registry().values()
-		if tool.name not in WITHOUT_FLOW_TOOL
-	),
-]
+TOOLS = [current_view, *(as_flow_tool(tool) for tool in registry.build_default_registry().values())]
 # Flow calls a tool back by its import path, so each one must be a module attribute.
 globals().update({tool.name: tool for tool in TOOLS})

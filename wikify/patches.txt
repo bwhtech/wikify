@@ -17,3 +17,4 @@ wikify.patches.v1_6.empty_campus_means_all
 wikify.patches.v1_6.project_default_filters
 wikify.patches.v1_6.seed_document_types
 wikify.patches.v1_6.seed_tags_filter
+wikify.patches.v1_8.drop_old_assistant

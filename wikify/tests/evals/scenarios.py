@@ -92,7 +92,7 @@ def split_and_delete(keep: bool = False) -> dict:
 		fx,
 		"Two things: delete the TABLE OF CONTENTS page entirely (I confirm), and split "
 		"'2. PROCEDURES' into two pages at its 'Admission Protocol' heading.",
-		approved_tools=["delete_wiki_page"],
+		approve=("delete_wiki_page",),
 	)
 	after = fx.snapshot()
 	wiki = after["wiki"]

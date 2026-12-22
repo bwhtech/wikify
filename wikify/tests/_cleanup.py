@@ -68,15 +68,6 @@ def _delete_wiki_space_rows(space_name: str) -> None:
 		frappe.delete_doc("Wiki Space", space_name, ignore_permissions=True, force=True)
 
 
-def _delete_session_rows(session_name: str) -> None:
-	frappe.db.delete("Wikify Agent Message", {"session": session_name})
-	frappe.db.delete("Wikify Agent Session", {"name": session_name})
-
-
-def delete_session(session_name: str) -> None:
-	_finalized(lambda: _delete_session_rows(session_name))
-
-
 def delete_import(name: str) -> None:
 	_finalized(lambda: _delete_import_rows(name))
 
@@ -93,16 +84,3 @@ def delete_file(name: str) -> None:
 
 def delete_project(name: str) -> None:
 	_finalized(lambda: frappe.db.delete("Wikify Project", {"name": name}))
-
-
-def register_session_sweep(testcase) -> None:
-	before = set(frappe.get_all("Wikify Agent Session", pluck="name"))
-
-	def sweep():
-		def rows():
-			for name in set(frappe.get_all("Wikify Agent Session", pluck="name")) - before:
-				_delete_session_rows(name)
-
-		_finalized(rows)
-
-	testcase.addCleanup(sweep)

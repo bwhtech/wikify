@@ -6,10 +6,9 @@ import frappe
 from frappe import _
 
 from wikify import categories
-from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.agent.tools.lookup import find_document
 from wikify.api import categories as categories_api
-from wikify.api.permission import assert_readable
 from wikify.roles import can_manage_wikify
 
 
@@ -42,8 +41,8 @@ def _find_category(filter_name: str, token: str) -> frappe._dict | None:
 	return frappe.db.get_value("Wikify Category", matched_name, ["name", "label", "filter"], as_dict=True)
 
 
-def _list_tags(ctx: Ctx, args: dict) -> str:
-	filter_name, error = _resolve_filter(args.get("filter"))
+def _list_tags(tool_args: dict) -> str:
+	filter_name, error = _resolve_filter(tool_args.get("filter"))
 	if error:
 		return error
 	filter_doc = frappe.db.get_value(
@@ -70,10 +69,9 @@ def _list_tags(ctx: Ctx, args: dict) -> str:
 	else:
 		lines.append("(no tags yet)")
 
-	source_document = ctx.default_document(args.get("source_document"))
-	assert_readable(None, source_document)
-	if is_page and args.get("tag"):
-		tag_pages = _pages_with_tag(filter_name, str(args.get("tag")), source_document)
+	source_document = tool_args.get("source_document") and find_document(tool_args.get("source_document"))
+	if is_page and tool_args.get("tag"):
+		tag_pages = _pages_with_tag(filter_name, str(tool_args.get("tag")), source_document)
 		if tag_pages:
 			lines.append("")
 			lines.append(tag_pages)
@@ -151,13 +149,13 @@ def _document_tag_breakdown(source_document: str, filter_name: str, labels: dict
 	return "\n".join(lines)
 
 
-def _create_tag(ctx: Ctx, args: dict) -> str:
+def _create_tag(tool_args: dict) -> str:
 	if not can_manage_wikify():
 		return _("Only a Wikify Admin or Wikify Manager can create new tags.")
-	filter_name, error = _resolve_filter(args.get("filter"))
+	filter_name, error = _resolve_filter(tool_args.get("filter"))
 	if error:
 		return error
-	label = " ".join((args.get("label") or "").split())
+	label = " ".join((tool_args.get("label") or "").split())
 	if not label:
 		return _("Provide a non-empty `label`.")
 	name, created = categories.ensure_value(filter_name, label)
@@ -167,18 +165,18 @@ def _create_tag(ctx: Ctx, args: dict) -> str:
 	return _("Tag '{0}' `{1}` already exists under {2}.").format(stored, name, filter_name)
 
 
-def _rename_tag(ctx: Ctx, args: dict) -> str:
+def _rename_tag(tool_args: dict) -> str:
 	if not can_manage_wikify():
 		return _("Only a Wikify Admin or Wikify Manager can rename tags.")
-	filter_name, error = _resolve_filter(args.get("filter"))
+	filter_name, error = _resolve_filter(tool_args.get("filter"))
 	if error:
 		return error
-	cat = _find_category(filter_name, args.get("tag") or "")
+	cat = _find_category(filter_name, tool_args.get("tag") or "")
 	if not cat:
 		return _("Tag '{0}' not found under {1}. Use list_tags to check existing tags.").format(
-			args.get("tag"), filter_name
+			tool_args.get("tag"), filter_name
 		)
-	new_label = " ".join((args.get("new_label") or "").split())
+	new_label = " ".join((tool_args.get("new_label") or "").split())
 	if not new_label:
 		return _("Provide a non-empty `new_label`.")
 	if cat.label == new_label:
@@ -217,16 +215,16 @@ def _ensure_merge_target(filter_name: str, into_token: str) -> tuple[frappe._dic
 	return row, created
 
 
-def _merge_tags(ctx: Ctx, args: dict) -> str:
+def _merge_tags(tool_args: dict) -> str:
 	if not can_manage_wikify():
 		return _("Only a Wikify Admin or Wikify Manager can merge tags.")
-	filter_name, error = _resolve_filter(args.get("filter"))
+	filter_name, error = _resolve_filter(tool_args.get("filter"))
 	if error:
 		return error
-	raw_sources = args.get("sources") or []
+	raw_sources = tool_args.get("sources") or []
 	if isinstance(raw_sources, str):
 		raw_sources = [raw_sources]
-	into_token = " ".join((args.get("into") or "").split())
+	into_token = " ".join((tool_args.get("into") or "").split())
 	if not raw_sources:
 		return _("Provide at least one source tag in `sources`.")
 	if not into_token:
@@ -253,15 +251,15 @@ def _merge_tags(ctx: Ctx, args: dict) -> str:
 	)
 
 
-def _delete_tag(ctx: Ctx, args: dict) -> str:
+def _delete_tag(tool_args: dict) -> str:
 	if not can_manage_wikify():
 		return _("Only a Wikify Admin or Wikify Manager can delete tags.")
-	filter_name, error = _resolve_filter(args.get("filter"))
+	filter_name, error = _resolve_filter(tool_args.get("filter"))
 	if error:
 		return error
-	cat = _find_category(filter_name, args.get("tag") or "")
+	cat = _find_category(filter_name, tool_args.get("tag") or "")
 	if not cat:
-		return _("Tag '{0}' not found under {1}.").format(args.get("tag"), filter_name)
+		return _("Tag '{0}' not found under {1}.").format(tool_args.get("tag"), filter_name)
 	result = categories.remove_value(cat.name)
 	return _("Deleted tag '{0}' and removed it from {1} item(s).").format(
 		result["label"], result["removed_links"]
@@ -328,23 +326,23 @@ def _format_tag_edit_summary(
 	return "; ".join(parts) or _("no tag changes")
 
 
-def _edit_page_tags(ctx: Ctx, args: dict) -> str:
-	filter_name, error = _resolve_filter(args.get("filter"))
+def _edit_page_tags(tool_args: dict) -> str:
+	filter_name, error = _resolve_filter(tool_args.get("filter"))
 	if error:
 		return error
-	wiki_docs = args.get("wiki_documents") or []
+	wiki_docs = tool_args.get("wiki_documents") or []
 	if isinstance(wiki_docs, str):
 		wiki_docs = [wiki_docs]
 	if not wiki_docs:
 		return _("Provide one or more wiki page ids in `wiki_documents`.")
 
-	has_replace = "replace" in args and args["replace"] is not None
-	raw_add = args.get("add") or []
-	raw_remove = args.get("remove") or []
+	has_replace = "replace" in tool_args and tool_args["replace"] is not None
+	raw_add = tool_args.get("add") or []
+	raw_remove = tool_args.get("remove") or []
 	if not has_replace and not raw_add and not raw_remove:
 		return _("Provide at least one of `add`, `remove`, or `replace`.")
 
-	create_missing = bool(args.get("create_missing", True))
+	create_missing = bool(tool_args.get("create_missing", True))
 	add_ids, add_labels, err = _resolve_tag_tokens(filter_name, raw_add, create_missing=create_missing)
 	if err:
 		return err
@@ -353,7 +351,7 @@ def _edit_page_tags(ctx: Ctx, args: dict) -> str:
 	replace_labels: list[str] = []
 	if has_replace:
 		replace_ids, replace_labels, err = _resolve_tag_tokens(
-			filter_name, args.get("replace") or [], create_missing=create_missing
+			filter_name, tool_args.get("replace") or [], create_missing=create_missing
 		)
 		if err:
 			return err
@@ -407,7 +405,6 @@ def _label(tag: str | None) -> str:
 TOOLS = [
 	Tool(
 		name="list_tags",
-		side="server",
 		description=(  # nosemgrep
 			"List all tags (and page counts) under the page-level Tags filter, or another named "
 			"filter. With `source_document`, also shows each wiki page's current tags. "
@@ -431,7 +428,6 @@ TOOLS = [
 	),
 	Tool(
 		name="create_tag",
-		side="server",
 		description="Create a new tag under the Tags filter (or another filter). Admin or Manager only.",
 		parameters={
 			"type": "object",
@@ -446,7 +442,6 @@ TOOLS = [
 	),
 	Tool(
 		name="rename_tag",
-		side="server",
 		description=(  # nosemgrep
 			"Rename an existing tag site-wide, updating every page that uses it. "
 			"Pass either the tag's current label or id. Admin or Manager only."
@@ -465,7 +460,6 @@ TOOLS = [
 	),
 	Tool(
 		name="merge_tags",
-		side="server",
 		description=(  # nosemgrep
 			"Merge one or more source tags into a target tag across all pages, then delete the "
 			"source tags. If the target tag does not exist yet, it is created automatically. "
@@ -491,7 +485,6 @@ TOOLS = [
 	),
 	Tool(
 		name="delete_tag",
-		side="server",
 		description=(  # nosemgrep
 			"Remove a tag from every page and delete it. Pages stay intact. "
 			"Admin or Manager only; requires user confirmation."
@@ -511,7 +504,6 @@ TOOLS = [
 	),
 	Tool(
 		name="edit_page_tags",
-		side="server",
 		description=(  # nosemgrep
 			"Add, remove, or replace tags on one or many wiki pages at once. Pass tag labels or ids. "
 			"Works on both draft and published pages the user can edit."

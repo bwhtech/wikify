@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useStorage, watchDebounced } from "@vueuse/core";
 import { Button, TabButtons, TextInput, call, toast, useCall } from "frappe-ui";
@@ -13,7 +13,6 @@ import HomeRollupList from "@/components/home/HomeRollupList.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { useAgentChanges } from "@/data/agentChanges";
-import { clear as clearAgentContext } from "@/data/agentContext";
 import { canCreateImport } from "@/data/permissions";
 
 const route = useRoute();
@@ -28,7 +27,6 @@ const VIEWS = [
 ];
 
 useAgentChanges(() => home.reload());
-onMounted(clearAgentContext);
 
 const search = ref(String(route.query.q || ""));
 watch(

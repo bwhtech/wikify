@@ -8,7 +8,7 @@ from wikify.api.permission import assert_readable, can_edit_wiki_space, can_read
 from wikify.engine import llm, store
 from wikify.engine.review import ReviewQueue, actions, preview, regions
 from wikify.jobs._util import import_job_id, log
-from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, ask_job_id, fix_all_job_id, preview_job_id
+from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, fix_all_job_id, preview_job_id
 
 MAX_INSTRUCTION = 2000
 
@@ -36,7 +36,6 @@ def get_issue(import_name: str, issue_id: str) -> dict:
 		**detail,
 		"read_only": _is_read_only(imp),
 		"reading": reading,
-		"asking": is_job_enqueued(ask_job_id(imp.source_document, issue_id)),
 		"regions": _regions(imp.source_document, detail),
 	}
 
@@ -142,30 +141,6 @@ def undo(import_name: str, decision: str) -> dict:
 		event="review.undo",
 	)
 	return {"ok": True}
-
-
-@frappe.whitelist(methods=["POST"])
-def ask(import_name: str, issue_id: str, instruction: str) -> dict:
-	imp = get_import_for_review(import_name, "write")
-	instruction = (instruction or "").strip()[:MAX_INSTRUCTION]
-	if not instruction:
-		frappe.throw(_("Tell the assistant what to change."))
-	_assert_model()
-	found = _find(ReviewQueue(imp.source_document), issue_id)
-	if not found["target"].get("wiki_document"):
-		frappe.throw(_("This spot is not on a wiki page, so the assistant has nothing to edit."))
-	job_id = ask_job_id(imp.source_document, issue_id)
-	if not is_job_enqueued(job_id):
-		frappe.enqueue(
-			"wikify.jobs.review.ask",
-			queue="long",
-			timeout=PREVIEW_TIMEOUT,
-			job_id=job_id,
-			import_name=import_name,
-			issue_id=issue_id,
-			instruction=instruction,
-		)
-	return {"queued": True}
 
 
 @frappe.whitelist(methods=["POST"])

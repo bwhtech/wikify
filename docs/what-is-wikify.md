@@ -96,37 +96,37 @@ and rewrites page-number references into real links.
 
 ## The assistant
 
-Every screen has an assistant panel. It works on the document you are looking at, and it
-already knows the current page, section, and tree. You talk to it in plain language.
+Every screen has an assistant panel. It is Frappe Flow, the agent that ships with Frappe,
+working with Wikify's own tools. It sees what you have open: the project and its rules, the
+document, the PDF page, the wiki page and the review spot. You talk to it in plain language.
 
 ![The assistant panel](images/07-assistant.png)
 
 The assistant can do the work you would otherwise do by hand.
 
-- **Read.** It reads the section tree, a section, a page, the wiki preview, and the
-  label list. It also searches sections by text.
-- **Reshape the tree.** It moves, renames, creates, deletes, splits, and merges
-  sections. It can also exclude a section from the wiki.
-- **Fix content.** It edits a section body or a page body, and it rebuilds a section
-  from its pages.
-- **Manage labels.** It sets a section label and creates a new label when the taxonomy
-  is missing one.
-- **Re-run the pipeline.** It re-parses a page or a whole document, re-runs
-  classification, and regenerates the wiki.
-- **Ask you first.** For a change it is unsure about, it asks a question instead of
-  guessing. Write actions show a confirmation card, and nothing is written until you
-  approve.
+- **Read.** It reads the draft wiki, a wiki page, a PDF page and the tags. It also searches
+  every document by meaning and by keyword.
+- **Fix pages.** It edits one page or many, adds the image of a PDF page, and reads a PDF
+  page again when the text is wrong.
+- **Shape the wiki.** It creates, renames, moves and deletes pages.
+- **Work through review.** It lists the open review spots, explains one, and applies the
+  fix. **Ask assistant** on a spot starts a chat about that spot.
+- **Manage tags.** It creates, renames, merges and deletes tags, and sets them on pages.
+- **Remember a rule.** It saves a rule to the project, and every later AI step follows it.
+- **Ask you first.** A delete, a merge, a project rule or a step that costs money shows a
+  card. Nothing runs until you approve.
 
-The screenshot above shows a real session. The user said four sections should be one
-page with subsections. The assistant read the sections, merged them, converted the
-topics into subheadings, removed a duplicated footer, and then offered to sync the
-generated wiki page.
+A text edit goes to the review's **Done** list, and you can undo it there.
+
+To use the assistant, a person needs the **Flow User** role next to their Wikify role. It
+does only what the Wikify role allows, so a Wikify User can ask questions but cannot change
+a page.
 
 ## Which AI service Wikify uses
 
-Wikify calls one service: **OpenRouter**. OpenRouter is a gateway that serves models
-from several vendors through a single API and a single key. The key lives in Wikify
-Settings.
+To build a wiki, Wikify calls one service: **OpenRouter**. OpenRouter is a gateway that
+serves models from several vendors through a single API and a single key. The key lives in
+Wikify Settings.
 
 Different jobs use different models, and each one is configurable.
 
@@ -136,7 +136,7 @@ Different jobs use different models, and each one is configurable.
 | Re-read a page from its image | `google/gemini-3-flash-preview` |
 | Clean up page text | `google/gemini-2.5-flash` |
 | Label a section | `google/gemini-2.5-flash` |
-| The assistant | `anthropic/claude-sonnet-4.6` |
 
-A project can override the assistant model. Wikify records the cost of every call, so
-each page and each document shows what it spent.
+Wikify records the cost of every call, so each page and each document shows what it spent.
+
+The assistant uses a model you set up in Frappe Flow, which has its own provider and key.

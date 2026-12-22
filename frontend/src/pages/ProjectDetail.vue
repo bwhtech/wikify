@@ -8,8 +8,8 @@ import NewImportDialog from "@/components/NewImportDialog.vue";
 import ProjectSettingsDialog from "@/components/ProjectSettingsDialog.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
-import { setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
+import { useCurrentProject } from "@/data/currentProject";
 import { useCurrentView } from "@/data/currentView";
 import { canCreateImport, canWriteProject } from "@/data/permissions";
 
@@ -22,20 +22,11 @@ const isMobile = useIsMobile();
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
 
 useCurrentView(() => ({ project: props.name }));
+useCurrentProject(() => ({ name: props.name, label: project.doc?.project_name || props.name }));
 
-// Attach this project as the agent's default context.
-watch(
-	() => props.name,
-	(name) => name && setProject({ name, label: project.doc?.project_name || name }),
-	{ immediate: true }
-);
 watch(
 	() => project.doc?.project_name,
-	(label) => {
-		if (!label) return;
-		setProject({ name: props.name, label });
-		recordRecent({ kind: "project", name: props.name, label });
-	}
+	(label) => label && recordRecent({ kind: "project", name: props.name, label })
 );
 
 const route = useRoute();

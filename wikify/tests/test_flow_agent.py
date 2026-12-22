@@ -43,7 +43,7 @@ class TestFlowAgent(IntegrationTestCase):
 
 	def test_every_tool_reaches_the_agent(self):
 		make_model()
-		expected = registry.build_default_registry().keys() - flow.WITHOUT_FLOW_TOOL | {"current_view"}
+		expected = registry.build_default_registry().keys() | {"current_view"}
 		tools = frappe.get_doc("Flow Agent", flow.AGENT_NAME).client_tools()
 		self.assertEqual({tool.name for tool in tools}, {f"wikify__{name}" for name in expected})
 
@@ -156,6 +156,21 @@ class TestFlowTools(ToolTestCase):
 		tree = self.call(self.reader, "read_wiki_tree", {"source_document": self.document})
 		self.assertFalse(tree["is_error"], tree)
 		self.assertIn(self.page, tree["content"])
+
+	def test_reader_reads_a_pdf_page(self):
+		page = self.call(self.reader, "read_page", {"source_document": self.document, "page_no": 1})
+		self.assertIn("text of PDF page 1", page["content"])
+
+	def test_a_wrong_scope_is_refused_and_not_dropped(self):
+		for scope in ("project", "source_document"):
+			result = self.call(self.reader, "semantic_search", {"query": "leave", scope: "gone"})
+			self.assertIn("gone", result["content"])
+
+	def test_a_project_rule_is_shown_in_full_before_it_is_saved(self):
+		rule = {"project": self.project, "rule": "Keep dates as printed."}
+		card = self.call(self.manager, "save_project_rule", rule, mode="confirm")
+		self.assertTrue(card["needs_user"])
+		self.assertIn("Keep dates as printed.", card["prompt"])
 
 	def test_manager_edit_is_applied_and_undoable(self):
 		edit = {"wiki_document": self.page, "find": "12 days", "replace": "15 days"}

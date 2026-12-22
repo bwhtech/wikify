@@ -10,9 +10,9 @@ import { errorText, plural } from "@/utils/format";
 import OverviewTab from "@/components/OverviewTab.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
-import { setDocument, setProject } from "@/data/agentContext";
 import { useAgentChanges } from "@/data/agentChanges";
 import { recordRecent } from "@/data/commandPalette";
+import { useCurrentProject } from "@/data/currentProject";
 import { useCurrentView } from "@/data/currentView";
 import { canDeleteImport, canWriteImport } from "@/data/permissions";
 
@@ -88,21 +88,14 @@ function confirmDelete() {
 	});
 }
 
-// Attach the document (with its project) as the agent's default context. Keyed on the
-// source_document id so reloads (progress ticks) don't reset a page/section selection.
-watch(
-	() => imp.doc?.source_document,
-	(sd) => {
-		const projectChip = imp.doc?.project
-			? { name: imp.doc.project, label: imp.doc.project_name || imp.doc.project }
-			: null;
-		if (sd) setDocument({ name: sd, label: imp.doc?.import_title || props.name }, projectChip);
-		else if (projectChip) setProject(projectChip);
-	},
-	{ immediate: true }
-);
-
 useCurrentView(() => ({ project: imp.doc?.project, document: imp.doc?.source_document }));
+useCurrentProject(
+	() =>
+		imp.doc?.project && {
+			name: imp.doc.project,
+			label: imp.doc.project_name || imp.doc.project,
+		}
+);
 
 watch(
 	() => imp.doc?.import_title,

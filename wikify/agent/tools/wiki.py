@@ -11,11 +11,10 @@ from frappe import _
 from frappe.utils.nestedset import get_descendants_of
 
 from wikify import categories
-from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.agent.tools.lookup import find_document
 from wikify.api import wiki as wiki_api
 from wikify.api.permission import (
-	assert_readable,
 	can_edit_wiki_space,
 	can_read_wiki_page,
 	can_read_wiki_space,
@@ -29,12 +28,12 @@ class Refused(Exception):
 	pass
 
 
-def apply_edit(old: str, args: dict) -> tuple[str | None, str | None]:
+def apply_edit(old: str, tool_args: dict) -> tuple[str | None, str | None]:
 	"""The find and replace contract: (new_body, None) or (None, error)."""
-	mode = args.get("mode") or ("find_replace" if args.get("find") is not None else "replace")
+	mode = tool_args.get("mode") or ("find_replace" if tool_args.get("find") is not None else "replace")
 
 	if mode == "find_replace":
-		find, replace = args.get("find") or "", args.get("replace")
+		find, replace = tool_args.get("find") or "", tool_args.get("replace")
 		if not find:
 			return None, _("Provide the exact `find` text (and `replace`) for find_replace mode.")
 		if replace is None:
@@ -47,7 +46,7 @@ def apply_edit(old: str, args: dict) -> tuple[str | None, str | None]:
 			).format(count)
 		return old.replace(find, replace, 1), None
 	if mode == "replace":
-		content = args.get("content")
+		content = tool_args.get("content")
 		if content is None:
 			return None, _("Provide `content` (the full new markdown body) for replace mode.")
 		return content, None
@@ -165,16 +164,13 @@ def _tag_labels_for_wiki_docs(wiki_documents: list[str]) -> dict[str, list[str]]
 	return out
 
 
-def _read_wiki_tree(ctx: Ctx, args: dict) -> str:
-	source_document = ctx.default_document(args.get("source_document"))
-	if not source_document:
-		return _("No document specified. Open a document or pass `source_document`.")
-	assert_readable(None, source_document)
+def _read_wiki_tree(tool_args: dict) -> str:
+	source_document = find_document(tool_args.get("source_document"))
 	return f"Draft wiki of {source_document}:\n{render_wiki_tree(source_document)}"
 
 
-def _read_wiki_page(ctx: Ctx, args: dict) -> str:
-	name = args.get("wiki_document")
+def _read_wiki_page(tool_args: dict) -> str:
+	name = tool_args.get("wiki_document")
 	if name and frappe.db.exists("Wiki Document", name) and not can_read_wiki_page(name):
 		return _("You are not allowed to read wiki page {0}.").format(name)
 	return describe_wiki_page(name)
@@ -257,7 +253,6 @@ def links_to(wiki_documents: list[str]) -> str:
 
 
 def write_page(
-	ctx: Ctx,
 	imp,
 	wiki_document: str,
 	content: str,
@@ -270,7 +265,6 @@ def write_page(
 	before = frappe.db.get_value("Wiki Document", wiki_document, "content") or ""
 	if content == before:
 		return _("Nothing changed: the page already reads like that.")
-	spot = spot or next((a.get("name") for a in ctx.attachments if a.get("type") == "spot"), None)
 	found = spot_on_page(imp, wiki_document, spot)
 	after = store.set_wiki_content(wiki_document, content)
 	title = frappe.db.get_value("Wiki Document", wiki_document, "title")
@@ -341,24 +335,24 @@ def spot_on_page(imp, wiki_document: str, issue_id: str | None) -> dict | None:
 	return found if wiki_document in pages else None
 
 
-def _edit_wiki_page(ctx: Ctx, args: dict) -> str:
-	name = args.get("wiki_document")
+def _edit_wiki_page(tool_args: dict) -> str:
+	name = tool_args.get("wiki_document")
 	try:
 		imp = import_of_page(name)
 	except Refused as error:
 		return str(error)
 	old = frappe.db.get_value("Wiki Document", name, "content") or ""
-	new, error = apply_edit(old, args)
+	new, error = apply_edit(old, tool_args)
 	if error:
 		return error
-	return write_page(ctx, imp, name, new, "Edited the page", spot=args.get("spot"))
+	return write_page(imp, name, new, "Edited the page", spot=tool_args.get("spot"))
 
 
-def _add_page_image(ctx: Ctx, args: dict) -> str:
-	name = args.get("wiki_document")
+def _add_page_image(tool_args: dict) -> str:
+	name = tool_args.get("wiki_document")
 	try:
 		imp = import_of_page(name)
-		page_no = int(args.get("page_no"))
+		page_no = int(tool_args.get("page_no"))
 	except Refused as error:
 		return str(error)
 	except TypeError, ValueError:
@@ -372,22 +366,21 @@ def _add_page_image(ctx: Ctx, args: dict) -> str:
 	if image in content:
 		return _("The page already shows the image of PDF page {0}.").format(page_no)
 	return write_page(
-		ctx,
 		imp,
 		name,
 		f"{content.rstrip()}\n\n![Page {page_no}]({image})\n".lstrip(),
 		f"Added PDF page {page_no} as an image",
-		spot=args.get("spot"),
+		spot=tool_args.get("spot"),
 	)
 
 
-def _rewrite_wiki_page_from_pdf(ctx: Ctx, args: dict) -> str:
+def _rewrite_wiki_page_from_pdf(tool_args: dict) -> str:
 	from wikify.engine.reparse import reparse_page
 	from wikify.engine.review.suggestions import can_rebuild, section_content
 	from wikify.jobs._util import project_context
 
-	name = args.get("wiki_document")
-	instruction = (args.get("instruction") or "").strip()
+	name = tool_args.get("wiki_document")
+	instruction = (tool_args.get("instruction") or "").strip()
 	try:
 		imp = import_of_page(name)
 	except Refused as error:
@@ -417,18 +410,17 @@ def _rewrite_wiki_page_from_pdf(ctx: Ctx, args: dict) -> str:
 	except (ValueError, RuntimeError) as error:
 		return _("Re-reading the PDF failed: {0}").format(str(error))
 	return write_page(
-		ctx,
 		imp,
 		name,
 		section_content(section, overrides),
 		"Rewrote the page from the PDF",
 		instruction or None,
-		args.get("spot"),
+		tool_args.get("spot"),
 	)
 
 
-def _rename_wiki_page(ctx: Ctx, args: dict) -> str:
-	name, title = args.get("wiki_document"), (args.get("title") or "").strip()
+def _rename_wiki_page(tool_args: dict) -> str:
+	name, title = tool_args.get("wiki_document"), (tool_args.get("title") or "").strip()
 	if not title:
 		return _("Provide a non-empty `title`.")
 	try:
@@ -442,8 +434,8 @@ def _rename_wiki_page(ctx: Ctx, args: dict) -> str:
 	return _("Renamed '{0}' to '{1}'.").format(old, title) + links_to([name])
 
 
-def _move_wiki_page(ctx: Ctx, args: dict) -> str:
-	name, parent = args.get("wiki_document"), args.get("new_parent")
+def _move_wiki_page(tool_args: dict) -> str:
+	name, parent = tool_args.get("wiki_document"), tool_args.get("new_parent")
 	try:
 		imp = import_of_page(name)
 		if import_of_page(parent, or_top_level=True).name != imp.name:
@@ -460,7 +452,7 @@ def _move_wiki_page(ctx: Ctx, args: dict) -> str:
 		order_by="sort_order asc, lft asc",
 		pluck="name",
 	)
-	index = args.get("index")
+	index = tool_args.get("index")
 	index = len(siblings) if index is None else max(0, min(int(index), len(siblings)))
 	siblings.insert(index, name)
 	wiki_api.reorder_draft_wiki_document(name, parent, siblings)
@@ -472,8 +464,8 @@ def _move_wiki_page(ctx: Ctx, args: dict) -> str:
 	return _("Moved '{0}' under '{1}' at position {2}.").format(title, parent_title, index + 1)
 
 
-def _create_wiki_page(ctx: Ctx, args: dict) -> str:
-	parent, title = args.get("parent"), (args.get("title") or "").strip()
+def _create_wiki_page(tool_args: dict) -> str:
+	parent, title = tool_args.get("parent"), (tool_args.get("title") or "").strip()
 	if not title:
 		return _("Provide a non-empty `title`.")
 	try:
@@ -487,17 +479,17 @@ def _create_wiki_page(ctx: Ctx, args: dict) -> str:
 			"doctype": "Wiki Document",
 			"title": title,
 			"parent_wiki_document": parent,
-			"is_group": 1 if args.get("is_group") else 0,
+			"is_group": 1 if tool_args.get("is_group") else 0,
 			"is_published": 0,
-			"content": args.get("content") or ("" if args.get("is_group") else f"# {title}\n"),
+			"content": tool_args.get("content") or ("" if tool_args.get("is_group") else f"# {title}\n"),
 		}
 	).insert(ignore_permissions=True)
 	record(imp, f"Created the page '{title}'", doc.name)
 	return _("Created '{0}' `{1}`.").format(title, doc.name)
 
 
-def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
-	name = args.get("wiki_document")
+def _delete_wiki_page(tool_args: dict) -> str:
+	name = tool_args.get("wiki_document")
 	try:
 		imp = import_of_page(name)
 	except Refused as error:
@@ -518,19 +510,19 @@ def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
 	return _("Deleted '{0}'.").format(title) + links
 
 
-def _bulk_edit_wiki_pages(ctx: Ctx, args: dict) -> str:
-	wiki_docs = args.get("wiki_documents") or []
+def _bulk_edit_wiki_pages(tool_args: dict) -> str:
+	wiki_docs = tool_args.get("wiki_documents") or []
 	if isinstance(wiki_docs, str):
 		wiki_docs = [wiki_docs]
-	find = args.get("find") or ""
-	replace = args.get("replace")
+	find = tool_args.get("find") or ""
+	replace = tool_args.get("replace")
 	if not wiki_docs:
 		return _("Provide one or more wiki page ids in `wiki_documents`.")
 	if not find:
 		return _("Provide the exact `find` text to replace.")
 	if replace is None:
 		return _("Provide `replace` (may be empty to delete matched text).")
-	case_sensitive = args.get("case_sensitive", True)
+	case_sensitive = tool_args.get("case_sensitive", True)
 	try:
 		res = wiki_api.bulk_find_replace(
 			wiki_documents=wiki_docs,
@@ -552,11 +544,11 @@ def _bulk_edit_wiki_pages(ctx: Ctx, args: dict) -> str:
 	).format(res["total_matches"], res["matched_pages"], titles, extra)
 
 
-def _bulk_move_wiki_pages(ctx: Ctx, args: dict) -> str:
-	wiki_docs = args.get("wiki_documents") or []
+def _bulk_move_wiki_pages(tool_args: dict) -> str:
+	wiki_docs = tool_args.get("wiki_documents") or []
 	if isinstance(wiki_docs, str):
 		wiki_docs = [wiki_docs]
-	new_parent = args.get("new_parent")
+	new_parent = tool_args.get("new_parent")
 	if not wiki_docs or not new_parent:
 		return _("Provide `wiki_documents` and `new_parent`.")
 	try:
@@ -568,8 +560,8 @@ def _bulk_move_wiki_pages(ctx: Ctx, args: dict) -> str:
 	return _("Moved {0} page(s) under '{1}'.").format(res["moved"], res["parent_title"])
 
 
-def _bulk_delete_wiki_pages(ctx: Ctx, args: dict) -> str:
-	wiki_docs = args.get("wiki_documents") or []
+def _bulk_delete_wiki_pages(tool_args: dict) -> str:
+	wiki_docs = tool_args.get("wiki_documents") or []
 	if isinstance(wiki_docs, str):
 		wiki_docs = [wiki_docs]
 	if not wiki_docs:
@@ -616,18 +608,17 @@ SPOT = {
 TOOLS = [
 	Tool(
 		name="read_wiki_tree",
-		side="server",
 		description="Read a document's draft wiki: every page and group with its id and PDF page range.",
 		parameters={
 			"type": "object",
 			"properties": {"source_document": {"type": "string", "description": "The document's id."}},
+			"required": ["source_document"],
 		},
 		handler=_read_wiki_tree,
 	),
 	Tool(
 		name="read_wiki_page",
-		side="server",
-		description="Read one draft wiki page: its markdown, PDF pages, type and any broken markup.",
+		description="Read one draft wiki page: its markdown, PDF pages, tags and any broken markup.",
 		parameters={
 			"type": "object",
 			"properties": {"wiki_document": _wiki_page()},
@@ -637,7 +628,6 @@ TOOLS = [
 	),
 	Tool(
 		name="edit_wiki_page",
-		side="server",
 		description=(  # nosemgrep
 			"Change a draft wiki page. `find_replace` mode (default when `find` is given) replaces "
 			"one exact, unique piece of text; `replace` mode sets the whole page from `content`."
@@ -659,7 +649,6 @@ TOOLS = [
 	),
 	Tool(
 		name="add_page_image",
-		side="server",
 		description="Add the picture of one PDF page to the end of a wiki page, so nothing on that PDF page is lost.",
 		parameters={
 			"type": "object",
@@ -671,7 +660,6 @@ TOOLS = [
 	),
 	Tool(
 		name="rewrite_wiki_page_from_pdf",
-		side="server",
 		description=(  # nosemgrep
 			"Re-read the PDF pages behind a wiki page with the vision model and replace the page "
 			"with the result. Earlier edits to the page are lost. Slow and costs money."
@@ -693,7 +681,6 @@ TOOLS = [
 	),
 	Tool(
 		name="rename_wiki_page",
-		side="server",
 		description="Rename a draft wiki page or group.",
 		parameters={
 			"type": "object",
@@ -705,7 +692,6 @@ TOOLS = [
 	),
 	Tool(
 		name="move_wiki_page",
-		side="server",
 		description="Move a draft wiki page under another group, at `index` among its pages (omit for last).",
 		parameters={
 			"type": "object",
@@ -721,7 +707,6 @@ TOOLS = [
 	),
 	Tool(
 		name="create_wiki_page",
-		side="server",
 		description="Add a page or group to the draft wiki, as the last child of `parent`.",
 		parameters={
 			"type": "object",
@@ -738,7 +723,6 @@ TOOLS = [
 	),
 	Tool(
 		name="delete_wiki_page",
-		side="server",
 		description="Delete a draft wiki page, or an empty group.",
 		parameters={
 			"type": "object",
@@ -752,7 +736,6 @@ TOOLS = [
 	),
 	Tool(
 		name="bulk_edit_wiki_pages",
-		side="server",
 		description=(  # nosemgrep
 			"Find and replace text across multiple draft wiki pages in one call. "
 			"Each modified page is recorded as an undoable review change."
@@ -779,7 +762,6 @@ TOOLS = [
 	),
 	Tool(
 		name="bulk_move_wiki_pages",
-		side="server",
 		description="Move multiple draft wiki pages under one destination group page.",
 		parameters={
 			"type": "object",
@@ -798,7 +780,6 @@ TOOLS = [
 	),
 	Tool(
 		name="bulk_delete_wiki_pages",
-		side="server",
 		description="Delete multiple draft wiki pages (and groups whose children are also included). Requires confirmation.",
 		parameters={
 			"type": "object",

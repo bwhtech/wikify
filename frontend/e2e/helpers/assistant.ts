@@ -1,35 +1,35 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { Api, Row } from "./api";
 import { waitFor } from "./wait";
 
-// The panel's icon-only buttons have no accessible name (frappe-ui sets aria-label from `label` only).
-export function iconButton(page: Page, icon: string, scope: Page | Locator = page): Locator {
-	return scope.getByRole("button").filter({ has: page.locator(`.${icon}`) });
+export const NO_MODEL = "Frappe Flow has no chat model on this site, so Wikify has no assistant";
+
+// Local models serve the import pipeline only. The assistant needs a provider set up in Flow.
+export async function hasAssistant(api: Api): Promise<boolean> {
+	return Boolean(await api.getValue("Flow Agent", "wikify/Wikify", "enabled"));
 }
 
-// is_running alone is not enough: run() commits the title a moment before it sets is_running.
-// Returns the rows the turn added after the prompt.
-export async function waitForTurn(
-	api: Api,
-	sessionId: string,
-	prompt: string,
-	timeout: number,
-): Promise<Row[]> {
-	const { messages } = await waitFor(
-		() => api.call("wikify.api.agent.get_session", { session_id: sessionId }),
-		({ session, messages }) => {
-			const last = messages.at(-1);
-			return (
-				!session.is_running &&
-				last?.role === "assistant" &&
-				last.status !== "streaming" &&
-				messages.some((row: Row) => row.content === prompt)
-			);
-		},
-		{ timeout, interval: 3_000, label: `assistant turn in ${sessionId}` },
+export async function openAssistant(page: Page): Promise<void> {
+	await page.locator("nav").getByText("Assistant", { exact: true }).click();
+	await expect(page.getByRole("textbox", { name: "Ask Wikify…" })).toBeVisible();
+}
+
+export async function sendPrompt(page: Page, text: string): Promise<void> {
+	const input = page.getByRole("textbox", { name: "Ask Wikify…" });
+	await input.fill(text);
+	await input.press("Enter");
+}
+
+// Waits for the Flow Run the prompt started to end, or to stop for an approval.
+export async function waitForTurn(api: Api, prompt: string, timeout: number): Promise<Row> {
+	const [run] = await waitFor(
+		() =>
+			api.getList("Flow Run", {
+				filters: { input: prompt },
+				fields: ["name", "session", "status", "output", "error"],
+			}),
+		(runs) => runs.length > 0 && runs[0].status !== "Running",
+		{ timeout, interval: 2_000, label: `assistant turn "${prompt}"` },
 	);
-	const start = messages.findLastIndex(
-		(row: Row) => row.role === "user" && row.content === prompt,
-	);
-	return messages.slice(start + 1);
+	return run;
 }
