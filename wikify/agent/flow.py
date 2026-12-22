@@ -17,8 +17,6 @@ AGENT_NAME = f"wikify/{AGENT}"
 DESCRIPTION = "Answers questions about the wikis Wikify builds from PDFs, and fixes them during review."
 # Flow keeps its own chat history and asks questions itself.
 WITHOUT_FLOW_TOOL = {"read_history", "ask_clarification"}
-# Flow stops waiting for a tool after two minutes unless it runs in the background.
-BACKGROUND_TOOLS = {"rewrite_wiki_page_from_pdf"}
 VIEW_EVENT = "wikify_current_view"
 VIEW_TIMEOUT = 20
 
@@ -38,6 +36,15 @@ def sync_on_first_model(doc, method=None) -> None:
 			agent.sync()
 
 
+def can_use_assistant() -> bool:
+	"""Whether the site has the agent, which needs a chat model, and this user may chat with it."""
+	return bool(
+		frappe.db.get_value("Flow Agent", AGENT_NAME, "enabled")
+		and frappe.has_permission("Flow Agent", "read", AGENT_NAME)
+		and frappe.has_permission("Flow Session", "create")
+	)
+
+
 def as_flow_tool(tool: registry.Tool) -> Tool:
 	def run(*, ctx: ToolContext, **args) -> str:
 		assert_app_permission()
@@ -45,17 +52,20 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 			frappe.throw(_("Your role cannot make this change in Wikify."), frappe.PermissionError)
 		return tool.handler(Ctx(session=ctx.session_id, user=ctx.user), args)
 
+	def asks(call: dict) -> bool:
+		# A call the role cannot make is refused at once, with no card to approve first.
+		return registry.is_allowed(tool) and (tool.confirm(call) if callable(tool.confirm) else True)
+
 	return Tool(
 		name=tool.name,
 		description=tool.description,
 		parameters=tool.parameters,
 		func=run,
-		# A call the role cannot make is refused at once, with no card to approve first.
-		requires_confirmation=(lambda args: registry.is_allowed(tool)) if tool.confirm else False,
+		requires_confirmation=asks if tool.confirm else False,
 		confirm_prompt=tool.confirm_summary,
 		# Without it, Flow's Auto mode lets a helper model approve the call for the user.
-		needs_user=tool.confirm,
-		background=tool.name in BACKGROUND_TOOLS,
+		needs_user=bool(tool.confirm),
+		background=tool.background,
 	)
 
 

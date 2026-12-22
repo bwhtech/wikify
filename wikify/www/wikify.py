@@ -6,6 +6,7 @@ from frappe import _
 from frappe.core.api.file import get_max_file_size
 from frappe.utils import get_system_timezone
 
+from wikify.agent.flow import can_use_assistant
 from wikify.api.permission import has_app_permission
 from wikify.roles import can_manage_wikify
 
@@ -57,6 +58,7 @@ def get_boot():
 			"read_only_mode": frappe.flags.read_only,
 			"max_file_size": get_max_file_size(),
 			"system_timezone": get_system_timezone(),
+			"socketio_port": frappe.conf.socketio_port,
 			"developer_mode": bool(frappe.conf.developer_mode),
 			"has_desk_access": user_type == "System User",
 			"permissions": {
@@ -69,6 +71,7 @@ def get_boot():
 				"can_manage_settings": bool(frappe.has_permission("Wikify Settings", "write")),
 				"can_manage_model_key": 1 in frappe.get_meta("Wikify Settings").get_permlevel_access("write"),
 				"can_manage_filters": can_manage_wikify(),
+				"can_use_assistant": can_use_assistant(),
 			},
 		}
 	)

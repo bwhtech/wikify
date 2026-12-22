@@ -151,7 +151,7 @@ function onListKeydown(event) {
 function onWindowKeydown(event) {
 	if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && props.selectedId) {
 		event.preventDefault();
-		spotActions.value?.apply();
+		spotActions.value?.submit();
 	}
 }
 

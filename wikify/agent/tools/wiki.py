@@ -223,23 +223,42 @@ def document_of_page(wiki_document: str) -> str | None:
 
 
 def write_page(
-	ctx: Ctx, imp, wiki_document: str, content: str, what: str, instruction: str | None = None
+	ctx: Ctx,
+	imp,
+	wiki_document: str,
+	content: str,
+	what: str,
+	instruction: str | None = None,
+	spot: str | None = None,
 ) -> str:
-	"""Write the page and record it as an undoable change. Returns the result text."""
+	"""Write the page and record it as an undoable change. Returns the result text. `spot` is the
+	id of the review spot the change is for."""
 	before = frappe.db.get_value("Wiki Document", wiki_document, "content") or ""
 	if content == before:
 		return _("Nothing changed: the page already reads like that.")
-	spot = spot_on_page(ctx, imp, wiki_document)
+	spot = spot or next((a.get("name") for a in ctx.attachments if a.get("type") == "spot"), None)
+	found = spot_on_page(imp, wiki_document, spot)
 	after = store.set_wiki_content(wiki_document, content)
 	title = frappe.db.get_value("Wiki Document", wiki_document, "title")
-	record(imp, f"{what} on '{title}'", wiki_document, before, after, instruction, spot)
+	record(imp, f"{what} on '{title}'", wiki_document, before, after, instruction, found)
 	done = _("{0} on '{1}' ({2} to {3} chars). The user can undo it from the review's Done list.").format(
 		what, title, len(before), len(after)
 	)
 	broken = broken_markup(after)
-	return f"{done} " + (
+	markup = (
 		_("Broken markup left on the page: {0}").format(broken) if broken else _("No broken markup left.")
 	)
+	settled = f" {spot_state(imp, spot, found)}" if spot else ""
+	return f"{done} {markup}{settled}"
+
+
+def spot_state(imp, spot: str, found: dict | None) -> str:
+	from wikify.engine.review.queue import ReviewQueue
+
+	if not found:
+		return _("Spot {0} is not on this page, so this edit does not settle it.").format(spot)
+	still_open = any(issue["id"] == spot for issue in ReviewQueue(imp.source_document).open)
+	return _("The review spot is still open.") if still_open else _("The review spot is now fixed.")
 
 
 def record(
@@ -276,11 +295,10 @@ def record(
 	log(imp.name, "info", "assistant", summary, meta={"wiki_document": wiki_document}, event="assistant")
 
 
-def spot_on_page(ctx: Ctx, imp, wiki_document: str) -> dict | None:
-	"""The review spot the user asked the assistant to fix, when it sits on this page."""
+def spot_on_page(imp, wiki_document: str, issue_id: str | None) -> dict | None:
+	"""The review spot the change is for, when it sits on this page."""
 	from wikify.engine.review.queue import ReviewQueue
 
-	issue_id = next((a.get("name") for a in ctx.attachments if a.get("type") == "spot"), None)
 	found = issue_id and ReviewQueue(imp.source_document).find(issue_id)
 	if not found:
 		return None
@@ -299,7 +317,7 @@ def _edit_wiki_page(ctx: Ctx, args: dict) -> str:
 	new, error = apply_edit(old, args)
 	if error:
 		return error
-	return write_page(ctx, imp, name, new, "Edited the page")
+	return write_page(ctx, imp, name, new, "Edited the page", spot=args.get("spot"))
 
 
 def _add_page_image(ctx: Ctx, args: dict) -> str:
@@ -325,6 +343,7 @@ def _add_page_image(ctx: Ctx, args: dict) -> str:
 		name,
 		f"{content.rstrip()}\n\n![Page {page_no}]({image})\n".lstrip(),
 		f"Added PDF page {page_no} as an image",
+		spot=args.get("spot"),
 	)
 
 
@@ -370,6 +389,7 @@ def _rewrite_wiki_page_from_pdf(ctx: Ctx, args: dict) -> str:
 		section_content(section, overrides),
 		"Rewrote the page from the PDF",
 		instruction or None,
+		args.get("spot"),
 	)
 
 
@@ -532,6 +552,11 @@ def _wiki_page(description: str = "The wiki page id from read_wiki_tree.") -> di
 	return {"type": "string", "description": description}
 
 
+SPOT = {
+	"type": "string",
+	"description": "The id of the review spot this change fixes, so the spot is marked fixed.",
+}
+
 TOOLS = [
 	Tool(
 		name="read_wiki_tree",
@@ -569,6 +594,7 @@ TOOLS = [
 				"find": {"type": "string"},
 				"replace": {"type": "string"},
 				"content": {"type": "string"},
+				"spot": SPOT,
 			},
 			"required": ["wiki_document"],
 		},
@@ -581,7 +607,7 @@ TOOLS = [
 		description="Add the picture of one PDF page to the end of a wiki page, so nothing on that PDF page is lost.",
 		parameters={
 			"type": "object",
-			"properties": {"wiki_document": _wiki_page(), "page_no": {"type": "integer"}},
+			"properties": {"wiki_document": _wiki_page(), "page_no": {"type": "integer"}, "spot": SPOT},
 			"required": ["wiki_document", "page_no"],
 		},
 		handler=_add_page_image,
@@ -599,6 +625,7 @@ TOOLS = [
 			"properties": {
 				"wiki_document": _wiki_page(),
 				"instruction": {"type": "string", "description": "What the model should do differently."},
+				"spot": SPOT,
 			},
 			"required": ["wiki_document"],
 		},
@@ -607,6 +634,7 @@ TOOLS = [
 		confirm_summary=lambda args: (
 			"Re-read this page's PDF pages with the vision model and replace the wiki page."
 		),
+		background=True,
 		mutates=True,
 	),
 	Tool(

@@ -13,7 +13,7 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.agent import flow, registry
 from wikify.agent.context import describe_view
-from wikify.api.assistant import answer_current_view
+from wikify.api.assistant import answer_current_view, ask_about_spot
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.review.queue import ReviewQueue
@@ -62,6 +62,8 @@ class TestFlowAgent(IntegrationTestCase):
 				"merge_tags",
 				"delete_tag",
 				"save_project_rule",
+				"fix_review_spot",
+				"auto_fix_review_spots",
 			},
 		)
 
@@ -137,7 +139,7 @@ class FlowTestCase(IntegrationTestCase):
 		return session.name
 
 
-class TestFlowTools(FlowTestCase):
+class ToolTestCase(FlowTestCase):
 	def call(self, user: str, tool: str, args: dict, mode: str = "execute", token: str | None = None) -> dict:
 		session = self.new_session(user)
 		# A failed call rolls back its request and Logs commits; both would end this test's transaction.
@@ -147,6 +149,8 @@ class TestFlowTools(FlowTestCase):
 	def content(self) -> str:
 		return frappe.db.get_value("Wiki Document", self.page, "content")
 
+
+class TestFlowTools(ToolTestCase):
 	def test_reader_reads_the_draft(self):
 		tree = self.call(self.reader, "read_wiki_tree", {"source_document": self.document})
 		self.assertFalse(tree["is_error"], tree)
@@ -192,6 +196,153 @@ class TestFlowTools(FlowTestCase):
 		self.assertEqual(reply, {"pending": True, "timeout": flow.VIEW_TIMEOUT})
 		((event, payload), options) = publish.call_args
 		self.assertEqual((event, payload["token"], options), (flow.VIEW_EVENT, "t1", {"user": self.reader}))
+
+
+BROKEN = "Staff get 12 days.\n\n```\nsome code"
+
+
+class TestReviewSpots(ToolTestCase):
+	def setUp(self):
+		super().setUp()
+		frappe.db.set_value("Wiki Document", self.page, "content", BROKEN)
+		self.spot = broken_markup_spot(self.document)
+		self.args = {"source_document": self.document, "spot": self.spot["id"]}
+
+	def queue(self) -> ReviewQueue:
+		return ReviewQueue(self.document)
+
+	def is_open(self) -> bool:
+		return any(spot["id"] == self.spot["id"] for spot in self.queue().open)
+
+	def test_list_shows_every_open_spot_and_its_fix(self):
+		listed = self.call(self.reader, "list_review_spots", {"source_document": self.document})["content"]
+		for spot in self.queue().open:
+			self.assertIn(f"`{spot['id']}`", listed)
+		self.assertIn(f"wiki page 'Leave' `{self.page}`", listed)
+		self.assertIn("`close_fence`", listed)
+
+	def test_a_long_list_says_how_many_are_left_out(self):
+		with patch("wikify.agent.tools.review.LIST_LIMIT", 0):
+			listed = self.call(self.reader, "list_review_spots", {"source_document": self.document})
+		self.assertIn(f"{len(self.queue().open)} more spots are not listed", listed["content"])
+
+	def test_read_shows_the_reason_and_the_fixes(self):
+		shown = self.call(self.reader, "read_review_spot", self.args)["content"]
+		self.assertIn(self.spot["reason"], shown)
+		self.assertIn("`close_fence` (suggested)", shown)
+
+	def test_a_re_read_is_not_said_to_show_the_change_first(self):
+		scored = next(s for s in self.queue().open if s["target"]["doctype"] == "Source Page")
+		shown = self.call(self.reader, "read_review_spot", {**self.args, "spot": scored["id"]})["content"]
+		self.assertIn("`reparse`", shown)
+		self.assertIn("asks the user first", shown)
+		self.assertNotIn("before anything is written", shown)
+
+	def test_read_names_the_wiki_page(self):
+		shown = self.call(self.reader, "read_review_spot", self.args)["content"]
+		self.assertIn(self.page, shown)
+
+	def test_fix_applies_the_offered_fix_and_can_be_undone(self):
+		result = self.call(self.manager, "fix_review_spot", {**self.args, "suggestion": "close_fence"})
+		self.assertFalse(result["is_error"], result)
+		self.assertIn("The spot is fixed.", result["content"])
+		self.assertFalse(self.is_open())
+		done = next(d for d in self.queue().reviewed() if d["issue_id"] == self.spot["id"])
+		self.assertTrue(done["can_undo"])
+
+		again = self.call(self.manager, "fix_review_spot", {**self.args, "suggestion": "close_fence"})
+		self.assertIn("not open any more", again["content"])
+
+	def test_a_fix_that_is_not_offered_is_refused(self):
+		result = self.call(self.manager, "fix_review_spot", {**self.args, "suggestion": "pad_rows"})
+		self.assertTrue(result["is_error"])
+		self.assertEqual(self.content(), BROKEN)
+
+	def test_reader_cannot_fix(self):
+		result = self.call(self.reader, "fix_review_spot", {**self.args, "suggestion": "close_fence"})
+		self.assertTrue(result["is_error"])
+		self.assertEqual(self.content(), BROKEN)
+
+	def test_outsider_cannot_list(self):
+		result = self.call(self.outsider, "list_review_spots", {"source_document": self.document})
+		self.assertTrue(result["is_error"])
+
+	def test_a_wrong_document_id_is_named(self):
+		result = self.call(self.reader, "list_review_spots", {"source_document": "gone"})
+		self.assertIn("No document has the id gone", result["content"])
+
+	def test_only_a_costly_fix_asks_first(self):
+		quick = self.call(
+			self.manager, "fix_review_spot", {**self.args, "suggestion": "close_fence"}, mode="confirm"
+		)
+		self.assertFalse(quick["requires_confirmation"])
+		costly = self.call(
+			self.manager, "fix_review_spot", {**self.args, "suggestion": "reparse"}, mode="confirm"
+		)
+		self.assertTrue(costly["needs_user"])
+		self.assertIn("costs money", costly["prompt"])
+
+	def test_an_edit_for_a_spot_settles_it(self):
+		edit = {"wiki_document": self.page, "content": "Staff get 12 days.", "spot": self.spot["id"]}
+		result = self.call(self.manager, "edit_wiki_page", edit)
+		self.assertIn("The review spot is now fixed.", result["content"])
+		self.assertFalse(self.is_open())
+		change = frappe.get_last_doc("Wikify Review Decision", {"source_document": self.document})
+		self.assertEqual(change.issue_id, self.spot["id"])
+
+	def test_an_edit_for_a_spot_elsewhere_says_so(self):
+		edit = {"wiki_document": self.page, "find": "12", "replace": "15", "spot": "gone"}
+		result = self.call(self.manager, "edit_wiki_page", edit)
+		self.assertIn("Spot gone is not on this page", result["content"])
+		self.assertTrue(self.is_open())
+
+	def test_auto_fix_queues_the_same_job_as_the_tray(self):
+		with patch("frappe.enqueue") as enqueue:
+			result = self.call(self.manager, "auto_fix_review_spots", {"source_document": self.document})
+		self.assertFalse(result["is_error"], result)
+		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.review.fix_all")
+
+
+class TestAskAboutSpot(FlowTestCase):
+	def setUp(self):
+		super().setUp()
+		frappe.db.set_value("Wiki Document", self.page, "content", BROKEN)
+		self.spot = broken_markup_spot(self.document)
+		self.imp = frappe.db.get_value("Wikify Import", {"source_document": self.document})
+
+	def ask(self, message: str = "Close the code block"):
+		with patch("wikify.api.assistant.new_session") as new_session:
+			new_session.return_value.name = "S1"
+			reply = ask_about_spot(self.imp, self.spot["id"], message)
+		return reply, new_session
+
+	def test_starts_a_chat_that_names_the_spot_and_its_document(self):
+		frappe.set_user(self.manager)
+		reply, new_session = self.ask()
+		self.assertEqual(reply, {"session": "S1"})
+		new_session.assert_called_once_with(flow.AGENT_NAME, title=self.spot["title"])
+		sent = new_session.return_value.chat.call_args.args[0]
+		self.assertTrue(sent.startswith("Close the code block"))
+		self.assertIn(self.spot["id"], sent)
+		self.assertIn(f"({self.document})", sent)
+
+	def test_an_empty_message_is_refused(self):
+		frappe.set_user(self.manager)
+		with self.assertRaises(frappe.ValidationError):
+			self.ask("  ")
+
+	def test_reader_cannot_ask_for_a_fix(self):
+		frappe.set_user(self.reader)
+		with self.assertRaises(frappe.PermissionError):
+			self.ask()
+
+	def test_the_button_needs_flow_access(self):
+		frappe.set_user(self.manager)
+		self.assertTrue(flow.can_use_assistant())
+		frappe.set_user("Administrator")
+		frappe.get_doc("User", self.manager).remove_roles("Flow User")
+		frappe.set_user(self.manager)
+		self.assertFalse(flow.can_use_assistant())
 
 
 class TestCurrentView(FlowTestCase):
@@ -241,6 +392,11 @@ class TestCurrentView(FlowTestCase):
 		frappe.set_user(self.outsider)
 		with self.assertRaises(frappe.PermissionError):
 			answer_current_view("any", "t1", document=self.document)
+
+
+def broken_markup_spot(document: str) -> dict:
+	queue = ReviewQueue(document)
+	return next(s for s in queue.open if any(f["id"] == "close_fence" for f in queue.suggestions(s)))
 
 
 def make_model(title: str = "Wikify Test Model", embedding: int = 0) -> str:

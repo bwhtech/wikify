@@ -281,22 +281,20 @@ def _render_selected_wiki_pages(names: list[str]) -> tuple[str, str | None]:
 
 
 def _render_spot(issue_id: str, source_document: str | None, shown: set) -> str:
+	from wikify.agent.tools.review import describe_spot
 	from wikify.agent.tools.wiki import describe_wiki_page
 	from wikify.engine.review.queue import ReviewQueue
 
-	found = source_document and ReviewQueue(source_document).find(issue_id)
+	queue = source_document and ReviewQueue(source_document)
+	found = queue and queue.find(issue_id)
 	if not found:
 		return ""
-	target = found["target"]
-	if (page := target.get("wiki_document")) and not can_read_wiki_page(page):
+	wiki_document = found["target"].get("wiki_document")
+	if wiki_document and not can_read_wiki_page(wiki_document):
 		return ""
-	lines = [f"## Review spot to fix: {found['title']}", found["reason"]]
-	if pages := found["pages"]:
-		lines.append(f"PDF pages: {pages[0]}-{pages[-1]}." if len(pages) > 1 else f"PDF page: {pages[0]}.")
-	if wiki_document := target.get("wiki_document"):
-		lines.append(
-			f"On wiki page `{wiki_document}` attached above."
-			if wiki_document in shown
-			else _truncate(describe_wiki_page(wiki_document))
-		)
-	return "\n".join(lines)
+	block = f"## Review spot to fix: {describe_spot(queue, found)}"
+	if not wiki_document:
+		return block
+	if wiki_document in shown:
+		return f"{block}\nOn wiki page `{wiki_document}` shown above."
+	return f"{block}\n{_truncate(describe_wiki_page(wiki_document))}"

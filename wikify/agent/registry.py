@@ -19,16 +19,18 @@ class Tool:
 	description: str
 	parameters: dict
 	handler: Callable[[Ctx, dict], str]
-	confirm: bool = False
+	confirm: bool | Callable[[dict], bool] = False
 	confirm_summary: Callable[[dict], str] | None = None
 	mutates: bool = False
+	# Flow stops waiting for a tool after two minutes unless it runs in the background.
+	background: bool | Callable[[dict], bool] = False
 
 
 def build_default_registry() -> dict[str, Tool]:
-	from wikify.agent.tools import converse, project, read, retrieve, tags, wiki
+	from wikify.agent.tools import converse, project, read, retrieve, review, tags, wiki
 
 	registry: dict[str, Tool] = {}
-	for module in (read, retrieve, wiki, tags, project, converse):
+	for module in (read, retrieve, wiki, review, tags, project, converse):
 		for tool in module.TOOLS:
 			registry[tool.name] = tool
 	return registry

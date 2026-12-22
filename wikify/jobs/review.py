@@ -135,14 +135,22 @@ def fix_all(import_name: str) -> None:
 
 
 def fix_one(imp, issue_id: str) -> bool:
-	from wikify.engine.review import ReviewQueue, actions
+	from wikify.engine.review import ReviewQueue
 
 	queue = ReviewQueue(imp.source_document, imp.name)
 	found = queue.find(issue_id)
 	option = found and found in queue.open and queue.recommended(found)
 	if not option:
 		return False
-	if option["id"] == "reparse":
+	fix_with(imp, queue, found, option["id"])
+	return True
+
+
+def fix_with(imp, queue, found: dict, suggestion: str) -> dict:
+	"""Apply one suggestion and record it, re-reading the page first when that is the suggestion."""
+	from wikify.engine.review import ReviewQueue, actions
+
+	if suggestion == "reparse":
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
 			raise ValueError("The source PDF of this import is missing.")
@@ -155,12 +163,11 @@ def fix_one(imp, issue_id: str) -> bool:
 			adopt=False,
 		)
 		queue = ReviewQueue(imp.source_document, imp.name)
-		found = queue.find(issue_id)
-		option = next((s for s in queue.suggestions(found) if s["id"] == "use_candidate"), None)
-		if not option:
+		found = queue.find(found["id"])
+		suggestion = "use_candidate"
+		if not any(s["id"] == suggestion for s in queue.suggestions(found)):
 			raise ValueError("The new reading did not give a version to use.")
-	actions.apply_and_record(queue, found, option["id"])
-	return True
+	return actions.apply_and_record(queue, found, suggestion)
 
 
 VISION_TIMEOUT = 60 * 60

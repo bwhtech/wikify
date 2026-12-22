@@ -15,7 +15,7 @@ MAX_INSTRUCTION = 2000
 
 @frappe.whitelist()
 def get_review(import_name: str) -> dict:
-	imp = _get_import(import_name, "read")
+	imp = get_import_for_review(import_name, "read")
 	return {
 		**ReviewQueue(imp.source_document).overview(),
 		"read_only": _is_read_only(imp),
@@ -25,7 +25,7 @@ def get_review(import_name: str) -> dict:
 
 @frappe.whitelist()
 def get_issue(import_name: str, issue_id: str) -> dict:
-	imp = _get_import(import_name, "read")
+	imp = get_import_for_review(import_name, "read")
 	detail = ReviewQueue(imp.source_document).detail(issue_id)
 	if not detail:
 		frappe.throw(_("This item no longer exists. It may have been fixed."), frappe.DoesNotExistError)
@@ -54,7 +54,7 @@ def _regions(source_document: str, issue: dict) -> list[dict]:
 def preview_fix(import_name: str, issue_id: str, suggestion: str = "") -> dict:
 	"""The wiki page as it would read with the fix, changed blocks marked. Writes nothing.
 	With no `suggestion`, previews the recommended fix."""
-	imp = _get_import(import_name, "read")
+	imp = get_import_for_review(import_name, "read")
 	queue = ReviewQueue(imp.source_document, import_name)
 	found = _find(queue, issue_id)
 	if suggestion:
@@ -75,7 +75,7 @@ def preview_fix(import_name: str, issue_id: str, suggestion: str = "") -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def accept(import_name: str, issue_id: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	found = _find(ReviewQueue(imp.source_document), issue_id)
 	store.add_review_decision(imp.source_document, found, "accepted")
 	log(
@@ -91,7 +91,7 @@ def accept(import_name: str, issue_id: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def apply(import_name: str, issue_id: str, suggestion: str, fingerprint: str = "") -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	queue = ReviewQueue(imp.source_document, import_name)
 	found = _find(queue, issue_id)
 	if fingerprint and fingerprint != found["fingerprint"]:
@@ -106,7 +106,7 @@ def apply(import_name: str, issue_id: str, suggestion: str, fingerprint: str = "
 
 @frappe.whitelist(methods=["POST"])
 def fix_all(import_name: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	count = len(ReviewQueue(imp.source_document).fixable())
 	if not count:
 		frappe.throw(_("No open spot has a fix to run."))
@@ -124,7 +124,7 @@ def fix_all(import_name: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def undo(import_name: str, decision: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	row = frappe.get_doc("Wikify Review Decision", decision)
 	if row.source_document != imp.source_document or row.action != "applied" or not row.wiki_document:
 		frappe.throw(_("This fix cannot be undone."))
@@ -146,7 +146,7 @@ def undo(import_name: str, decision: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def ask(import_name: str, issue_id: str, instruction: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	instruction = (instruction or "").strip()[:MAX_INSTRUCTION]
 	if not instruction:
 		frappe.throw(_("Tell the assistant what to change."))
@@ -170,7 +170,7 @@ def ask(import_name: str, issue_id: str, instruction: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def preview_reparse(import_name: str, page_no: int, instruction: str = "") -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	_assert_model()
 	if is_job_enqueued(import_job_id(import_name)):
 		frappe.throw(_("This import is still being processed. Try again once it finishes."))
@@ -195,7 +195,7 @@ def preview_reparse(import_name: str, page_no: int, instruction: str = "") -> di
 
 @frappe.whitelist(methods=["POST"])
 def reopen(import_name: str, issue_id: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	store.reopen_decisions(imp.source_document, issue_id)
 	return {"ok": True}
 
@@ -208,7 +208,7 @@ def _can_edit_wiki(imp) -> bool:
 	return not imp.wiki_space or can_edit_wiki_space(imp.wiki_space)
 
 
-def _get_import(import_name: str, ptype: str):
+def get_import_for_review(import_name: str, ptype: str):
 	imp = frappe.get_doc("Wikify Import", import_name)
 	imp.check_permission(ptype)
 	assert_readable(imp.project, imp.source_document)

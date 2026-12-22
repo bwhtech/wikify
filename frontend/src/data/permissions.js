@@ -39,6 +39,10 @@ export function canManageModelKey() {
 	return Boolean(perms().can_manage_model_key);
 }
 
+export function canUseAssistant() {
+	return Boolean(perms().can_use_assistant);
+}
+
 export function canManageFilters() {
 	return Boolean(perms().can_manage_filters);
 }
