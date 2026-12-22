@@ -16,7 +16,7 @@ from wikify.patches.v1_6 import (
 	seed_document_types,
 	seed_tags_filter,
 )
-from wikify.tests._projects import make_project, make_user
+from wikify.tests._projects import make_file, make_project, make_user
 
 
 def make_filter(label: str, **values) -> str:
@@ -43,9 +43,8 @@ def make_import(project: str) -> str:
 			{
 				"doctype": "Wikify Import",
 				"import_title": "Handbook",
-				"pdf": "/files/handbook.pdf",
+				"pdf": make_file("handbook.pdf"),
 				"project": project,
-				"status": "In Review",
 			}
 		)
 		.insert()

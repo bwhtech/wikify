@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 
 import frappe
+from frappe.realtime import get_doctype_room
 
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
 
@@ -75,7 +76,7 @@ def publish_progress(
 	payload = {"import": import_name, "percent": percent, "stage_label": label}
 	if status:
 		payload["status"] = status
-	frappe.publish_realtime("wikify_import_progress", payload)
+	frappe.publish_realtime("wikify_import_progress", payload, room=get_doctype_room("Wikify Import"))
 
 
 def start_run() -> str:
@@ -124,6 +125,7 @@ def log(
 			"message": message,
 			"details": meta,
 		},
+		room=get_doctype_room("Wikify Import"),
 	)
 
 

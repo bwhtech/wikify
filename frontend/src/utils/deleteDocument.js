@@ -17,3 +17,19 @@ export function confirmDeleteDocument({ title, deleteCall, params, onDeleted }) 
 		},
 	});
 }
+
+export function confirmDeleteProject({ title, deleteCall, onDeleted }) {
+	dialog.danger({
+		title: "Delete project",
+		message: `Delete "${title}"? A project must be empty before you can delete it.`,
+		confirmLabel: "Delete",
+		async onConfirm() {
+			await deleteCall.submit();
+			if (deleteCall.error) {
+				throw new Error(errorText(deleteCall.error, "Could not delete the project"));
+			}
+			toast.success("Project deleted");
+			onDeleted?.();
+		},
+	});
+}

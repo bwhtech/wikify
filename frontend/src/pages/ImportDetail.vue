@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, Dropdown, Tabs, dialog, toast, useCall, useDoc, useList } from "frappe-ui";
+import { Badge, Button, Dropdown, Tabs, dialog, toast, useCall, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
@@ -12,6 +12,10 @@ import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
 import { setDocument, setProject } from "@/data/agentContext";
 import { recordRecent } from "@/data/commandPalette";
+import { canDeleteImport, canWriteImport } from "@/data/permissions";
+
+const canWrite = canWriteImport();
+const canDelete = canDeleteImport();
 
 const props = defineProps({
 	name: { type: String, required: true },
@@ -61,7 +65,7 @@ let checkedStalled = false;
 watch(
 	() => status.value === "Processing",
 	async (processing) => {
-		if (!processing || checkedStalled) return;
+		if (!processing || checkedStalled || !canWrite) return;
 		checkedStalled = true;
 		await stalledCheck.submit({ import_name: props.name });
 		if (stalledCheck.data) imp.reload();
@@ -122,14 +126,18 @@ function reloadReview() {
 }
 watch(reviewBusy, reloadReview, { immediate: true });
 
-const space = useList({
-	doctype: "Wiki Space",
-	fields: ["name", "route"],
-	filters: computed(() => ({ name: imp.doc?.wiki_space || "__none__" })),
-	limit: 1,
-	auto: true,
+const spaceRoute = useCall({
+	url: "/api/v2/method/wikify.api.wiki.get_space_route",
+	method: "GET",
+	params: () => ({ wiki_space: imp.doc?.wiki_space }),
+	immediate: false,
 });
-const wikiUrl = computed(() => space.data?.[0] && `/${space.data[0].route}`);
+watch(
+	() => imp.doc?.wiki_space,
+	(wikiSpace) => wikiSpace && spaceRoute.reload(),
+	{ immediate: true }
+);
+const wikiUrl = computed(() => spaceRoute.data && `/${spaceRoute.data}`);
 
 const publishCall = useCall({
 	url: "/api/v2/method/wikify.api.imports.publish",
@@ -176,9 +184,9 @@ async function retry() {
 const showRaw = ref(false);
 const menu = computed(() => [
 	{ label: "Raw log", icon: "lucide-terminal", onClick: () => (showRaw.value = true) },
-	...(isActive(status.value)
-		? []
-		: [{ label: "Delete document", icon: "lucide-trash-2", onClick: confirmDelete }]),
+	...(canDelete && !isActive(status.value)
+		? [{ label: "Delete document", icon: "lucide-trash-2", onClick: confirmDelete }]
+		: []),
 ]);
 
 // A page with an open spot opens that spot; any other page opens in the PDF pane.
@@ -284,14 +292,16 @@ onUnmounted(() => {
 			<template #actions>
 				<div class="flex shrink-0 items-center gap-2 pl-2">
 					<Button
-						v-if="status === 'In Review'"
+						v-if="
+							status === 'In Review' && canWrite && review.data?.read_only === false
+						"
 						variant="solid"
 						label="Publish"
 						:loading="publishCall.loading"
 						@click="confirmPublish"
 					/>
 					<Button
-						v-else-if="status === 'Failed'"
+						v-else-if="status === 'Failed' && canWrite"
 						variant="solid"
 						label="Retry"
 						icon-left="lucide-rotate-ccw"

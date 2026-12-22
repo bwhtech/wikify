@@ -3,13 +3,17 @@ import { computed, ref, watch } from "vue";
 import { Button, Dialog, ErrorMessage, FormControl, toast, useCall, useDoc } from "frappe-ui";
 import ProjectDefaultFields from "@/components/categories/ProjectDefaultFields.vue";
 import { projectFilters, sameValues, useCategoryFilters } from "@/data/categoryFilters";
+import { canDeleteProject } from "@/data/permissions";
+import { confirmDeleteProject } from "@/utils/deleteDocument";
 import { errorText } from "@/utils/format";
+
+const canDelete = canDeleteProject();
 
 const open = defineModel("open", { type: Boolean, default: false });
 const props = defineProps({
 	name: { type: String, required: true },
 });
-const emit = defineEmits(["saved"]);
+const emit = defineEmits(["saved", "deleted"]);
 
 const project = useDoc({ doctype: "Wikify Project", name: props.name });
 const filters = useCategoryFilters();
@@ -79,6 +83,17 @@ function changedDefaults() {
 			([filter, values]) => !sameValues(values, savedDefaults.data.values[filter])
 		)
 	);
+}
+
+function confirmDelete() {
+	confirmDeleteProject({
+		title: project.doc?.project_name || props.name,
+		deleteCall: project.delete,
+		onDeleted() {
+			open.value = false;
+			emit("deleted");
+		},
+	});
 }
 
 function submit() {
@@ -159,11 +174,21 @@ function submit() {
 					</p>
 				</template>
 
-				<div class="border-t border-outline-gray-1 pt-5">
+				<div
+					class="flex items-center justify-between gap-3 border-t border-outline-gray-1 pt-5"
+				>
 					<FormControl
 						v-model="form.archived"
 						label="Archive this project"
 						type="checkbox"
+					/>
+					<Button
+						v-if="canDelete"
+						theme="red"
+						variant="subtle"
+						icon-left="lucide-trash-2"
+						label="Delete project"
+						@click="confirmDelete"
 					/>
 				</div>
 

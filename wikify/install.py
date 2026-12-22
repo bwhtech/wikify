@@ -6,9 +6,14 @@ import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
 from wikify.categories import seed_filters
+from wikify.roles import ensure_roles
 
 WIKI_TITLE_DOCTYPES = ("Wiki Document", "Wiki Revision Item")
 WIDE_TEXT_COLUMNS = ("text", "mediumtext", "longtext")
+
+
+def before_install() -> None:
+	ensure_roles()
 
 
 def after_install() -> None:

@@ -10,7 +10,7 @@
 	"link": "/wikify",
 	"link_type": "External",
 	"logo_url": "/assets/wikify/images/logo.svg",
-	"modified": "2026-08-25 00:00:00.000000",
+	"modified": "2026-12-22 06:00:00.000000",
 	"modified_by": "Administrator",
 	"name": "Wikify",
 	"owner": "Administrator",
@@ -18,6 +18,15 @@
 	"roles": [
 		{
 			"role": "System Manager"
+		},
+		{
+			"role": "Wikify Admin"
+		},
+		{
+			"role": "Wikify Manager"
+		},
+		{
+			"role": "Wikify User"
 		}
 	],
 	"sidebar": "",

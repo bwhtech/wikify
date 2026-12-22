@@ -44,7 +44,7 @@ watch(issue, (found, before) => {
 const fixes = computed(() => issue.value?.suggestions || []);
 const chosen = computed(() => fixes.value.find((s) => s.id === choice.value));
 watch(choice, (id) => emit("choose", id || ""));
-const canApply = computed(() => chosen.value && !chosen.value.on_request);
+const canApply = computed(() => editable.value && chosen.value && !chosen.value.on_request);
 const latest = computed(() => issue.value?.history[0]);
 const settledText = computed(() => {
 	if (!latest.value || latest.value.action === "accepted") return "Marked as fine";
@@ -289,7 +289,13 @@ function attachAgentContext(found) {
 					aria-hidden="true"
 				/>
 				<p class="min-w-0 flex-1 truncate text-sm text-ink-gray-7">{{ settledText }}</p>
-				<Button size="sm" label="Reopen" :loading="reopenCall.loading" @click="reopen" />
+				<Button
+					v-if="!issue.read_only"
+					size="sm"
+					label="Reopen"
+					:loading="reopenCall.loading"
+					@click="reopen"
+				/>
 			</div>
 		</div>
 	</div>

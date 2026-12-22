@@ -11,6 +11,7 @@ import {
 } from "frappe-ui";
 import { useIsMobile, useMediaQuery } from "@/composables/useMediaQuery";
 import { pageFilters, sameValues, useCategoryFilters } from "@/data/categoryFilters";
+import { canManageFilters } from "@/data/permissions";
 import {
 	addValueLabel,
 	createCategoryValue,
@@ -40,7 +41,7 @@ const visibleFilters = computed(() => {
 	return tagFilters.value.filter((filter) => pickedChips(filter).length > 0);
 });
 const showFilterLabel = computed(() => visibleFilters.value.length > 1);
-const canAdd = Boolean(window.is_system_manager);
+const canAdd = canManageFilters();
 
 // Separate popover draft from committed/optimistic `props.tags` so toggling checkboxes inside
 // the open menu never mutates the chip row or shifts the anchored popover.

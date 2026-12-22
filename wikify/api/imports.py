@@ -5,6 +5,7 @@ from frappe import _
 from frappe.utils import now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
+from wikify.api.permission import assert_readable_file, can_edit_wiki_space
 from wikify.engine.generate import publish_wiki
 from wikify.jobs import stalled
 from wikify.jobs._util import (
@@ -16,12 +17,6 @@ from wikify.jobs._util import (
 )
 
 MAX_BATCH = 25
-
-
-def assert_readable_file(file_url: str) -> None:
-	names = frappe.get_all("File", filters={"file_url": file_url}, pluck="name")
-	if not any(frappe.has_permission("File", ptype="read", doc=name) for name in names):
-		frappe.throw(_("You are not allowed to import {0}.").format(file_url), frappe.PermissionError)
 
 
 def _create_import(pdf_file_url: str, title: str, project: str) -> str:
@@ -48,12 +43,14 @@ def _enqueue_parse(import_name: str) -> None:
 
 @frappe.whitelist(methods=["POST"])
 def start_import(pdf_file_url: str, title: str, project: str) -> str:
+	frappe.has_permission("Wikify Import", "create", throw=True)
 	assert_readable_file(pdf_file_url)
 	return _create_import(pdf_file_url, title, project)
 
 
 @frappe.whitelist(methods=["POST"])
 def start_imports(files: list[dict] | str, project: str) -> list[str]:
+	frappe.has_permission("Wikify Import", "create", throw=True)
 	if isinstance(files, str):
 		files = frappe.parse_json(files)
 	if not files:
@@ -100,7 +97,7 @@ def retry(import_name: str) -> str:
 @frappe.whitelist(methods=["POST"])
 def check_stalled(import_name: str) -> bool:
 	"""Mark the import failed if its job is gone. The page calls this when it opens."""
-	frappe.get_doc("Wikify Import", import_name).check_permission("read")
+	frappe.get_doc("Wikify Import", import_name).check_permission("write")
 	return stalled.check_import(import_name)
 
 
@@ -110,6 +107,8 @@ def publish(import_name: str) -> str:
 	imp.check_permission("write")
 	if imp.status != "In Review" or not imp.wiki_space:
 		frappe.throw(_("Only a document in review with a draft wiki can be published."))
+	if not can_edit_wiki_space(imp.wiki_space):
+		frappe.throw(_("You are not allowed to change this wiki."), frappe.PermissionError)
 
 	started = now_datetime()
 	pages = publish_wiki(imp.wiki_space)

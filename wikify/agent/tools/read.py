@@ -5,6 +5,7 @@ from frappe import _
 
 from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.api.permission import assert_readable
 
 _BODY_LIMIT = 6000
 HISTORY_MATCHES = 5
@@ -22,6 +23,7 @@ def _read_page(ctx: Ctx, args: dict) -> str:
 		return _("No document specified. Open a document or pass `source_document`.")
 	if page_no is None:
 		return _("Provide the `page_no` to read.")
+	assert_readable(None, source_document)
 	row = frappe.db.get_value(
 		"Source Page",
 		{"source_document": source_document, "page_no": int(page_no)},

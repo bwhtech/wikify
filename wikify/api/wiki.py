@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import re
 
 import frappe
@@ -11,6 +10,7 @@ from frappe.utils.nestedset import get_descendants_of
 from wiki.wiki.markdown import render_markdown
 
 from wikify import categories
+from wikify.api.permission import can_edit_wiki_space, can_read_wiki_page, can_read_wiki_space
 from wikify.engine import store
 
 
@@ -18,7 +18,8 @@ from wikify.engine import store
 def render_wiki_page(wiki_document: str) -> dict:
 	"""One page of an import's wiki, rendered the way the Wiki app renders it."""
 	doc = frappe.get_doc("Wiki Document", wiki_document)
-	doc.check_permission("read")
+	if not can_read_wiki_page(doc.name):
+		frappe.throw(_("You are not allowed to read this wiki page."), frappe.PermissionError)
 	section = _section_shown_on(doc)
 	editable_section = section if section and not doc.is_group else None
 	return {
@@ -38,12 +39,35 @@ def render_wiki_page(wiki_document: str) -> dict:
 	}
 
 
+def _assert_space_readable(wiki_space: str) -> None:
+	if not frappe.db.exists("Wiki Space", wiki_space):
+		frappe.throw(_("Wiki Space {0} not found.").format(wiki_space), frappe.DoesNotExistError)
+	if not can_read_wiki_space(wiki_space):
+		frappe.throw(_("You are not allowed to read this wiki."), frappe.PermissionError)
+
+
+@frappe.whitelist(methods=["GET"])
+def get_wiki_tree(wiki_space: str) -> dict:
+	"""The page tree of an import's wiki, for users with no role in the Wiki app."""
+	from wiki.api.wiki_space import _build_wiki_tree_for_api
+
+	_assert_space_readable(wiki_space)
+	root_group = frappe.db.get_value("Wiki Space", wiki_space, "root_group")
+	pages = root_group and get_descendants_of("Wiki Document", root_group, ignore_permissions=True)
+	return {"root_group": root_group, "children": _build_wiki_tree_for_api(pages) if pages else []}
+
+
+@frappe.whitelist(methods=["GET"])
+def get_space_route(wiki_space: str) -> str:
+	_assert_space_readable(wiki_space)
+	return frappe.db.get_value("Wiki Space", wiki_space, "route")
+
+
 @frappe.whitelist(methods=["GET"])
 def get_space_tags(wiki_space: str) -> dict[str, list[dict]]:
 	"""Map each Wiki Document in `wiki_space` to its section's page-level tag labels,
 	scoped to the imports the current user can read."""
-	space = frappe.get_doc("Wiki Space", wiki_space)
-	space.check_permission("read")
+	_assert_space_readable(wiki_space)
 	sources = frappe.get_all("Source Document", filters={"wiki_space": wiki_space}, pluck="name")
 	if not sources:
 		return {}
@@ -159,6 +183,8 @@ def _require_editable_import(wiki_document: str):
 		frappe.throw(_("Page {0} is not in a Wikify draft wiki.").format(wiki_document))
 	imp = frappe.get_doc(categories.IMPORT, import_name)
 	imp.check_permission("write")
+	if not can_edit_wiki_space(space):
+		frappe.throw(_("You are not allowed to change this wiki."), frappe.PermissionError)
 	if imp.status != "In Review":
 		frappe.throw(_("This wiki is {0}. Only a draft in review can be changed here.").format(imp.status))
 	return imp
@@ -256,11 +282,47 @@ def bulk_find_replace(
 	}
 
 
+def reorder_draft_wiki_document(doc_name: str, new_parent: str, siblings: list[str]) -> None:
+	"""The Wiki app's `reorder_wiki_documents` without its role check, which Wikify roles do not
+	pass. The caller must have checked write access on the import."""
+	from wiki.api.wiki_space import (
+		_batch_update_sort_order,
+		_get_wiki_space_for_document,
+		_sync_main_revision_for_space,
+		lock_wiki_space,
+		move_wiki_document,
+	)
+	from wiki.frappe_wiki.doctype.wiki_document.wiki_document import (
+		clear_wiki_tree_cache,
+		stamp_wiki_space_subtree,
+	)
+	from wiki.permissions import assert_space_writable
+
+	doc = frappe.get_doc("Wiki Document", doc_name)
+	old_space = _get_wiki_space_for_document(doc.name)
+	assert_space_writable(old_space)
+	if old_space:
+		lock_wiki_space(old_space)
+
+	parent_changed = doc.parent_wiki_document != new_parent
+	frappe.flags.in_reorder_wiki_documents = True
+	try:
+		if parent_changed:
+			move_wiki_document(doc, new_parent)
+		_batch_update_sort_order(siblings)
+		if parent_changed:
+			stamp_wiki_space_subtree(doc_name)
+	finally:
+		frappe.flags.in_reorder_wiki_documents = False
+
+	new_space = _get_wiki_space_for_document(doc.name)
+	clear_wiki_tree_cache(old_space, new_space)
+	_sync_main_revision_for_space(new_space)
+
+
 @frappe.whitelist(methods=["POST"])
 def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 	"""Move multiple draft wiki pages under `new_parent` in the same draft wiki."""
-	from wiki.api.wiki_space import reorder_wiki_documents
-
 	names = list(dict.fromkeys(_as_list(wiki_documents)))
 	if not names:
 		return {"moved": 0, "titles": []}
@@ -285,9 +347,8 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 	)
 	titles: list[str] = []
 	for name in names:
-		index = len(siblings)
 		siblings.append(name)
-		reorder_wiki_documents(name, new_parent, index, json.dumps(siblings))
+		reorder_draft_wiki_document(name, new_parent, siblings)
 		titles.append(frappe.db.get_value("Wiki Document", name, "title") or name)
 
 	parent_title = frappe.db.get_value("Wiki Document", new_parent, "title") or new_parent

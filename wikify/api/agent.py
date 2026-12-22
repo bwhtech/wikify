@@ -5,6 +5,8 @@ from frappe import _
 
 from wikify.agent import llm, session
 from wikify.agent.loop import request_cancel
+from wikify.api.permission import assert_app_permission, assert_readable
+from wikify.roles import is_wikify_admin
 
 
 @frappe.whitelist(methods=["POST"])
@@ -18,6 +20,7 @@ def run(
 	model: str | None = None,
 	approved_tools: list | str | None = None,
 ) -> dict:
+	assert_app_permission()
 	prompt = (prompt or "").strip()
 	if not prompt:
 		frappe.throw(_("Message can't be empty."))
@@ -27,6 +30,10 @@ def run(
 	if isinstance(approved_tools, str):
 		approved_tools = frappe.parse_json(approved_tools) or []
 	approved_tools = approved_tools or []
+
+	assert_readable(project, source_document)
+	if session_id and frappe.db.exists("Wikify Agent Session", session_id):
+		_owned_session(session_id)
 
 	user = frappe.session.user
 	resolved_model = llm.resolve_model(model, project)
@@ -66,14 +73,17 @@ def run(
 
 @frappe.whitelist(methods=["POST"])
 def cancel(session_id: str) -> dict:
+	assert_app_permission()
+	_owned_session(session_id)
 	request_cancel(session_id)
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def list_sessions(
 	scope: str | None = None, project: str | None = None, source_document: str | None = None
 ) -> list[dict]:
+	assert_app_permission()
 	filters: dict = {"user": frappe.session.user, "status": "Active"}
 	if scope:
 		filters["scope"] = scope
@@ -94,6 +104,8 @@ def list_sessions(
 def new_session(
 	scope: str = "global", project: str | None = None, source_document: str | None = None
 ) -> dict:
+	assert_app_permission()
+	assert_readable(project, source_document)
 	sess = session.get_or_create(
 		None,
 		user=frappe.session.user,
@@ -104,9 +116,12 @@ def new_session(
 	return {"session_id": sess.name}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_session(session_id: str) -> dict:
+	assert_app_permission()
 	sess = frappe.get_doc("Wikify Agent Session", session_id)
+	if sess.user != frappe.session.user and not is_wikify_admin():
+		frappe.throw(_("You can only view your own chats."), frappe.PermissionError)
 	messages = frappe.get_all(
 		"Wikify Agent Message",
 		filters={"session": session_id},
@@ -136,6 +151,7 @@ def _owned_session(session_id: str):
 
 @frappe.whitelist(methods=["POST"])
 def rename_session(session_id: str, title: str) -> dict:
+	assert_app_permission()
 	title = (title or "").strip()
 	if not title:
 		frappe.throw(_("Title can't be empty."))
@@ -146,11 +162,13 @@ def rename_session(session_id: str, title: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def archive_session(session_id: str) -> dict:
+	assert_app_permission()
 	_owned_session(session_id)
 	frappe.db.set_value("Wikify Agent Session", session_id, "status", "Archived")
 	return {"ok": True}
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["GET", "POST"])
 def get_agent_models() -> list[str]:
+	assert_app_permission()
 	return llm.agent_models()

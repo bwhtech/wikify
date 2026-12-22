@@ -1,9 +1,10 @@
 import { createRouter, createWebHistory } from "vue-router";
 import { session } from "@/data/session";
+import { canManageSettings } from "@/data/permissions";
 import {
-	DEFAULT_SETTINGS_TAB,
 	SETTINGS_ROUTE_NAME,
 	attachSettingsRouter,
+	defaultSettingsTab,
 	isSettingsTab,
 } from "@/data/settingsRoute";
 
@@ -83,15 +84,22 @@ const routes = [
 		},
 	},
 	// No component: the page the dialog was opened over stays mounted behind it.
-	{ path: "/settings", redirect: `/settings/${DEFAULT_SETTINGS_TAB}` },
+	{
+		path: "/settings",
+		redirect: () => (canManageSettings() ? `/settings/${defaultSettingsTab()}` : "/home"),
+	},
 	{
 		path: "/settings/:tab",
 		name: SETTINGS_ROUTE_NAME,
-		beforeEnter: (to) =>
-			isSettingsTab(to.params.tab) || {
-				path: `/settings/${DEFAULT_SETTINGS_TAB}`,
-				replace: true,
-			},
+		beforeEnter: (to) => {
+			if (!canManageSettings()) return { path: "/home", replace: true };
+			return (
+				isSettingsTab(to.params.tab) || {
+					path: `/settings/${defaultSettingsTab()}`,
+					replace: true,
+				}
+			);
+		},
 	},
 	{
 		path: "/:pathMatch(.*)*",

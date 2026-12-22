@@ -21,10 +21,11 @@ import {
 import CategoriesSettings from "@/components/categories/CategoriesSettings.vue";
 import SettingRow from "@/components/settings/SettingRow.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
+import { canManageFilters, canManageModelKey } from "@/data/permissions";
 import { settings as settingsDialog } from "@/data/settingsRoute";
 import { visibleSettingsTabs } from "@/data/settingsTabs";
 
-// Wikify Settings is a Single — name equals the doctype. System Manager only (enforced
+// Wikify Settings is a Single, so its name equals the doctype. Admins and managers only (enforced
 // by the doctype's permissions), so this dialog leans on the standard document API.
 const SINGLE = "Wikify Settings";
 const settings = useDoc({ doctype: SINGLE, name: SINGLE });
@@ -62,7 +63,7 @@ watch(
 	},
 	{ immediate: true }
 );
-const isSystemManager = !!window.is_system_manager;
+const showFiltersTab = canManageFilters();
 
 const MODEL_FIELDS = [
 	{
@@ -195,7 +196,7 @@ const PANELS = [
 	{ value: "openrouter", title: "OpenRouter" },
 	{ value: "models", title: "Models" },
 	{ value: "scoring", title: "Scoring" },
-];
+].filter((panel) => panel.value !== "openrouter" || canManageModelKey());
 </script>
 
 <template>
@@ -368,7 +369,7 @@ const PANELS = [
 					</div>
 				</SettingsBody>
 			</SettingsPanel>
-			<SettingsPanel v-if="isSystemManager" value="categories" class="min-w-0">
+			<SettingsPanel v-if="showFiltersTab" value="categories" class="min-w-0">
 				<CategoriesSettings />
 			</SettingsPanel>
 		</SettingsContent>

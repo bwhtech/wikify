@@ -19,6 +19,7 @@ import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { clear as clearAgentContext } from "@/data/agentContext";
 import { projectFilters, useCategoryFilters } from "@/data/categoryFilters";
+import { canCreateProject } from "@/data/permissions";
 
 const router = useRouter();
 const isMobile = useIsMobile();
@@ -46,13 +47,14 @@ const archivedCount = computed(
 );
 
 const showNew = ref(false);
+const canCreate = canCreateProject();
 const route = useRoute();
 
 watch(
 	() => route.query.new,
 	(isNew) => {
 		if (!isNew) return;
-		showNew.value = true;
+		if (canCreate) showNew.value = true;
 		const { new: _, ...query } = route.query;
 		router.replace({ query });
 	},
@@ -115,6 +117,7 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 						@click="showArchived = !showArchived"
 					/>
 					<Button
+						v-if="canCreate"
 						variant="solid"
 						theme="gray"
 						v-bind="actionButtonProps(isMobile, 'lucide-plus', 'New Project')"
@@ -206,7 +209,7 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 			</List>
 		</div>
 
-		<Dialog v-model:open="showNew" title="New Project" @close="resetNew">
+		<Dialog v-if="canCreate" v-model:open="showNew" title="New Project" @close="resetNew">
 			<template #default>
 				<div class="space-y-4">
 					<FormControl v-model="newName" label="Project name" type="text" required />

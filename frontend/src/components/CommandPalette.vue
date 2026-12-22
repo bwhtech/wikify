@@ -5,6 +5,7 @@ import { Dialog, KeyboardShortcut, useCall, useList, useShortcut } from "frappe-
 import { agentContext } from "@/data/agentContext";
 import { PALETTE_SHORTCUT, keepRecents, loadRecents, recents } from "@/data/commandPalette";
 import { DESTINATIONS } from "@/data/navigation";
+import { canCreateImport, canCreateProject, canWriteProject } from "@/data/permissions";
 import { openSettings } from "@/data/settingsRoute";
 import { visibleSettingsTabs } from "@/data/settingsTabs";
 import { THEMES, useTheme } from "@/utils/useTheme";
@@ -120,32 +121,44 @@ const contextActions = computed(() => {
 	if (!project) return [];
 	const params = { name: project.name };
 	return [
-		action(
-			"upload",
-			`Upload PDF to ${project.label}`,
-			"lucide-upload",
-			go({ name: "ProjectDetail", params, query: { upload: 1 } }),
-			"new import add document"
-		),
-		action(
-			"project-settings",
-			`${project.label} settings`,
-			"lucide-sliders-horizontal",
-			go({ name: "ProjectDetail", params, query: { settings: 1 } }),
-			"project configure context prompt model"
-		),
+		...(canCreateImport()
+			? [
+					action(
+						"upload",
+						`Upload PDF to ${project.label}`,
+						"lucide-upload",
+						go({ name: "ProjectDetail", params, query: { upload: 1 } }),
+						"new import add document"
+					),
+			  ]
+			: []),
+		...(canWriteProject()
+			? [
+					action(
+						"project-settings",
+						`${project.label} settings`,
+						"lucide-sliders-horizontal",
+						go({ name: "ProjectDetail", params, query: { settings: 1 } }),
+						"project configure context prompt model"
+					),
+			  ]
+			: []),
 	];
 });
 
 const actions = computed(() => [
 	...contextActions.value,
-	action(
-		"new-project",
-		"New project",
-		"lucide-folder-plus",
-		go({ name: "Projects", query: { new: 1 } }),
-		"create project add"
-	),
+	...(canCreateProject()
+		? [
+				action(
+					"new-project",
+					"New project",
+					"lucide-folder-plus",
+					go({ name: "Projects", query: { new: 1 } }),
+					"create project add"
+				),
+		  ]
+		: []),
 	action(
 		"assistant",
 		"Open assistant",

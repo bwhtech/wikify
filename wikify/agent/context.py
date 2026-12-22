@@ -4,6 +4,9 @@ from dataclasses import dataclass, field
 
 import frappe
 
+from wikify.api.permission import can_read, can_read_wiki_page
+from wikify.roles import can_manage_wikify
+
 _BODY_LIMIT = 4000
 
 
@@ -69,6 +72,7 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 	if not attachments:
 		return resolved
 
+	attachments = [att for att in attachments if _is_readable(att)]
 	sections: list[str] = []
 
 	wiki_page_names = [
@@ -129,6 +133,25 @@ def resolve_attachments(attachments: list[dict] | None) -> ResolvedContext:  # n
 	return resolved
 
 
+def _is_readable(attachment: dict) -> bool:
+	kind, name = attachment.get("type"), attachment.get("name")
+	doctype = {
+		"project": "Wikify Project",
+		"document": "Source Document",
+		"page": "Source Page",
+		"wiki_page": "Wiki Document",
+	}.get(kind)
+	if not doctype or not name or not frappe.db.exists(doctype, name):
+		return True
+	if kind == "wiki_page":
+		return can_read_wiki_page(name)
+	if kind == "project":
+		return can_read(name)
+	return can_read(
+		None, name if kind == "document" else frappe.db.get_value(doctype, name, "source_document")
+	)
+
+
 def _render_project(name: str) -> str:
 	row = frappe.db.get_value("Wikify Project", name, ["project_name", "description"], as_dict=True)
 	if not row:
@@ -184,10 +207,13 @@ def _render_selected_wiki_pages(names: list[str]) -> tuple[str, str | None]:
 	if not docs:
 		return "", None
 	tag_map = _tag_labels_for_wiki_docs([n for n in unique if n in docs and not docs[n].is_group])
-	hint = (
-		"Use `read_wiki_page` to read any page's full text, or act on all of them directly with "
-		"`edit_page_tags`, `bulk_edit_wiki_pages`, `bulk_move_wiki_pages`, or `bulk_delete_wiki_pages`."
-	)
+	if can_manage_wikify():
+		hint = (
+			"Use `read_wiki_page` to read any page's full text, or act on all of them directly with "
+			"`edit_page_tags`, `bulk_edit_wiki_pages`, `bulk_move_wiki_pages`, or `bulk_delete_wiki_pages`."
+		)
+	else:
+		hint = "Use `read_wiki_page` to read any page's full text."
 	lines = [f"## Selected wiki pages ({len(docs)})", hint]
 	first_sd: str | None = None
 	for name in unique:
@@ -211,6 +237,8 @@ def _render_spot(issue_id: str, source_document: str | None, shown: set) -> str:
 	if not found:
 		return ""
 	target = found["target"]
+	if (page := target.get("wiki_document")) and not can_read_wiki_page(page):
+		return ""
 	lines = [f"## Review spot to fix: {found['title']}", found["reason"]]
 	if pages := found["pages"]:
 		lines.append(f"PDF pages: {pages[0]}-{pages[-1]}." if len(pages) > 1 else f"PDF page: {pages[0]}.")

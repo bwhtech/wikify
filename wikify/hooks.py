@@ -24,6 +24,7 @@ add_to_apps_screen = [
 	}
 ]
 
+before_install = "wikify.install.before_install"
 after_install = "wikify.install.after_install"
 after_app_install = "wikify.install.after_app_install"
 

@@ -19,6 +19,7 @@ const emit = defineEmits(["select", "clear", "changed", "loaded", "hover", "choo
 const expanded = ref(true);
 const settling = ref(false);
 const showDone = ref(false);
+const readOnly = computed(() => Boolean(props.review.read_only));
 const summary = computed(() => props.review.summary);
 const done = computed(() => props.review.reviewed);
 const total = computed(() => props.issues.length + done.value.length);
@@ -309,7 +310,7 @@ const rowFocus =
 					</span>
 					<div class="w-7 shrink-0">
 						<Button
-							v-if="decision.can_undo"
+							v-if="decision.can_undo && !readOnly"
 							variant="ghost"
 							size="sm"
 							icon="lucide-undo-2"
@@ -343,6 +344,7 @@ const rowFocus =
 				All reviewed
 			</h2>
 			<span
+				v-if="!readOnly"
 				data-no-drag
 				class="hidden cursor-default truncate text-sm text-ink-gray-5 sm:inline"
 				>Publish when ready</span
@@ -405,7 +407,7 @@ const rowFocus =
 						Fixing {{ fixing.done }} of {{ fixing.total }}
 					</div>
 					<Button
-						v-else-if="summary.fixable"
+						v-else-if="summary.fixable && !readOnly"
 						variant="ghost"
 						size="sm"
 						icon="lucide-wand-sparkles"
@@ -460,7 +462,7 @@ const rowFocus =
 					<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
 						{{ issue.title }}
 					</span>
-					<template v-if="issue.fixable">
+					<template v-if="issue.fixable && !readOnly">
 						<span
 							class="lucide-wand-sparkles size-3.5 shrink-0 text-ink-gray-5"
 							aria-hidden="true"

@@ -3,27 +3,13 @@
 import json
 from unittest.mock import patch
 
-import fitz
 import frappe
 from frappe.tests import IntegrationTestCase
 
 from wikify.api import imports as imports_api
 from wikify.categories import PROJECT, get_values, set_values
 from wikify.jobs._util import import_job_id
-
-
-def make_file(file_name: str) -> str:
-	document = fitz.open()
-	document.new_page().insert_text((72, 90), file_name, fontsize=12)
-	uploaded = frappe.get_doc(
-		{
-			"doctype": "File",
-			"file_name": f"{frappe.generate_hash(length=6)}-{file_name}",
-			"content": document.tobytes(),
-			"is_private": 1,
-		}
-	).insert(ignore_permissions=True)
-	return uploaded.file_url
+from wikify.tests._projects import make_file
 
 
 def _files(n: int) -> list[dict]:
