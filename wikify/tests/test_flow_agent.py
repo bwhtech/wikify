@@ -290,7 +290,8 @@ class TestReviewSpots(ToolTestCase):
 
 	def test_a_re_read_is_not_said_to_show_the_change_first(self):
 		scored = next(s for s in self.queue().open if s["target"]["doctype"] == "Source Page")
-		shown = self.call(self.reader, "read_review_spot", {**self.args, "spot": scored["id"]})["content"]
+		with patch("wikify.engine.llm.has_openrouter", return_value=True):
+			shown = self.call(self.reader, "read_review_spot", {**self.args, "spot": scored["id"]})["content"]
 		self.assertIn("`reparse`", shown)
 		self.assertIn("asks the user first", shown)
 		self.assertNotIn("before anything is written", shown)
