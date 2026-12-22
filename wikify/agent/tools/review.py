@@ -37,10 +37,11 @@ def _list_review_spots(tool_args: dict) -> str:
 	if not queue.open:
 		return _("No open review spots.")
 	summary = queue.summary()
-	lines = [
+	counts = (
 		f"Open spots: {summary['open']}. Blocking publishing: {summary['blocks']}. "
 		f"Auto-fix can run a fix for: {summary['fixable']}."
-	]
+	)
+	lines = [counts]
 	lines += [_listed(queue, found) for found in queue.open[:LIST_LIMIT]]
 	hidden = len(queue.open) - LIST_LIMIT
 	if hidden > 0:
