@@ -207,7 +207,7 @@ def _render_project(name: str) -> str:
 	row = frappe.db.get_value("Wikify Project", name, ["project_name", "description"], as_dict=True)
 	if not row:
 		return ""
-	lines = [f"## Project: {row.project_name or name}"]
+	lines = [f"## Project: {row.project_name or name} `{name}`"]
 	if row.description:
 		lines.append(row.description)
 	return "\n".join(lines)

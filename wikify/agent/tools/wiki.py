@@ -54,8 +54,9 @@ def apply_edit(old: str, args: dict) -> tuple[str | None, str | None]:
 	return None, _("`mode` must be 'replace' or 'find_replace'.")
 
 
-def import_of_page(wiki_document: str):
-	"""The import whose draft wiki holds the page. Refuses unless it can be edited."""
+def import_of_page(wiki_document: str, or_top_level: bool = False):
+	"""The import whose draft wiki holds the page. Refuses unless it can be edited. The top level
+	holds the pages, so it is a place to put one but never a page to change."""
 	from wiki.api.wiki_space import _get_wiki_space_for_document
 
 	if not frappe.db.exists("Wiki Document", wiki_document):
@@ -64,6 +65,8 @@ def import_of_page(wiki_document: str):
 	name = space and frappe.db.get_value("Wikify Import", {"wiki_space": space})
 	if not name:
 		raise Refused(_("Page {0} is not in a Wikify draft wiki.").format(wiki_document))
+	if not or_top_level and wiki_api.is_top_level(wiki_document):
+		raise Refused(_("This id is the wiki's top level, not a page. Pick a page in it."))
 	imp = frappe.get_doc("Wikify Import", name)
 	if not (frappe.has_permission("Wikify Import", "write", doc=imp) and can_edit_wiki_space(space)):
 		raise Refused(_("You cannot change this wiki."))
@@ -122,7 +125,8 @@ def render_wiki_tree(source_document: str) -> str:
 			walk(doc.name, depth + 1)
 
 	walk(root, 1)
-	return "\n".join(lines) or _("The draft wiki is empty.")
+	top = _("Top level `{0}`: the parent of a page that is in no group.").format(root)
+	return "\n".join([top, *(lines or [_("The draft wiki is empty.")])])
 
 
 def _tag_labels_for_wiki_docs(wiki_documents: list[str]) -> dict[str, list[str]]:
@@ -220,6 +224,36 @@ def space_of_page(wiki_document: str) -> str | None:
 def document_of_page(wiki_document: str) -> str | None:
 	space = space_of_page(wiki_document)
 	return space and frappe.db.get_value("Wikify Import", {"wiki_space": space}, "source_document")
+
+
+def links_to(wiki_documents: list[str]) -> str:
+	"""Names the other pages of the wiki that link to these, so a rename or delete can be followed up."""
+	routes = frappe.get_all(
+		"Wiki Document", filters={"name": ["in", wiki_documents], "route": ["is", "set"]}, pluck="route"
+	)
+	space = routes and space_of_page(wiki_documents[0])
+	root = space and frappe.db.get_value("Wiki Space", space, "root_group")
+	if not root:
+		return ""
+	pages = get_descendants_of("Wiki Document", root, ignore_permissions=True)
+	others = frappe.get_all(
+		"Wiki Document",
+		filters={"name": ["in", [page for page in pages if page not in wiki_documents] or [""]]},
+		fields=["name", "title", "content"],
+		order_by="lft asc",
+	)
+	notes = []
+	for route in routes:
+		linking = [
+			f"'{page.title}' `{page.name}`"
+			for page in others
+			if any(f"(/{route}{end}" in (page.content or "") for end in ")#")
+		]
+		if linking:
+			notes.append(
+				_("`/{0}` is still linked on {1}. Update it there.").format(route, ", ".join(linking))
+			)
+	return "".join(f" {note}" for note in notes)
 
 
 def write_page(
@@ -405,14 +439,14 @@ def _rename_wiki_page(ctx: Ctx, args: dict) -> str:
 	old, doc.title = doc.title, title
 	doc.save(ignore_permissions=True)
 	record(imp, f"Renamed '{old}' to '{title}'", name)
-	return _("Renamed '{0}' to '{1}'.").format(old, title)
+	return _("Renamed '{0}' to '{1}'.").format(old, title) + links_to([name])
 
 
 def _move_wiki_page(ctx: Ctx, args: dict) -> str:
 	name, parent = args.get("wiki_document"), args.get("new_parent")
 	try:
 		imp = import_of_page(name)
-		if import_of_page(parent).name != imp.name:
+		if import_of_page(parent, or_top_level=True).name != imp.name:
 			raise Refused(_("The new parent must be in the same wiki."))
 	except Refused as error:
 		return str(error)
@@ -431,6 +465,9 @@ def _move_wiki_page(ctx: Ctx, args: dict) -> str:
 	siblings.insert(index, name)
 	wiki_api.reorder_draft_wiki_document(name, parent, siblings)
 	title, parent_title = (frappe.db.get_value("Wiki Document", n, "title") for n in (name, parent))
+	if wiki_api.is_top_level(parent):
+		record(imp, f"Moved '{title}' to the top level", name)
+		return _("Moved '{0}' to position {1} of the top level.").format(title, index + 1)
 	record(imp, f"Moved '{title}' under '{parent_title}'", name)
 	return _("Moved '{0}' under '{1}' at position {2}.").format(title, parent_title, index + 1)
 
@@ -440,7 +477,7 @@ def _create_wiki_page(ctx: Ctx, args: dict) -> str:
 	if not title:
 		return _("Provide a non-empty `title`.")
 	try:
-		imp = import_of_page(parent)
+		imp = import_of_page(parent, or_top_level=True)
 	except Refused as error:
 		return str(error)
 	if not frappe.db.get_value("Wiki Document", parent, "is_group"):
@@ -467,7 +504,7 @@ def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
 		return str(error)
 	if frappe.db.exists("Wiki Document", {"parent_wiki_document": name}):
 		return _("This group still holds pages. Move or delete them first.")
-	title = frappe.db.get_value("Wiki Document", name, "title")
+	title, links = frappe.db.get_value("Wiki Document", name, "title"), links_to([name])
 	frappe.db.set_value("Source Section", {"wiki_document": name}, "wiki_document", None)
 	frappe.db.set_value("Wikify Review Decision", {"wiki_document": name}, "wiki_document", None)
 	frappe.db.set_value(
@@ -478,7 +515,7 @@ def _delete_wiki_page(ctx: Ctx, args: dict) -> str:
 	)
 	frappe.delete_doc("Wiki Document", name, ignore_permissions=True)
 	record(imp, f"Deleted the page '{title}'")
-	return _("Deleted '{0}'.").format(title)
+	return _("Deleted '{0}'.").format(title) + links
 
 
 def _bulk_edit_wiki_pages(ctx: Ctx, args: dict) -> str:
@@ -526,6 +563,8 @@ def _bulk_move_wiki_pages(ctx: Ctx, args: dict) -> str:
 		res = wiki_api.bulk_move_pages(wiki_documents=wiki_docs, new_parent=new_parent)
 	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
 		return str(exc)
+	if wiki_api.is_top_level(new_parent):
+		return _("Moved {0} page(s) to the top level.").format(res["moved"])
 	return _("Moved {0} page(s) under '{1}'.").format(res["moved"], res["parent_title"])
 
 
@@ -535,11 +574,12 @@ def _bulk_delete_wiki_pages(ctx: Ctx, args: dict) -> str:
 		wiki_docs = [wiki_docs]
 	if not wiki_docs:
 		return _("Provide one or more wiki page ids in `wiki_documents`.")
+	links = links_to(wiki_docs)
 	try:
 		res = wiki_api.bulk_delete_pages(wiki_documents=wiki_docs)
 	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
 		return str(exc)
-	return _("Deleted {0} page(s).").format(res["deleted"])
+	return _("Deleted {0} page(s).").format(res["deleted"]) + links
 
 
 def _summarize_delete(tool_args: dict) -> str:
@@ -558,9 +598,10 @@ def _title(tool_args: dict) -> str:
 
 
 def _summarize_bulk_delete(tool_args: dict) -> str:
-	docs = tool_args.get("wiki_documents") or []
-	count = 1 if isinstance(docs, str) else len(docs)
-	return _("Delete {0} wiki page(s). This cannot be undone.").format(count)
+	names = tool_args.get("wiki_documents") or []
+	names = list(dict.fromkeys([names] if isinstance(names, str) else names))
+	titles = ", ".join(f"'{_title({'wiki_document': name})}'" for name in names)
+	return _("Delete these wiki pages: {0}. This cannot be undone.").format(titles)
 
 
 def _wiki_page(description: str = "The wiki page id from read_wiki_tree.") -> dict:
@@ -670,7 +711,7 @@ TOOLS = [
 			"type": "object",
 			"properties": {
 				"wiki_document": _wiki_page(),
-				"new_parent": _wiki_page("The id of the group to move into."),
+				"new_parent": _wiki_page("The id of the group to move into, or of the top level."),
 				"index": {"type": "integer"},
 			},
 			"required": ["wiki_document", "new_parent"],
@@ -685,7 +726,7 @@ TOOLS = [
 		parameters={
 			"type": "object",
 			"properties": {
-				"parent": _wiki_page("The id of the group to add it to."),
+				"parent": _wiki_page("The id of the group to add it to, or of the top level."),
 				"title": {"type": "string"},
 				"content": {"type": "string"},
 				"is_group": {"type": "boolean"},

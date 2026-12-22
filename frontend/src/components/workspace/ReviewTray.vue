@@ -276,7 +276,7 @@ const rowFocus =
 					<button
 						v-if="decision.exists"
 						data-spot
-						class="min-w-0 flex-1 truncate rounded-sm text-left text-base text-ink-gray-6 hover:text-ink-gray-8"
+						class="min-w-0 flex-1 truncate rounded-sm text-left text-base leading-5 text-ink-gray-6 hover:text-ink-gray-8"
 						:class="rowFocus"
 						:title="decision.issue_title"
 						@click="select(decision.issue_id)"
@@ -285,7 +285,7 @@ const rowFocus =
 					</button>
 					<span
 						v-else
-						class="min-w-0 flex-1 truncate text-base text-ink-gray-6"
+						class="min-w-0 flex-1 truncate text-base leading-5 text-ink-gray-6"
 						:title="decision.issue_title"
 					>
 						{{ decision.issue_title }}
@@ -298,7 +298,8 @@ const rowFocus =
 						/>
 					</Tooltip>
 					<span
-						class="hidden w-[38%] shrink-0 truncate text-sm text-ink-gray-5 sm:block"
+						v-if="!decision.issue_title?.endsWith(decisionLabel(decision))"
+						class="hidden w-[38%] shrink-0 truncate text-sm leading-5 text-ink-gray-5 sm:block"
 						:title="decisionLabel(decision)"
 					>
 						{{ decisionLabel(decision) }}

@@ -25,7 +25,7 @@ def save_project_rule(ctx: Ctx, args: dict) -> str:
 		return _("Provide the `rule` to save.")
 	project = find_project(args.get("project"))
 	if not project:
-		return _("Project '{0}' not found. Pass the project name shown in the context.").format(
+		return _("Project '{0}' not found. Pass the project id that current_view shows.").format(
 			args.get("project")
 		)
 	if not frappe.has_permission("Wikify Project", "write", project.name):
@@ -67,7 +67,7 @@ TOOLS = [
 			"properties": {
 				"project": {
 					"type": "string",
-					"description": "The project's name or id.",
+					"description": "The project's id.",
 				},
 				"rule": {
 					"type": "string",

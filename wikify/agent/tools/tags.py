@@ -371,7 +371,10 @@ def _edit_page_tags(ctx: Ctx, args: dict) -> str:
 
 	action_text = _format_tag_edit_summary(has_replace, replace_labels, add_labels, remove_labels)
 	skipped_note = (
-		" " + _("({0} skipped because groups or unlinked pages do not hold page tags)").format(res["skipped"])
+		" "
+		+ _("Skipped {0}: a group, or a page added by hand and not from the PDF, cannot hold tags.").format(
+			res["skipped"]
+		)
 		if res["skipped"]
 		else ""
 	)
@@ -384,16 +387,21 @@ def _summarize_merge(tool_args: dict) -> str:
 	sources = tool_args.get("sources") or []
 	if isinstance(sources, str):
 		sources = [sources]
-	joined = ", ".join(f"'{s}'" for s in sources)
+	joined = ", ".join(f"'{_label(s)}'" for s in sources)
 	return _("Merge {0} into '{1}' across all pages. The merged source tags will be removed.").format(
-		joined or "selected tags", tool_args.get("into") or ""
+		joined or "selected tags", _label(tool_args.get("into"))
 	)
 
 
 def _summarize_delete(tool_args: dict) -> str:
 	return _("Remove tag '{0}' from all pages and delete it. This cannot be undone.").format(
-		tool_args.get("tag") or ""
+		_label(tool_args.get("tag"))
 	)
+
+
+def _label(tag: str | None) -> str:
+	"""The model may name a tag by its id, which means nothing to the user."""
+	return (tag and frappe.db.get_value("Wikify Category", tag, "label")) or tag or ""
 
 
 TOOLS = [

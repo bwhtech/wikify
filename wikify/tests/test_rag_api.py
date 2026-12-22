@@ -203,7 +203,14 @@ class TestRagAgentTool(IntegrationTestCase):
 		with patch.object(api_rag, "search", return_value=payload) as search:
 			output = retrieve.semantic_search(Ctx(session="s", user="Administrator"), {"query": "roles"})
 		search.assert_called_once()
-		self.assertIn("`sec-Backend Engineer`", output)
+		self.assertIn("no wiki page", output)
+
+	def test_a_hit_names_the_wiki_page_to_read(self):
+		from wikify.agent.tools import retrieve
+
+		hit = make_hit(rerank_score=9.0).as_dict()
+		with patch.object(frappe, "get_all", return_value=((hit["section"], "page-1"),)):
+			self.assertIn("wiki page `page-1`", retrieve.format_hits([hit], "hybrid"))
 
 
 class TestReindexHook(IntegrationTestCase):

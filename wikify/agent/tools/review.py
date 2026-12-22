@@ -113,10 +113,13 @@ def _re_reads(call: dict) -> bool:
 
 
 def _re_read_summary(call: dict) -> str:
+	found = _queue(Ctx(session="", user=frappe.session.user), call).find(call.get("spot"))
+	if not (found and found["target"].get("wiki_document")):
+		return _("Read the PDF page again with the vision model. Takes 10 to 30 seconds and costs money.")
 	return _(
-		"Read the PDF page again with the vision model and use the new reading on the wiki page. "
+		"Read PDF page {0} again with the vision model and use the new reading on the wiki page '{1}'. "
 		"Takes 10 to 30 seconds and costs money. You can undo it from Done."
-	)
+	).format(found["pages"][0], found["target"]["section"])
 
 
 def _auto_fix_summary(call: dict) -> str:

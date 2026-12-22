@@ -190,6 +190,11 @@ def _require_editable_import(wiki_document: str):
 	return imp
 
 
+def is_top_level(wiki_document: str) -> bool:
+	"""Whether this is the hidden group that holds all of a wiki's pages."""
+	return bool(frappe.db.exists("Wiki Space", {"root_group": wiki_document}))
+
+
 def _record_bulk_decision(
 	imp,
 	summary: str,
@@ -352,10 +357,8 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 		titles.append(frappe.db.get_value("Wiki Document", name, "title") or name)
 
 	parent_title = frappe.db.get_value("Wiki Document", new_parent, "title") or new_parent
-	_record_bulk_decision(
-		parent_imp,
-		f"Moved {len(titles)} page{'s' if len(titles) != 1 else ''} under '{parent_title}'",
-	)
+	place = "to the top level" if is_top_level(new_parent) else f"under '{parent_title}'"
+	_record_bulk_decision(parent_imp, f"Moved {len(titles)} page{'s' if len(titles) != 1 else ''} {place}")
 	return {"moved": len(titles), "titles": titles, "parent_title": parent_title}
 
 
@@ -366,6 +369,8 @@ def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
 	if not names:
 		return {"deleted": 0, "titles": []}
 	imports_by_page = {name: _require_editable_import(name) for name in names}
+	if any(is_top_level(name) for name in names):
+		frappe.throw(_("The wiki's top level cannot be deleted."))
 	selected_set = set(names)
 
 	# Order deepest-first (largest lft first) so leaves are deleted before their parent group.

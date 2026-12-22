@@ -8,6 +8,7 @@ from unittest.mock import patch
 import frappe
 from frappe.share import add as share
 from frappe.tests import IntegrationTestCase
+from frappe.utils.nestedset import get_descendants_of
 
 from wikify import categories
 from wikify.agent.context import Ctx, resolve_attachments
@@ -284,6 +285,12 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		# Refuses deleting a group if its children are not also selected.
 		with self.assertRaises(frappe.ValidationError):
 			wiki_api.bulk_delete_pages([self.page["Campus"]])
+
+		# Every page plus the top level that holds them must not take the wiki with it.
+		space = frappe.db.get_value("Wikify Import", self.imp.name, "wiki_space")
+		top = frappe.db.get_value("Wiki Space", space, "root_group")
+		with self.assertRaises(frappe.ValidationError):
+			wiki_api.bulk_delete_pages([top, *get_descendants_of("Wiki Document", top)])
 
 		# Selecting group + all its children deletes them cleanly deepest-first.
 		deleted = wiki_api.bulk_delete_pages(

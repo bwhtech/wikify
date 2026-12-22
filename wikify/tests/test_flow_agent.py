@@ -13,6 +13,7 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.agent import flow, registry
 from wikify.agent.context import describe_view
+from wikify.agent.tools.tags import _resolve_filter
 from wikify.api.assistant import answer_current_view, ask_about_spot, flow_boot
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
@@ -196,6 +197,36 @@ class TestFlowTools(ToolTestCase):
 		self.assertTrue(self.call(self.reader, "delete_wiki_page", page)["is_error"])
 		self.assertTrue(frappe.db.exists("Wiki Document", self.page))
 
+	def test_a_page_can_go_at_the_top_level_which_itself_stays(self):
+		space = frappe.db.get_value("Wikify Import", {"source_document": self.document}, "wiki_space")
+		top = frappe.db.get_value("Wiki Space", space, "root_group")
+		tree = self.call(self.manager, "read_wiki_tree", {"source_document": self.document})["content"]
+		self.assertIn(f"Top level `{top}`", tree)
+
+		created = self.call(self.manager, "create_wiki_page", {"parent": top, "title": "Overtime"})
+		self.assertIn("Created 'Overtime'", created["content"])
+		moved = self.call(
+			self.manager, "move_wiki_page", {"wiki_document": self.page, "new_parent": top, "index": 9}
+		)
+		self.assertIn("Moved 'Leave'", moved["content"])
+
+		title = frappe.db.get_value("Wiki Document", top, "title")
+		renamed = self.call(self.manager, "rename_wiki_page", {"wiki_document": top, "title": "X"})
+		self.assertIn("top level, not a page", renamed["content"])
+		self.assertEqual(frappe.db.get_value("Wiki Document", top, "title"), title)
+
+	def test_cards_name_what_goes_and_not_its_id(self):
+		tag = frappe.get_doc(
+			{"doctype": "Wikify Category", "label": "Card tag", "filter": _resolve_filter(None)[0]}
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "Wikify Category", tag.name, force=True)
+		cards = {
+			"delete_tag": ({"tag": tag.name}, "Remove tag 'Card tag'"),
+			"bulk_delete_wiki_pages": ({"wiki_documents": [self.page]}, "Delete these wiki pages: 'Leave'."),
+		}
+		for tool, (args, says) in cards.items():
+			self.assertIn(says, self.call(self.manager, tool, args, mode="confirm")["prompt"])
+
 	def test_flow_access_alone_gives_no_wikify_access(self):
 		result = self.call(self.outsider, "list_tags", {})
 		self.assertTrue(result["is_error"])
@@ -292,6 +323,8 @@ class TestReviewSpots(ToolTestCase):
 		)
 		self.assertTrue(costly["needs_user"])
 		self.assertIn("costs money", costly["prompt"])
+		self.assertIn("Read PDF page 1 again", costly["prompt"])
+		self.assertIn("the wiki page 'Leave'", costly["prompt"])
 
 	def test_an_edit_for_a_spot_settles_it(self):
 		edit = {"wiki_document": self.page, "content": "Staff get 12 days.", "spot": self.spot["id"]}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import frappe
 from frappe import _
 
 from wikify.agent.context import Ctx
@@ -10,11 +11,19 @@ EXCERPT_LIMIT = 700
 
 
 def format_hits(hits: list[dict], mode: str) -> str:
+	pages = dict(
+		frappe.get_all(
+			"Source Section",
+			filters={"name": ["in", [hit["section"] for hit in hits]], "wiki_document": ["is", "set"]},
+			fields=["name", "wiki_document"],
+			as_list=True,
+		)
+	)
 	lines = [f"{len(hits)} result(s) ({mode}):"]
 	for position, hit in enumerate(hits, start=1):
 		lines.append(
 			f"\n[{position}] {rag_search.crumb(hit)} [{rag_search.page_label(hit)}] "
-			f"`{hit['section']}` score={hit['score']:.4f}"
+			+ (f"wiki page `{pages[hit['section']]}`" if hit["section"] in pages else "no wiki page")
 		)
 		text = hit.get("text") or ""
 		lines.append(text if len(text) <= EXCERPT_LIMIT else text[:EXCERPT_LIMIT] + "…")
@@ -46,9 +55,10 @@ TOOLS = [
 		side="server",
 		# nosemgrep
 		description=(
-			"Search the indexed wiki content by meaning and by keyword, returning ranked "
-			"excerpts with their section ids — follow up with read_wiki_page to read a hit in "
-			"full, then search again. Pass the project or document the user is in to stay inside it."
+			"Search all documents by meaning and by keyword, returning ranked excerpts with their "
+			"wiki page ids. The excerpts are the text as imported from the PDF, without later wiki "
+			"edits, so read a hit with read_wiki_page before you quote it. Pass the project or "
+			"document the user is in to stay inside it."
 		),
 		parameters={
 			"type": "object",

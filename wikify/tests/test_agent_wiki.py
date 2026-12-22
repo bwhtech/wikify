@@ -181,6 +181,17 @@ class TestAgentWikiTools(IntegrationTestCase):
 		wiki._delete_wiki_page(self.ctx, {"wiki_document": gamma})
 		self.assertFalse(frappe.db.exists("Wiki Document", gamma))
 
+	def test_a_rename_or_delete_names_the_pages_that_link_there(self):
+		route = frappe.db.get_value("Wiki Document", self.page["Beta"], "route")
+		store.set_wiki_content(self.page["Alpha One"], f"See [Beta](/{route}).")
+		linked = f"'Alpha One' `{self.page['Alpha One']}`"
+		address = f"`/{route}` is still linked on"
+		page = {"wiki_document": self.page["Beta"]}
+		self.assertIn(linked, wiki._rename_wiki_page(self.ctx, {**page, "title": "Beta Two"}))
+		deleted = wiki._delete_wiki_page(self.ctx, page)
+		self.assertIn(linked, deleted)
+		self.assertIn(address, deleted)
+
 	def test_structure_changes_show_in_done_without_undo(self):
 		wiki._rename_wiki_page(self.ctx, {"wiki_document": self.page["Beta"], "title": "Beta Two"})
 		done = review_api.get_review(self.imp.name)["reviewed"]
