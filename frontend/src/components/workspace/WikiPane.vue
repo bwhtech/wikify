@@ -199,6 +199,12 @@ function back() {
 	router.replace({ query });
 }
 
+// The assistant can delete the page on screen.
+watch(nodes, (now, before) => {
+	const isOpen = (node) => node.name === route.query.page;
+	if (before.some(isOpen) && now.length && !now.some(isOpen)) back();
+});
+
 const current = computed(() => props.peek || selected.value);
 const page = useCall({
 	url: "/api/v2/method/wikify.api.wiki.render_wiki_page",

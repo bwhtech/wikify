@@ -542,6 +542,21 @@ def _bulk_delete_wiki_pages(ctx: Ctx, args: dict) -> str:
 	return _("Deleted {0} page(s).").format(res["deleted"])
 
 
+def _summarize_delete(tool_args: dict) -> str:
+	return _("Delete the wiki page '{0}'. This cannot be undone.").format(_title(tool_args))
+
+
+def _summarize_rewrite(tool_args: dict) -> str:
+	return _("Read the PDF pages of '{0}' again with the vision model and replace the wiki page.").format(
+		_title(tool_args)
+	)
+
+
+def _title(tool_args: dict) -> str:
+	name = tool_args.get("wiki_document")
+	return (can_read_wiki_page(name) and frappe.db.get_value("Wiki Document", name, "title")) or name
+
+
 def _summarize_bulk_delete(tool_args: dict) -> str:
 	docs = tool_args.get("wiki_documents") or []
 	count = 1 if isinstance(docs, str) else len(docs)
@@ -631,9 +646,7 @@ TOOLS = [
 		},
 		handler=_rewrite_wiki_page_from_pdf,
 		confirm=True,
-		confirm_summary=lambda args: (
-			"Re-read this page's PDF pages with the vision model and replace the wiki page."
-		),
+		confirm_summary=_summarize_rewrite,
 		background=True,
 		mutates=True,
 	),
@@ -693,7 +706,7 @@ TOOLS = [
 		},
 		handler=_delete_wiki_page,
 		confirm=True,
-		confirm_summary=lambda args: "Delete this wiki page. This cannot be undone.",
+		confirm_summary=_summarize_delete,
 		mutates=True,
 	),
 	Tool(

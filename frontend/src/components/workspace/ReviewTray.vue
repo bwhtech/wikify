@@ -228,6 +228,7 @@ const rowFocus =
 				class="max-h-[min(28rem,60vh)] overflow-y-auto border-t border-outline-gray-1"
 				:import-name="importName"
 				:issue-id="selectedId"
+				:fingerprint="issues[position]?.fingerprint"
 				@changed="emit('changed')"
 				@applied="onApplied"
 				@accepted="onAccepted"

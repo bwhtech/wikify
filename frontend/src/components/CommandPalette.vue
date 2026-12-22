@@ -5,7 +5,12 @@ import { Dialog, KeyboardShortcut, useCall, useList, useShortcut } from "frappe-
 import { agentContext } from "@/data/agentContext";
 import { PALETTE_SHORTCUT, keepRecents, loadRecents, recents } from "@/data/commandPalette";
 import { DESTINATIONS } from "@/data/navigation";
-import { canCreateImport, canCreateProject, canWriteProject } from "@/data/permissions";
+import {
+	canCreateImport,
+	canCreateProject,
+	canOpenAssistant,
+	canWriteProject,
+} from "@/data/permissions";
 import { openSettings } from "@/data/settingsRoute";
 import { visibleSettingsTabs } from "@/data/settingsTabs";
 import { THEMES, useTheme } from "@/utils/useTheme";
@@ -159,13 +164,18 @@ const actions = computed(() => [
 				),
 		  ]
 		: []),
-	action(
-		"assistant",
-		"Open assistant",
-		"lucide-sparkles",
-		() => emit("open-assistant"),
-		"agent ai help chat"
-	),
+	...(canOpenAssistant()
+		? [
+				action(
+					"assistant",
+					"Open assistant",
+					"lucide-sparkles",
+					() => emit("open-assistant"),
+					"agent ai help chat flow",
+					{ takesFocus: true }
+				),
+		  ]
+		: []),
 	...visibleSettingsTabs().map((tab) =>
 		action(
 			`settings:${tab.value}`,
@@ -270,7 +280,16 @@ function move(step) {
 function select(item) {
 	if (!item) return;
 	open.value = false;
-	item.run();
+	if (item.takesFocus) runOnceClosed = item.run;
+	else item.run();
+}
+
+// The closing dialog gives focus back to the page, which would take it from what the item opened.
+let runOnceClosed = null;
+function onClosed() {
+	reset();
+	if (runOnceClosed) setTimeout(runOnceClosed);
+	runOnceClosed = null;
 }
 
 function reset() {
@@ -282,7 +301,7 @@ function reset() {
 </script>
 
 <template>
-	<Dialog v-model:open="open" bare size="xl" position="top" @after-leave="reset">
+	<Dialog v-model:open="open" bare size="xl" position="top" @after-leave="onClosed">
 		<Dialog.Title class="sr-only">Command palette</Dialog.Title>
 		<div class="flex items-center gap-3 border-b border-outline-gray-1 px-4">
 			<span class="lucide-search size-4 shrink-0 text-ink-gray-5" aria-hidden="true" />

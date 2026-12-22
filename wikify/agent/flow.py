@@ -5,6 +5,8 @@ from __future__ import annotations
 import frappe
 from frappe import _
 from frappe.flow import Agent, Tool, ToolContext, tool
+from frappe.flow.api.setup import can_connect
+from frappe.flow.lib.model import is_enabled
 from frappe.flow.lib.tool import Pending
 
 from wikify.agent import registry
@@ -17,6 +19,7 @@ AGENT_NAME = f"wikify/{AGENT}"
 DESCRIPTION = "Answers questions about the wikis Wikify builds from PDFs, and fixes them during review."
 # Flow keeps its own chat history and asks questions itself.
 WITHOUT_FLOW_TOOL = {"read_history", "ask_clarification"}
+CHANGE_EVENT = "wikify_agent_mutation"
 VIEW_EVENT = "wikify_current_view"
 VIEW_TIMEOUT = 20
 
@@ -39,10 +42,16 @@ def sync_on_first_model(doc, method=None) -> None:
 def can_use_assistant() -> bool:
 	"""Whether the site has the agent, which needs a chat model, and this user may chat with it."""
 	return bool(
-		frappe.db.get_value("Flow Agent", AGENT_NAME, "enabled")
+		is_enabled()
+		and frappe.db.get_value("Flow Agent", AGENT_NAME, "enabled")
 		and frappe.has_permission("Flow Agent", "read", AGENT_NAME)
 		and frappe.has_permission("Flow Session", "create")
 	)
+
+
+def can_open_assistant() -> bool:
+	"""Also true for a user who can connect a model, because Flow's panel sets that up."""
+	return can_use_assistant() or can_connect()
 
 
 def as_flow_tool(tool: registry.Tool) -> Tool:
@@ -50,7 +59,10 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 		assert_app_permission()
 		if not registry.is_allowed(tool):
 			frappe.throw(_("Your role cannot make this change in Wikify."), frappe.PermissionError)
-		return tool.handler(Ctx(session=ctx.session_id, user=ctx.user), args)
+		result = tool.handler(Ctx(session=ctx.session_id, user=ctx.user), args)
+		if tool.mutates:
+			frappe.publish_realtime(CHANGE_EVENT, {"tool": tool.name}, user=ctx.user, after_commit=True)
+		return result
 
 	def asks(call: dict) -> bool:
 		# A call the role cannot make is refused at once, with no card to approve first.

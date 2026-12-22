@@ -33,6 +33,7 @@ after_app_install = "wikify.install.after_app_install"
 after_migrate = ["wikify.rag.warm.warm_models", "wikify.install.add_wiki_title_customizations"]
 
 flow_agents = ["wikify.agent.flow.agents"]
+override_whitelisted_methods = {"frappe.flow.api.boot": "wikify.api.assistant.flow_boot"}
 
 # Only the ORM writes to Source Section reach these. The writes that go through
 # `engine.store` use `frappe.db.set_value`, which fires no doc_event, so that path

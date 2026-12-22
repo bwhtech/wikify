@@ -12,6 +12,8 @@ import { errorText } from "@/utils/format";
 const props = defineProps({
 	importName: { type: String, required: true },
 	issueId: { type: String, required: true },
+	// Of the spot in the queue. It changes when someone else edits the spot's page.
+	fingerprint: { type: String, default: null },
 });
 const emit = defineEmits(["changed", "applied", "accepted", "loaded", "choose"]);
 
@@ -21,6 +23,10 @@ const detail = useCall({
 	refetch: true,
 });
 const issue = computed(() => detail.data);
+watch(
+	() => props.fingerprint,
+	(now) => now && issue.value && now !== issue.value.fingerprint && detail.reload()
+);
 const editable = computed(
 	() => issue.value && !issue.value.read_only && issue.value.status === "open"
 );

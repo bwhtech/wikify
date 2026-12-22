@@ -153,7 +153,7 @@ class TestWikifyRoles(IntegrationTestCase):
 
 		boot = www_wikify.get_boot()
 		denied = {name for name, allowed in boot["permissions"].items() if not allowed}
-		self.assertEqual(denied, {"can_use_assistant"})
+		self.assertEqual(denied, {"can_open_assistant", "can_use_assistant"})
 
 		# Project create, read, update, delete
 		proj_name = projects_api.create_project("Admin Project", description="Created by admin")
@@ -240,7 +240,13 @@ class TestWikifyRoles(IntegrationTestCase):
 		denied = {name for name, allowed in permissions.items() if not allowed}
 		self.assertEqual(
 			denied,
-			{"can_delete_project", "can_delete_import", "can_manage_model_key", "can_use_assistant"},
+			{
+				"can_delete_project",
+				"can_delete_import",
+				"can_manage_model_key",
+				"can_open_assistant",
+				"can_use_assistant",
+			},
 		)
 
 		project = projects_api.create_project("Manager Project")

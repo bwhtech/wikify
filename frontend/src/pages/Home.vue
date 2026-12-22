@@ -12,9 +12,9 @@ import HomeRollupGrid from "@/components/home/HomeRollupGrid.vue";
 import HomeRollupList from "@/components/home/HomeRollupList.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
+import { useAgentChanges } from "@/data/agentChanges";
 import { clear as clearAgentContext } from "@/data/agentContext";
 import { canCreateImport } from "@/data/permissions";
-import { useSocket } from "@/socket";
 
 const route = useRoute();
 const router = useRouter();
@@ -27,20 +27,8 @@ const VIEWS = [
 	{ label: "Grid", value: "grid", icon: "lucide-layout-grid" },
 ];
 
-const socket = useSocket();
-function onAgentMutation(payload) {
-	const layers = payload?.layers || [];
-	if (layers.includes("tags") || layers.includes("wiki")) {
-		home.reload();
-	}
-}
-onMounted(() => {
-	clearAgentContext();
-	socket?.on("wikify_agent_mutation", onAgentMutation);
-});
-onBeforeUnmount(() => {
-	socket?.off("wikify_agent_mutation", onAgentMutation);
-});
+useAgentChanges(() => home.reload());
+onMounted(clearAgentContext);
 
 const search = ref(String(route.query.q || ""));
 watch(

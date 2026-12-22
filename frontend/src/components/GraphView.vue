@@ -12,7 +12,6 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Badge, Button, FormControl, useCall } from "frappe-ui";
-import { useSocket } from "@/socket";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY } from "d3-force";
 import { select } from "d3-selection";
@@ -96,19 +95,6 @@ watch(
 	(p) => graph.submit(p),
 	{ immediate: true, deep: true }
 );
-
-const socket = useSocket();
-async function onAgentMutation(payload) {
-	const mutatedDocuments =
-		payload.source_documents || (payload.source_document ? [payload.source_document] : []);
-	const drawnDocuments = (meta.value.documents || []).map((document) => document.id);
-	if (!mutatedDocuments.some((name) => drawnDocuments.includes(name))) return;
-	const layers = payload.layers;
-	if (layers && !["tree", "section"].some((layer) => layers.includes(layer))) return;
-	await graph.submit(props.params);
-}
-onMounted(() => socket?.on("wikify_agent_mutation", onAgentMutation));
-onBeforeUnmount(() => socket?.off("wikify_agent_mutation", onAgentMutation));
 
 // --- non-reactive render state (perf: the tick loop must not touch Vue proxies) ---
 let ctx = null;

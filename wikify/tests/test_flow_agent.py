@@ -13,7 +13,7 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.agent import flow, registry
 from wikify.agent.context import describe_view
-from wikify.api.assistant import answer_current_view, ask_about_spot
+from wikify.api.assistant import answer_current_view, ask_about_spot, flow_boot
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.review.queue import ReviewQueue
@@ -165,6 +165,17 @@ class TestFlowTools(ToolTestCase):
 		self.assertIn("12 days", change.content_before)
 		self.assertIn("15 days", change.content_after)
 
+	def test_only_a_change_tells_open_pages_to_refresh(self):
+		def sent(tool: str, args: dict) -> list:
+			with patch("frappe.publish_realtime") as publish:
+				self.call(self.manager, tool, args)
+			return [call for call in publish.call_args_list if call.args[0] == flow.CHANGE_EVENT]
+
+		self.assertEqual(sent("read_wiki_page", {"wiki_document": self.page}), [])
+		edit = {"wiki_document": self.page, "find": "12 days", "replace": "15 days"}
+		(change,) = sent("edit_wiki_page", edit)
+		self.assertEqual(change.kwargs, {"user": self.manager, "after_commit": True})
+
 	def test_reader_cannot_edit(self):
 		edit = {"wiki_document": self.page, "find": "12 days", "replace": "15 days"}
 		result = self.call(self.reader, "edit_wiki_page", edit)
@@ -176,7 +187,7 @@ class TestFlowTools(ToolTestCase):
 		page = {"wiki_document": self.page}
 		card = self.call(self.manager, "delete_wiki_page", page, mode="confirm")
 		self.assertTrue(card["needs_user"])
-		self.assertIn("cannot be undone", card["prompt"])
+		self.assertIn("Delete the wiki page 'Leave'. This cannot be undone.", card["prompt"])
 
 		self.assertEqual(
 			self.call(self.reader, "delete_wiki_page", page, mode="confirm"),
@@ -336,13 +347,58 @@ class TestAskAboutSpot(FlowTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			self.ask()
 
-	def test_the_button_needs_flow_access(self):
-		frappe.set_user(self.manager)
+
+@patch("wikify.agent.flow.is_enabled", return_value=True)
+class TestAssistantAccess(FlowTestCase):
+	def test_needs_the_flow_role(self, _enabled):
+		frappe.set_user(self.reader)
 		self.assertTrue(flow.can_use_assistant())
+		self.assertTrue(flow.can_open_assistant())
 		frappe.set_user("Administrator")
-		frappe.get_doc("User", self.manager).remove_roles("Flow User")
-		frappe.set_user(self.manager)
+		frappe.get_doc("User", self.reader).remove_roles("Flow User")
+		frappe.set_user(self.reader)
 		self.assertFalse(flow.can_use_assistant())
+		self.assertFalse(flow.can_open_assistant())
+
+	def test_before_a_model_only_someone_who_can_add_one_may_open_it(self, enabled):
+		enabled.return_value = False
+		frappe.set_user(self.reader)
+		self.assertFalse(flow.can_open_assistant())
+		frappe.set_user("Administrator")
+		self.assertFalse(flow.can_use_assistant())
+		self.assertTrue(flow.can_open_assistant())
+
+
+class TestFlowBoot(FlowTestCase):
+	def boot(self, page: str | None) -> dict:
+		frappe.set_user(self.reader)
+		with patch("frappe.get_request_header", return_value=page):
+			return flow_boot()
+
+	def test_wikify_pages_offer_only_wikifys_agent(self):
+		for page in ("https://site.test/wikify", "https://site.test/wikify/import/IMP-1/wiki?spot=a"):
+			boot = self.boot(page)
+			self.assertEqual([agent["name"] for agent in boot["agents"]], [flow.AGENT_NAME])
+			self.assertEqual(boot["default_agent"], flow.AGENT_NAME)
+
+	def test_other_pages_keep_every_agent(self):
+		frappe.get_doc(
+			{
+				"doctype": "Flow Agent",
+				"title": "Wikify Test Other",
+				"instructions": "Help.",
+				"model": frappe.db.get_value("Flow Agent", flow.AGENT_NAME, "model"),
+			}
+		).insert()
+		for page in (None, "https://site.test/desk/user", "https://site.test/wikify-guide"):
+			boot = self.boot(page)
+			self.assertGreater(len(boot["agents"]), 1)
+			self.assertNotEqual(boot["default_agent"], flow.AGENT_NAME)
+
+	def test_the_override_is_in_force(self):
+		self.assertEqual(
+			frappe.override_whitelisted_method("frappe.flow.api.boot"), "wikify.api.assistant.flow_boot"
+		)
 
 
 class TestCurrentView(FlowTestCase):

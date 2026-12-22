@@ -11,6 +11,7 @@ import OverviewTab from "@/components/OverviewTab.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
 import { setDocument, setProject } from "@/data/agentContext";
+import { useAgentChanges } from "@/data/agentChanges";
 import { recordRecent } from "@/data/commandPalette";
 import { useCurrentView } from "@/data/currentView";
 import { canDeleteImport, canWriteImport } from "@/data/permissions";
@@ -227,19 +228,10 @@ function onProgress(payload) {
 		imp.reload();
 	}
 }
-// The AI agent's write tools change this document's data from the chat panel. Since
-// 0.4 slice 25 the loop emits ONE aggregated event per turn (at answer-completion /
-// confirm pauses) instead of one per tool — refetch everything the batch touched.
-function onAgentMutation(payload) {
-	const layers = payload.layers || [];
-	const docs =
-		payload.source_documents || (payload.source_document ? [payload.source_document] : []);
-	const touchesDoc = Boolean(imp.doc && docs.includes(imp.doc.source_document));
-	const touchesTags = layers.includes("tags");
-	if (!touchesDoc && !touchesTags) return;
+useAgentChanges(() => {
 	wikiTab.value?.reload();
-	if (touchesDoc) reloadReview();
-}
+	reloadReview();
+});
 function onVisionDone(payload) {
 	if (payload.import !== props.name) return;
 	if (payload.error) {
@@ -251,12 +243,10 @@ function onVisionDone(payload) {
 }
 onMounted(() => {
 	socket?.on("wikify_import_progress", onProgress);
-	socket?.on("wikify_agent_mutation", onAgentMutation);
 	socket?.on("wikify_vision_done", onVisionDone);
 });
 onUnmounted(() => {
 	socket?.off("wikify_import_progress", onProgress);
-	socket?.off("wikify_agent_mutation", onAgentMutation);
 	socket?.off("wikify_vision_done", onVisionDone);
 });
 </script>

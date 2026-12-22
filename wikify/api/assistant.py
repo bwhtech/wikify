@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+from typing import Any
+from urllib.parse import urlparse
+
 import frappe
 from frappe import _
-from frappe.flow.api import screen_result
+from frappe.flow.api import boot, screen_result
 from frappe.flow.lib.session import new_session
 
 from wikify.agent.context import describe_view
@@ -42,3 +45,19 @@ def ask_about_spot(import_name: str, issue_id: str, message: str) -> dict[str, s
 	where = f"Spot: {found['id']}\nDocument: {imp.import_title} ({imp.source_document})"
 	session.chat(f"{message}\n\n{where}")
 	return {"session": session.name}
+
+
+@frappe.whitelist()
+def flow_boot() -> dict[str, Any]:
+	"""Replaces Flow's boot. On Wikify's pages it lists only Wikify's agent, because Flow's panel
+	starts on the agent the user last picked anywhere, which beats the default."""
+	data = boot()
+	wikify = [agent for agent in data["agents"] if agent["name"] == AGENT_NAME]
+	if wikify and _asked_from_wikify():
+		data.update(agents=wikify, default_agent=AGENT_NAME)
+	return data
+
+
+def _asked_from_wikify() -> bool:
+	path = urlparse(frappe.get_request_header("Referer") or "").path
+	return path == "/wikify" or path.startswith("/wikify/")
