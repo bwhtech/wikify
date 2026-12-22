@@ -251,6 +251,7 @@ class TestWikifyRoles(IntegrationTestCase):
 				"pdf": make_file("roles.pdf"),
 			}
 		).insert()
+		self.addCleanup(_cleanup.delete_import, document.name)
 		document.import_title = "Renamed by manager"
 		document.save()
 
