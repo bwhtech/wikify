@@ -377,6 +377,9 @@ class TestReviewSpots(ToolTestCase):
 class TestChatOfAChange(ToolTestCase):
 	def setUp(self):
 		super().setUp()
+		enabled = patch("wikify.agent.flow.is_enabled", return_value=True)
+		enabled.start()
+		self.addCleanup(enabled.stop)
 		self.imp = frappe.db.get_value("Wikify Import", {"source_document": self.document})
 		edit = {"wiki_document": self.page, "find": "12 days", "replace": "15 days"}
 		self.assertFalse(self.call(self.manager, "edit_wiki_page", edit)["is_error"])
