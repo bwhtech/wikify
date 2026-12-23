@@ -36,7 +36,7 @@ def get_context(context):
 	return context
 
 
-@frappe.whitelist(methods=["POST"], allow_guest=True, rate_limit=None)
+@frappe.whitelist(methods=["POST"], allow_guest=True)
 def get_context_for_dev():
 	"""Dev-only: vite dev server fetches boot values to put on `window`."""
 	if not frappe.conf.developer_mode:
