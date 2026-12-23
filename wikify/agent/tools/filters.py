@@ -355,7 +355,9 @@ TOOLS = [
 			"Delete one value of a filter and take it off everything that uses it. The user approves it "
 			"first. To replace it with another value, use merge_filter_values."
 		),
-		parameters=_parameters(["filter", "value"], filter=FILTER_ARG, value=_text("The value's name or id.")),
+		parameters=_parameters(
+			["filter", "value"], filter=FILTER_ARG, value=_text("The value's name or id.")
+		),
 		handler=_delete_filter_value,
 		confirm=_asks_when_valid(_one_value),
 		confirm_summary=_summarize_delete_value,

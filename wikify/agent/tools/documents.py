@@ -213,7 +213,10 @@ TOOLS = [
 			"properties": {
 				"project": {"type": "string", "description": "A project's id or name."},
 				"filter": {"type": "string", "description": "With `value`: the filter to match on."},
-				"value": {"type": "string", "description": "Only documents that hold this value of `filter`."},
+				"value": {
+					"type": "string",
+					"description": "Only documents that hold this value of `filter`.",
+				},
 				"missing_filter": {
 					"type": "string",
 					"description": "Only documents that have no value for this filter.",

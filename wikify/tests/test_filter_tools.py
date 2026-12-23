@@ -131,9 +131,7 @@ class TestValueTools(FilterToolTestCase):
 		args = {"filter": self.department, "value": "Accounts"}
 		self.ok("rename_filter_value", {**args, "new_label": "Billing"})
 		self.assertEqual(self.labels(self.department), ["Billing", "Finance"])
-		said = self.error(
-			"rename_filter_value", {**args, "value": "Billing", "new_label": "FINANCE"}
-		)
+		said = self.error("rename_filter_value", {**args, "value": "Billing", "new_label": "FINANCE"})
 		self.assertIn("Use merge_filter_values to merge 'Billing' into it", said)
 
 	def test_merge_moves_documents_and_project_defaults(self):
@@ -197,6 +195,16 @@ class TestDocumentValues(FilterToolTestCase):
 		self.ok("edit_document_values", {**args, "add": ["North", "South"]})
 		self.ok("edit_document_values", {**args, "remove": ["North"]})
 		self.assertEqual(self.held(self.imp, self.campus), ["South"])
+
+	def test_one_call_changes_many_documents(self):
+		other = self.make_draft_wiki()
+		other_import = frappe.db.get_value(IMPORT, {"source_document": other})
+		self.set_values(self.department, ["Finance"])
+		args = {"documents": [self.document, other], "filter": self.department, "add": ["Finance"]}
+		self.assertIn(f"Changed {self.department} on 1 of 2", self.ok("edit_document_values", args))
+		self.ok("edit_document_values", {**args, "add": ["Accounts"]})
+		for name in (self.imp, other_import):
+			self.assertEqual(self.held(name, self.department), ["Accounts"])
 
 	def test_a_mistake_changes_no_document(self):
 		other = self.make_draft_wiki()
