@@ -5,6 +5,7 @@ from frappe.utils import get_fullname, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify import categories
+from wikify.agent.flow import readable_chats
 from wikify.api.permission import assert_readable
 from wikify.engine import activity
 from wikify.jobs.review import fix_all_job_id
@@ -31,9 +32,15 @@ def get_activity(import_name: str) -> dict:
 		full_name=get_fullname,
 		has_tag_filter=bool(categories.page_tag_filter()),
 	)
+	runs = activity.fold(entries, context)
+	steps = [step for run in runs for step in run["steps"]]
+	readable = readable_chats({step["chat"] for step in steps if step.get("chat")})
+	for step in steps:
+		if step.get("chat") not in readable:
+			step["chat"] = None
 	return {
 		"stats": stats(imp, entries),
-		"runs": activity.fold(entries, context),
+		"runs": runs,
 		"raw": [
 			{key: entry[key] for key in ("creation", "level", "stage", "message")}
 			for entry in reversed(entries)

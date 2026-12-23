@@ -36,6 +36,11 @@ const circle = {
 	pending: "border border-dashed border-outline-gray-3 text-ink-gray-4",
 };
 
+function onStep(step) {
+	if (step.detail) open[step.id] = !open[step.id];
+	else if (step.chat) window.flow.open({ session: step.chat });
+}
+
 function took(step) {
 	const text = duration(step.start, step.end);
 	return text === "0s" ? "" : text;
@@ -86,15 +91,15 @@ function progressText(step) {
 
 					<div class="min-w-0 flex-1">
 						<component
-							:is="step.detail ? 'button' : 'div'"
-							:type="step.detail ? 'button' : undefined"
+							:is="step.detail || step.chat ? 'button' : 'div'"
+							:type="step.detail || step.chat ? 'button' : undefined"
 							class="flex w-full items-start gap-3 rounded-4 px-2 py-1.5 text-left"
 							:class="
-								step.detail &&
+								(step.detail || step.chat) &&
 								'hover:bg-surface-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3'
 							"
 							:aria-expanded="step.detail ? Boolean(open[step.id]) : undefined"
-							@click="step.detail && (open[step.id] = !open[step.id])"
+							@click="onStep(step)"
 						>
 							<div class="min-w-0 flex-1">
 								<p
@@ -139,6 +144,13 @@ function progressText(step) {
 								"
 								aria-hidden="true"
 							/>
+							<template v-else-if="step.chat">
+								<span class="sr-only">Opens the chat.</span>
+								<span
+									class="lucide-message-square mt-0.5 size-4 shrink-0 text-ink-gray-4"
+									aria-hidden="true"
+								/>
+							</template>
 						</component>
 
 						<div v-if="step.progress" class="px-2 pt-1 pb-2">

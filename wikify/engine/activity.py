@@ -27,6 +27,7 @@ KIND_OF_EVENT = {
 	"review.fine": "review",
 	"review.undo": "review",
 	"assistant": "assistant",
+	"bulk_edit": "assistant",
 	"publish": "publish",
 	"import.error": "import",
 }
@@ -598,7 +599,12 @@ def review_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	steps = []
 	for entry in run.entries:
 		meta, event = entry["meta"], entry["event"]
-		step = {"id": f"{run.id}-{entry['idx_seq']}", "start": entry["creation"], "status": "done"}
+		step = {
+			"id": f"{run.id}-{entry['idx_seq']}",
+			"start": entry["creation"],
+			"status": "done",
+			"chat": meta.get("chat"),
+		}
 		where = meta.get("where")
 		if event == "review.fixed":
 			step.update(icon="fixed", title=meta.get("title"), summary=join(meta.get("outcome"), where))
@@ -622,6 +628,7 @@ def assistant_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 			"title": entry["message"],
 			"status": "done",
 			"start": entry["creation"],
+			"chat": entry["meta"].get("chat"),
 		}
 		for entry in run.entries
 	]

@@ -39,6 +39,12 @@ function select(id) {
 	emit("select", id);
 }
 
+// A spot fixed from a chat opens with that chat, so Reopen stays at hand.
+function openDone(decision) {
+	if (decision.exists) select(decision.issue_id);
+	if (decision.chat) window.flow.open({ session: decision.chat });
+}
+
 function step(by) {
 	const next = props.issues[position.value + by];
 	if (next) select(next.id);
@@ -279,14 +285,15 @@ const rowFocus =
 						aria-hidden="true"
 					/>
 					<button
-						v-if="decision.exists"
+						v-if="decision.exists || decision.chat"
 						data-spot
 						class="min-w-0 flex-1 truncate rounded-sm text-left text-base leading-5 text-ink-gray-6 hover:text-ink-gray-8"
 						:class="rowFocus"
 						:title="decision.issue_title"
-						@click="select(decision.issue_id)"
+						@click="openDone(decision)"
 					>
 						{{ decision.issue_title }}
+						<span v-if="decision.chat" class="sr-only">Opens the chat.</span>
 					</button>
 					<span
 						v-else
@@ -295,6 +302,11 @@ const rowFocus =
 					>
 						{{ decision.issue_title }}
 					</span>
+					<span
+						v-if="decision.chat"
+						class="lucide-message-square size-3.5 shrink-0 text-ink-gray-4 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-has-[[data-spot]:focus-visible]:opacity-100"
+						aria-hidden="true"
+					/>
 					<Tooltip v-if="decision.changed" text="Changed since you reviewed it">
 						<span
 							class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-5"

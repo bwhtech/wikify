@@ -620,6 +620,7 @@ def get_review_decisions(source_document: str) -> list[dict]:
 			"outcome",
 			"wiki_document",
 			"content_after",
+			"chat",
 			"owner",
 			"creation",
 		],
@@ -639,6 +640,7 @@ def add_review_decision(source_document: str, issue: dict, action: str, **values
 			"target_name": issue["target"]["name"],
 			"fingerprint": issue["fingerprint"],
 			"action": action,
+			"chat": frappe.flags.wikify_chat,
 			**values,
 		}
 	).insert(ignore_permissions=True)

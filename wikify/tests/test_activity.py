@@ -300,6 +300,15 @@ class TestOtherRuns(unittest.TestCase):
 		self.assertEqual((run["title"], run["by"]), ("Assistant edit", "ANA"))
 		self.assertEqual(run["steps"][0]["title"], "Renamed a page")
 
+	def test_a_change_to_many_pages_joins_the_other_assistant_edits(self):
+		log = Log()
+		log.add("assistant", {"chat": "c1"}, run=None, message="Created the page 'Fees'")
+		log.add("bulk_edit", {"chat": "c1"}, run=None, message="Moved 2 pages under 'Fees'")
+		[run] = fold(log.rows, context())
+		self.assertEqual(run["title"], "Assistant edits")
+		self.assertEqual([step["title"] for step in run["steps"]][1], "Moved 2 pages under 'Fees'")
+		self.assertEqual([step["chat"] for step in run["steps"]], ["c1", "c1"])
+
 	def test_fix_all_shows_progress_while_it_runs(self):
 		log = Log().add("review.fix_all", {"spots": 3}, run="f1", stage="review")
 		log.add("review.fixed", {"title": "Heading", "outcome": "Fixed"}, run="f1")

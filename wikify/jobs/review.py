@@ -53,10 +53,13 @@ def fix_all_job_id(import_name: str) -> str:
 	return f"review-fix-all:{import_name}"
 
 
-def fix_all(import_name: str) -> None:
+def fix_all(import_name: str, chat: str | None = None) -> None:
 	"""Apply the suggested fix of every open spot, re-reading a page first when that is the
-	suggestion. A spot whose fix fails stays open and the error goes to Logs."""
+	suggestion. A spot whose fix fails stays open and the error goes to Logs. `chat` is the
+	assistant chat that started it."""
 	from wikify.engine.review import ReviewQueue
+
+	frappe.flags.wikify_chat = chat
 
 	imp = frappe.get_doc("Wikify Import", import_name)
 	spots = [found["id"] for found in ReviewQueue(imp.source_document, import_name).fixable()]

@@ -19,7 +19,8 @@
   "outcome",
   "wiki_document",
   "content_before",
-  "content_after"
+  "content_after",
+  "chat"
  ],
  "fields": [
   {
@@ -107,11 +108,17 @@
    "fieldtype": "Code",
    "label": "Content After",
    "options": "Markdown"
+  },
+  {
+   "description": "The Flow Session that made this change. Not a Link, so the user can still delete the chat.",
+   "fieldname": "chat",
+   "fieldtype": "Data",
+   "label": "Chat"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-23 16:00:00.000000",
+ "modified": "2026-12-23 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Review Decision",

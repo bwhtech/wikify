@@ -51,6 +51,14 @@ def can_open_assistant() -> bool:
 	return can_use_assistant() or can_connect()
 
 
+def readable_chats(chats: set[str]) -> set[str]:
+	"""The chats this user may open. A chat is private to its owner until they share it."""
+	if not chats or not can_use_assistant():
+		return set()
+	existing = frappe.get_all("Flow Session", filters={"name": ("in", chats)}, pluck="name")
+	return {chat for chat in existing if frappe.has_permission("Flow Session", "read", chat)}
+
+
 CARD_NOTE = (
 	"When this needs the user's approval, the call itself shows them a card to approve or deny. "
 	"Call it as soon as they ask for the change, and never ask for a go-ahead in the chat first."
@@ -62,7 +70,11 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 		assert_app_permission()
 		if not registry.is_allowed(tool):
 			frappe.throw(_("Your role cannot make this change in Wikify."), frappe.PermissionError)
-		result = tool.handler(args)
+		frappe.flags.wikify_chat = ctx.session_id
+		try:
+			result = tool.handler(args)
+		finally:
+			frappe.flags.wikify_chat = None
 		if tool.mutates:
 			frappe.publish_realtime(CHANGE_EVENT, {"tool": tool.name}, user=ctx.user, after_commit=True)
 		return result

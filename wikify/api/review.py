@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils.background_jobs import is_job_enqueued
 
+from wikify.agent.flow import readable_chats
 from wikify.api.permission import assert_readable, can_edit_wiki_space, can_read_wiki_space
 from wikify.engine import llm, store
 from wikify.engine.review import ReviewQueue, actions, preview, regions
@@ -16,8 +17,10 @@ MAX_INSTRUCTION = 2000
 @frappe.whitelist()
 def get_review(import_name: str) -> dict:
 	imp = get_import_for_review(import_name, "read")
+	overview = ReviewQueue(imp.source_document).overview()
+	_hide_private_chats(overview["reviewed"])
 	return {
-		**ReviewQueue(imp.source_document).overview(),
+		**overview,
 		"read_only": _is_read_only(imp),
 		"fixing": is_job_enqueued(fix_all_job_id(import_name)),
 	}
@@ -32,12 +35,20 @@ def get_issue(import_name: str, issue_id: str) -> dict:
 	reading = detail["target"]["doctype"] == "Source Page" and is_job_enqueued(
 		preview_job_id(detail["target"]["name"])
 	)
+	_hide_private_chats(detail["history"])
 	return {
 		**detail,
 		"read_only": _is_read_only(imp),
 		"reading": reading,
 		"regions": _regions(imp.source_document, detail),
 	}
+
+
+def _hide_private_chats(decisions: list[dict]) -> None:
+	readable = readable_chats({row["chat"] for row in decisions if row["chat"]})
+	for row in decisions:
+		if row["chat"] not in readable:
+			row["chat"] = None
 
 
 def _regions(source_document: str, issue: dict) -> list[dict]:
@@ -117,6 +128,7 @@ def fix_all(import_name: str) -> dict:
 			timeout=FIX_ALL_TIMEOUT,
 			job_id=job_id,
 			import_name=import_name,
+			chat=frappe.flags.wikify_chat,
 		)
 	return {"queued": True, "count": count}
 

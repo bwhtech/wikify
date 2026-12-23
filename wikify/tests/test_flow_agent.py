@@ -13,6 +13,8 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.agent import flow, registry
 from wikify.agent.context import describe_view
+from wikify.api import activity as activity_api
+from wikify.api import review as review_api
 from wikify.api.assistant import answer_current_view, ask_about_spot, flow_boot
 from wikify.categories import page_tag_filter
 from wikify.engine import generate_wiki, store
@@ -369,6 +371,43 @@ class TestReviewSpots(ToolTestCase):
 			result = self.call(self.manager, "auto_fix_review_spots", {"source_document": self.document})
 		self.assertFalse(result["is_error"], result)
 		self.assertEqual(enqueue.call_args.args[0], "wikify.jobs.review.fix_all")
+		self.assertTrue(frappe.db.exists("Flow Session", enqueue.call_args.kwargs["chat"]))
+
+
+class TestChatOfAChange(ToolTestCase):
+	def setUp(self):
+		super().setUp()
+		self.imp = frappe.db.get_value("Wikify Import", {"source_document": self.document})
+		edit = {"wiki_document": self.page, "find": "12 days", "replace": "15 days"}
+		self.assertFalse(self.call(self.manager, "edit_wiki_page", edit)["is_error"])
+		self.chat = frappe.get_last_doc("Flow Session").name
+
+	def chats(self, user: str) -> tuple[str | None, str | None]:
+		"""The chat of the change in Done and on the timeline, as `user` sees them."""
+		frappe.set_user(user)
+		[done] = review_api.get_review(self.imp)["reviewed"]
+		[run] = activity_api.get_activity(self.imp)["runs"]
+		return done["chat"], run["steps"][0]["chat"]
+
+	def test_the_owner_of_the_chat_can_open_it(self):
+		self.assertEqual(self.chats(self.manager), (self.chat, self.chat))
+
+	def test_others_get_it_only_after_the_owner_shares_it(self):
+		self.assertEqual(self.chats(self.reader), (None, None))
+		frappe.db.set_value("Flow Session", self.chat, "general_access", "Everyone")
+		self.assertEqual(self.chats(self.reader), (self.chat, self.chat))
+
+	def test_a_deleted_chat_is_not_offered(self):
+		frappe.db.delete("Flow Session", {"name": self.chat})
+		self.assertEqual(self.chats(self.manager), (None, None))
+
+	def test_a_change_outside_a_chat_has_none(self):
+		frappe.set_user(self.manager)
+		frappe.db.set_value("Wiki Document", self.page, "content", BROKEN)
+		# Logs commits, which would keep this test's chat on the site.
+		with patch.object(frappe.db, "commit"):
+			review_api.apply(self.imp, broken_markup_spot(self.document)["id"], "close_fence")
+		self.assertIsNone(review_api.get_review(self.imp)["reviewed"][0]["chat"])
 
 
 class TestAskAboutSpot(FlowTestCase):
