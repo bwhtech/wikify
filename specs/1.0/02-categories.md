@@ -146,6 +146,12 @@ Actions:
 - **One value only.** Turning off "More than one value" is refused while a document or a
   project holds two values of that filter.
 
+The assistant can do the same work, and more in one step: `wikify/agent/tools/filters.py`
+manages filters and their values, and `documents.py` sets values on many documents and on
+project defaults. Both use the functions of section 6, so the same rules and roles apply. A
+merge or a delete shows an approval card with how many documents, pages and projects use the
+value.
+
 ## 6. API
 
 Module `wikify/api/categories.py`.

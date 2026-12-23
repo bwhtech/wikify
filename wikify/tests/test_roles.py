@@ -12,8 +12,9 @@ from frappe.tests import IntegrationTestCase
 from wikify import categories
 from wikify.agent.context import describe_view
 from wikify.agent.registry import build_default_registry, is_allowed
+from wikify.agent.tools import documents as document_tools
+from wikify.agent.tools import filters as filter_tools
 from wikify.agent.tools import project as project_tools
-from wikify.agent.tools import tags as tag_tools
 from wikify.agent.tools import wiki as wiki_tools
 from wikify.api import activity as activity_api
 from wikify.api import categories as categories_api
@@ -124,12 +125,7 @@ class TestWikifyRoles(IntegrationTestCase):
 		self.tag_name, _ = categories.ensure_value(
 			categories.TAGS_FILTER, f"RoleTag {frappe.generate_hash(length=6)}"
 		)
-		self.addCleanup(self._drop_tag, self.tag_name)
-
-	def _drop_tag(self, name: str) -> None:
-		if frappe.db.exists("Wikify Category", name):
-			frappe.db.delete("Wikify Category Link", {"category": name})
-			frappe.db.delete("Wikify Category", {"name": name})
+		self.addCleanup(_cleanup.delete_filter_value, self.tag_name)
 
 	# --- Role setup ----------------------------------------------------------------------
 
@@ -206,10 +202,12 @@ class TestWikifyRoles(IntegrationTestCase):
 
 		self.assertEqual(refused_tools(), set())
 		new_tag_label = f"AdminAgentTag {frappe.generate_hash(length=5)}"
-		out = tag_tools._create_tag({"label": new_tag_label})
-		self.assertIn("Created tag", out)
+		out = filter_tools._create_filter_values(
+			{"filter": categories.TAGS_FILTER, "values": [new_tag_label]}
+		)
+		self.assertIn("Created", out)
 		created_id = categories.find_value(categories.TAGS_FILTER, new_tag_label)
-		self.addCleanup(self._drop_tag, created_id)
+		self.addCleanup(_cleanup.delete_filter_value, created_id)
 
 	def test_wikify_admin_can_publish_and_delete_import(self):
 		frappe.set_user(self.admin_user)
@@ -300,8 +298,9 @@ class TestWikifyRoles(IntegrationTestCase):
 
 		self.assertEqual(refused_tools(), set())
 		label = f"ManagerTag {frappe.generate_hash(length=5)}"
-		self.assertIn("Created tag", tag_tools._create_tag({"label": label}))
-		self.addCleanup(self._drop_tag, categories.find_value(categories.TAGS_FILTER, label))
+		out = filter_tools._create_filter_values({"filter": categories.TAGS_FILTER, "values": [label]})
+		self.assertIn("Created", out)
+		self.addCleanup(_cleanup.delete_filter_value, categories.find_value(categories.TAGS_FILTER, label))
 
 	def test_wikify_manager_cannot_delete_projects_or_documents(self):
 		empty_project = make_project("Empty Roles Test")
@@ -472,7 +471,16 @@ class TestWikifyRoles(IntegrationTestCase):
 				{"wiki_document": self.page["Overview"], "find": "ACME", "replace": "X"}
 			),
 		)
-		self.assertIn("Only a Wikify Admin", tag_tools._create_tag({"label": "Nope"}))
+		with self.assertRaises(frappe.PermissionError):
+			filter_tools._create_filter_values({"filter": categories.TAGS_FILTER, "values": ["Nope"]})
+		with self.assertRaises(frappe.PermissionError):
+			document_tools._edit_document_values(
+				{"documents": [self.sd.name], "filter": "Department", "replace": []}
+			)
+		with self.assertRaises(frappe.PermissionError):
+			document_tools._edit_project_defaults(
+				{"project": self.project, "filter": "Department", "replace": []}
+			)
 		self.assertIn(
 			"permission", project_tools.save_project_rule({"project": self.project, "rule": "Nope."})
 		)

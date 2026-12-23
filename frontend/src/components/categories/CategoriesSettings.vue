@@ -19,6 +19,7 @@ import {
 } from "frappe-ui";
 import { List, ListCell, ListHeader, ListHeaderCell, ListRow, ListRows } from "frappe-ui/list";
 import { useIsMobile } from "@/composables/useMediaQuery";
+import { useAgentChanges } from "@/data/agentChanges";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import {
 	addValueLabel,
@@ -58,6 +59,7 @@ const filters = useCall({
 	params: { with_counts: 1 },
 });
 const sharedFilters = useCategoryFilters();
+useAgentChanges(() => filters.reload());
 
 const body = ref(null);
 const { y: scrollTop } = useScroll(computed(() => body.value?.viewportElement));

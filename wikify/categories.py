@@ -306,54 +306,43 @@ def remove_value(category: str) -> dict:
 	return info
 
 
-def bulk_edit_section_tags(
-	sections: list[str],
+def bulk_edit_values(
+	names: list[str],
 	filter_name: str,
+	doctype: str,
 	*,
 	add: list[str] | None = None,
 	remove: list[str] | None = None,
 	replace: list[str] | None = None,
 ) -> dict[str, list[str]]:
-	"""Apply add/remove or replace edits for one page-level filter across many Source Sections."""
-	unique_sections = list(dict.fromkeys(sections))
-	if not unique_sections:
+	"""Add, remove or replace one filter's values on many holders of one doctype. Returns the new
+	values of each holder that changed."""
+	names = list(dict.fromkeys(names))
+	if not names:
 		return {}
-	options = _require_page_filter(filter_name)
 	add_list = list(dict.fromkeys(add or []))
-	remove_set = set(remove or [])
 	replace_list = list(dict.fromkeys(replace)) if replace is not None else None
-	if replace_list is not None:
-		check_values(filter_name, replace_list, SECTION)
-	elif add_list:
-		check_values(filter_name, add_list, SECTION)
+	check_values(filter_name, add_list if replace_list is None else replace_list, doctype)
+	allow_multiple = bool(frappe.db.get_value("Wikify Filter", filter_name, "allow_multiple"))
 
-	existing = get_values(unique_sections, SECTION)
+	existing = get_values(names, doctype)
 	updated: dict[str, list[str]] = {}
-	for section_name in unique_sections:
-		current = list(existing.get(section_name, {}).get(filter_name, []))
-		next_vals = _compute_next_section_values(
+	for name in names:
+		current = existing.get(name, {}).get(filter_name, [])
+		values = _next_values(
 			current,
-			allow_multiple=bool(options.allow_multiple),
+			allow_multiple=allow_multiple,
 			add_list=add_list,
-			remove_set=remove_set,
+			remove_set=set(remove or []),
 			replace_list=replace_list,
 		)
-		if next_vals != current:
-			set_values(section_name, filter_name, next_vals, SECTION)
-			updated[section_name] = next_vals
+		if values != current:
+			set_values(name, filter_name, values, doctype)
+			updated[name] = values
 	return updated
 
 
-def _require_page_filter(filter_name: str) -> frappe._dict:
-	options = frappe.db.get_value("Wikify Filter", filter_name, ["allow_multiple", "level"], as_dict=True)
-	if not options:
-		frappe.throw(_("Filter {0} not found.").format(filter_name), frappe.DoesNotExistError)
-	if (options.level or DOCUMENT_LEVEL) != PAGE_LEVEL:
-		frappe.throw(_("{0} is set on each document, not on a page.").format(frappe.bold(filter_name)))
-	return options
-
-
-def _compute_next_section_values(
+def _next_values(
 	current: list[str],
 	*,
 	allow_multiple: bool,

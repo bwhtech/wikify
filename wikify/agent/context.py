@@ -3,7 +3,9 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from wikify.agent.tools.documents import describe_values
 from wikify.api.permission import can_read, can_read_wiki_page
+from wikify.categories import IMPORT, PROJECT
 
 _BODY_LIMIT = 4000
 
@@ -58,8 +60,14 @@ def _render_rules(project: str) -> str:
 
 def _render_open_document(name: str) -> str:
 	title, page_count = frappe.db.get_value("Source Document", name, ["title", "page_count"])
-	status = frappe.db.get_value("Wikify Import", {"source_document": name}, "status")
-	return f"## Document: {title or name} `{name}`\nStatus: {status}. PDF pages: {page_count or 'unknown'}."
+	lines = [f"## Document: {title or name} `{name}`"]
+	found = frappe.db.get_value(IMPORT, {"source_document": name}, ["name", "status"], as_dict=True)
+	if found:
+		lines.append(f"Status: {found.status}.")
+	lines.append(f"PDF pages: {page_count or 'unknown'}.")
+	if found and (values := describe_values([found.name], IMPORT)[found.name]):
+		lines.append(f"Filter values: {values}")
+	return "\n".join(lines)
 
 
 def _render_open_pdf_page(document: str, page_no: int) -> str:
@@ -74,6 +82,8 @@ def _render_project(name: str) -> str:
 	lines = [f"## Project: {row.project_name or name} `{name}`"]
 	if row.description:
 		lines.append(row.description)
+	if defaults := describe_values([name], PROJECT)[name]:
+		lines.append(f"Defaults for new documents: {defaults}")
 	return "\n".join(lines)
 
 

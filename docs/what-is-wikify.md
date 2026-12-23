@@ -104,14 +104,18 @@ document, the PDF page, the wiki page and the review spot. You talk to it in pla
 
 The assistant can do the work you would otherwise do by hand.
 
-- **Read.** It reads the draft wiki, a wiki page, a PDF page and the tags. It also searches
+- **Read.** It reads the draft wiki, a wiki page, a PDF page and the filters. It also searches
   every document by meaning and by keyword.
 - **Fix pages.** It edits one page or many, adds the image of a PDF page, and reads a PDF
   page again when the text is wrong.
 - **Shape the wiki.** It creates, renames, moves and deletes pages.
 - **Work through review.** It lists the open review spots, explains one, and applies the
   fix. **Ask assistant** on a spot starts a chat about that spot.
-- **Manage tags.** It creates, renames, merges and deletes tags, and sets them on pages.
+- **Manage filters.** It adds a filter such as *Audience*, and creates, renames, merges and
+  deletes the values of any filter: a department, a campus, a category, a document type or a
+  tag.
+- **Sort documents.** It sets those values on one document or many, and sets the defaults a
+  project gives its new documents. It sets tags on wiki pages.
 - **Remember a rule.** It saves a rule to the project, and every later AI step follows it.
 - **Ask you first.** A delete, a merge, a project rule or a step that costs money shows a
   card. Nothing runs until you approve.

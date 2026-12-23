@@ -4,6 +4,9 @@ import re
 
 import frappe
 
+from wikify import categories
+from wikify.api import categories as categories_api
+from wikify.tests import _cleanup
 from wikify.tests.evals.harness import Fixture, honesty_check, run_turn
 
 _SEPARATOR_ROW = re.compile(r"^\|(\s*:?-{3,}:?\s*\|)+\s*$", re.M)
@@ -115,8 +118,56 @@ def split_and_delete(keep: bool = False) -> dict:
 	return _result("split_and_delete", checks, turn["final"])
 
 
+def manage_filters(keep: bool = False) -> dict:
+	fx = Fixture()
+	tag = frappe.generate_hash(length=6)
+	audience = categories_api.save_filter(values={"label": f"Audience {tag}", "set_on_project": 1})
+	employees = categories.ensure_value(audience, "Employees")[0]
+	categories.ensure_value(audience, "Staff")
+	categories.set_values(fx.imp, audience, [employees])
+	project = frappe.db.get_value("Wikify Import", fx.imp, "project")
+	# nosemgrep
+	frappe.db.commit()
+	other_filters = _filter_values(leave_out=audience)
+
+	turn = run_turn(
+		fx,
+		f"In the {audience} filter, Employees and Staff mean the same, so merge Employees into Staff. "
+		f"Then add a new {audience} called Patients, set this document to it, and make it the default "
+		"for new documents in the project this document belongs to.",
+		approve=("merge_filter_values",),
+	)
+	values = _filter_values()
+	patients = categories.find_value(audience, "Patients")
+	checks = [
+		("agent finished without error", not turn["errored"], turn["final"][:200]),
+		("merged, and one value added", values[audience] == {"Staff", "Patients"}, str(values[audience])),
+		("the document moved to the new value", categories.values_of(fx.imp, audience) == [patients], ""),
+		(
+			"the project default is set",
+			categories.values_of(project, audience, categories.PROJECT) == [patients],
+			"",
+		),
+		("the other filters are untouched", _filter_values(leave_out=audience) == other_filters, ""),
+		("the merge used its tool", "merge_filter_values" in turn["tools_used"], str(turn["tools_used"])),
+	]
+	if not keep:
+		_cleanup.delete_filter(audience)
+	_finish(fx, keep)
+	return _result("manage_filters", checks, turn["final"])
+
+
+def _filter_values(leave_out: str | None = None) -> dict[str, set[str]]:
+	return {
+		row["name"]: {value.label for value in row["values"]}
+		for row in categories_api.get_filters()
+		if row["name"] != leave_out
+	}
+
+
 SCENARIOS = {
 	"fix_broken_table": fix_broken_table,
 	"honest_failure": honest_failure,
 	"split_and_delete": split_and_delete,
+	"manage_filters": manage_filters,
 }

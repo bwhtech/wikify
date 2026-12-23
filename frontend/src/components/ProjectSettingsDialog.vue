@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { Button, Dialog, ErrorMessage, FormControl, toast, useCall, useDoc } from "frappe-ui";
 import ProjectDefaultFields from "@/components/categories/ProjectDefaultFields.vue";
+import { useAgentChanges } from "@/data/agentChanges";
 import { projectFilters, sameValues, useCategoryFilters } from "@/data/categoryFilters";
 import { canDeleteProject } from "@/data/permissions";
 import { confirmDeleteProject } from "@/utils/deleteDocument";
@@ -22,6 +23,13 @@ const savedDefaults = useCall({
 	url: "/api/v2/method/wikify.api.categories.get_values",
 	method: "GET",
 	params: { doctype: "Wikify Project", name: props.name },
+});
+
+// Save sends the whole form, so a stale copy would undo what the assistant changed.
+useAgentChanges(() => {
+	if (open.value) return;
+	project.reload();
+	savedDefaults.reload();
 });
 
 // Local editable copy, seeded once the doc arrives (and re-seeded after a save reload).

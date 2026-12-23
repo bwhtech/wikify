@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { toast, useCall } from "frappe-ui";
 import CategoryField from "@/components/categories/CategoryField.vue";
+import { useAgentChanges } from "@/data/agentChanges";
 import { documentFilters, useCategoryFilters } from "@/data/categoryFilters";
 import { errorText } from "@/utils/format";
 
@@ -19,6 +20,8 @@ const setValues = useCall({
 	method: "POST",
 	immediate: false,
 });
+
+useAgentChanges(() => current.reload());
 
 const selected = ref({});
 watch(

@@ -13,8 +13,8 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.agent import flow, registry
 from wikify.agent.context import describe_view
-from wikify.agent.tools.tags import _resolve_filter
 from wikify.api.assistant import answer_current_view, ask_about_spot, flow_boot
+from wikify.categories import page_tag_filter
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.review.queue import ReviewQueue
@@ -60,8 +60,9 @@ class TestFlowAgent(IntegrationTestCase):
 				"rewrite_wiki_page_from_pdf",
 				"delete_wiki_page",
 				"bulk_delete_wiki_pages",
-				"merge_tags",
-				"delete_tag",
+				"delete_filter",
+				"merge_filter_values",
+				"delete_filter_value",
 				"save_project_rule",
 				"fix_review_spot",
 				"auto_fix_review_spots",
@@ -232,11 +233,14 @@ class TestFlowTools(ToolTestCase):
 
 	def test_cards_name_what_goes_and_not_its_id(self):
 		tag = frappe.get_doc(
-			{"doctype": "Wikify Category", "label": "Card tag", "filter": _resolve_filter(None)[0]}
+			{"doctype": "Wikify Category", "label": "Card tag", "filter": page_tag_filter()}
 		).insert(ignore_permissions=True)
 		self.addCleanup(frappe.delete_doc, "Wikify Category", tag.name, force=True)
 		cards = {
-			"delete_tag": ({"tag": tag.name}, "Remove tag 'Card tag'"),
+			"delete_filter_value": (
+				{"filter": tag.filter, "value": tag.name},
+				"Delete 'Card tag' (not used)",
+			),
 			"bulk_delete_wiki_pages": ({"wiki_documents": [self.page]}, "Delete these wiki pages: 'Leave'."),
 		}
 		for tool, (args, says) in cards.items():

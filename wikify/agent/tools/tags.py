@@ -1,4 +1,5 @@
-"""Tag tools: inspect, create, rename, merge, delete, and bulk-assign page-level tags."""
+"""Page tag tools: see which wiki pages have a tag, and set tags on pages. The tags themselves are
+the values of a filter, so filters.py creates, renames, merges and deletes them."""
 
 from __future__ import annotations
 
@@ -7,87 +8,48 @@ from frappe import _
 
 from wikify import categories
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import find_document
+from wikify.agent.tools.lookup import as_texts, find_document, find_filter, find_values, match_value
 from wikify.api import categories as categories_api
 from wikify.roles import can_manage_wikify
 
 
-def _resolve_filter(explicit: str | None) -> tuple[str | None, str | None]:
-	if explicit:
-		if not frappe.db.exists("Wikify Filter", explicit):
-			return None, _("Filter '{0}' not found.").format(explicit)
-		return explicit, None
-	default_filter = categories.page_tag_filter()
-	if not default_filter:
-		return None, _("No page-level Tags filter exists on this site.")
-	return default_filter, None
-
-
-def _find_category(filter_name: str, token: str) -> frappe._dict | None:
-	token = (token or "").strip()
-	if not token:
-		return None
-	by_name = frappe.db.get_value(
-		"Wikify Category",
-		{"name": token, "filter": filter_name},
-		["name", "label", "filter"],
-		as_dict=True,
-	)
-	if by_name:
-		return by_name
-	matched_name = categories.find_value(filter_name, token)
-	if not matched_name:
-		return None
-	return frappe.db.get_value("Wikify Category", matched_name, ["name", "label", "filter"], as_dict=True)
+def _page_filter(tool_args: dict) -> frappe._dict:
+	found = find_filter(tool_args.get("filter") or categories.page_tag_filter())
+	if not found.is_page:
+		frappe.throw(
+			_("{0} is set on documents, not on pages. Use list_documents or edit_document_values.").format(
+				found.name
+			)
+		)
+	return found
 
 
 def _list_tags(tool_args: dict) -> str:
-	filter_name, error = _resolve_filter(tool_args.get("filter"))
-	if error:
-		return error
-	filter_doc = frappe.db.get_value(
-		"Wikify Filter", filter_name, ["label", "level", "allow_multiple"], as_dict=True
-	)
-	values = frappe.get_all(
+	filter_name = _page_filter(tool_args).name
+	source_document = tool_args.get("source_document") and find_document(tool_args.get("source_document"))
+	if tool_args.get("tag"):
+		return _pages_with_tag(filter_name, str(tool_args["tag"]), source_document)
+
+	tags = frappe.get_all(
 		"Wikify Category",
 		filters={"filter": filter_name},
 		fields=["name", "label"],
 		order_by="label asc",
 	)
-	is_page = (filter_doc.level or categories.DOCUMENT_LEVEL) == categories.PAGE_LEVEL
-	counts = categories_api.section_counts() if is_page else categories_api.document_counts()
-
-	scope = "page-level" if is_page else "document-level"
-	cardinality = "multiple allowed" if filter_doc.allow_multiple else "single value"
-	header = f"Filter '{filter_doc.label}' ({scope}, {cardinality}): {len(values)} tag(s)"
-	lines = [header]
-	if values:
-		for val in values:
-			cnt = counts.get(val.name, 0)
-			unit = "page" if is_page else "document"
-			lines.append(f"- {val.label} `{val.name}` ({cnt} {unit}{'' if cnt == 1 else 's'})")
-	else:
-		lines.append("(no tags yet)")
-
-	source_document = tool_args.get("source_document") and find_document(tool_args.get("source_document"))
-	if is_page and tool_args.get("tag"):
-		tag_pages = _pages_with_tag(filter_name, str(tool_args.get("tag")), source_document)
-		if tag_pages:
-			lines.append("")
-			lines.append(tag_pages)
-	elif is_page and source_document:
-		doc_section = _document_tag_breakdown(source_document, filter_name, {v.name: v.label for v in values})
-		if doc_section:
-			lines.append("")
-			lines.append(doc_section)
-
+	counts = categories_api.section_counts()
+	lines = [_("{0}: {1} tag(s)").format(filter_name, len(tags))]
+	for tag in tags:
+		count = counts.get(tag.name, 0)
+		lines.append(f"- {tag.label} `{tag.name}` ({count} page{'' if count == 1 else 's'})")
+	if source_document:
+		labels = {tag.name: tag.label for tag in tags}
+		if pages := _document_tag_breakdown(source_document, filter_name, labels):
+			lines += ["", pages]
 	return "\n".join(lines)
 
 
 def _pages_with_tag(filter_name: str, token: str, source_document: str | None = None) -> str:
-	cat = _find_category(filter_name, token)
-	if not cat:
-		return _("Tag '{0}' not found under {1}.").format(token, filter_name)
+	cat = find_values(filter_name, [token])[0]
 	sec_names = frappe.get_all(
 		"Wikify Category Link",
 		filters={"parenttype": categories.SECTION, "filter": filter_name, "category": cat.name},
@@ -149,123 +111,6 @@ def _document_tag_breakdown(source_document: str, filter_name: str, labels: dict
 	return "\n".join(lines)
 
 
-def _create_tag(tool_args: dict) -> str:
-	if not can_manage_wikify():
-		return _("Only a Wikify Admin or Wikify Manager can create new tags.")
-	filter_name, error = _resolve_filter(tool_args.get("filter"))
-	if error:
-		return error
-	label = " ".join((tool_args.get("label") or "").split())
-	if not label:
-		return _("Provide a non-empty `label`.")
-	name, created = categories.ensure_value(filter_name, label)
-	stored = frappe.db.get_value("Wikify Category", name, "label") or label
-	if created:
-		return _("Created tag '{0}' `{1}` under {2}.").format(stored, name, filter_name)
-	return _("Tag '{0}' `{1}` already exists under {2}.").format(stored, name, filter_name)
-
-
-def _rename_tag(tool_args: dict) -> str:
-	if not can_manage_wikify():
-		return _("Only a Wikify Admin or Wikify Manager can rename tags.")
-	filter_name, error = _resolve_filter(tool_args.get("filter"))
-	if error:
-		return error
-	cat = _find_category(filter_name, tool_args.get("tag") or "")
-	if not cat:
-		return _("Tag '{0}' not found under {1}. Use list_tags to check existing tags.").format(
-			tool_args.get("tag"), filter_name
-		)
-	new_label = " ".join((tool_args.get("new_label") or "").split())
-	if not new_label:
-		return _("Provide a non-empty `new_label`.")
-	if cat.label == new_label:
-		return _("Tag '{0}' already has that label.").format(cat.label)
-	try:
-		result = categories.rename_value(cat.name, new_label)
-	except frappe.DuplicateEntryError:
-		return _(
-			"A tag named '{0}' already exists under {1}. Use merge_tags to merge '{2}' into '{0}'."
-		).format(new_label, filter_name, cat.label)
-	except frappe.ValidationError as exc:
-		return str(exc)
-	return _("Renamed tag '{0}' to '{1}' `{2}`.").format(result["old_label"], result["label"], result["name"])
-
-
-def _resolve_merge_sources(
-	filter_name: str, raw_sources: list[str], target_name: str
-) -> tuple[list[str], list[str]]:
-	source_names: list[str] = []
-	missing: list[str] = []
-	for token in raw_sources:
-		found = _find_category(filter_name, str(token))
-		if not found:
-			missing.append(str(token))
-		elif found.name != target_name:
-			source_names.append(found.name)
-	return source_names, missing
-
-
-def _ensure_merge_target(filter_name: str, into_token: str) -> tuple[frappe._dict, bool]:
-	target = _find_category(filter_name, into_token)
-	if target:
-		return target, False
-	target_name, created = categories.ensure_value(filter_name, into_token)
-	row = frappe.db.get_value("Wikify Category", target_name, ["name", "label", "filter"], as_dict=True)
-	return row, created
-
-
-def _merge_tags(tool_args: dict) -> str:
-	if not can_manage_wikify():
-		return _("Only a Wikify Admin or Wikify Manager can merge tags.")
-	filter_name, error = _resolve_filter(tool_args.get("filter"))
-	if error:
-		return error
-	raw_sources = tool_args.get("sources") or []
-	if isinstance(raw_sources, str):
-		raw_sources = [raw_sources]
-	into_token = " ".join((tool_args.get("into") or "").split())
-	if not raw_sources:
-		return _("Provide at least one source tag in `sources`.")
-	if not into_token:
-		return _("Provide the target tag name or id in `into`.")
-
-	target, created_target = _ensure_merge_target(filter_name, into_token)
-	source_names, missing = _resolve_merge_sources(filter_name, raw_sources, target.name)
-	if missing:
-		return _("Could not find tag(s) under {0}: {1}. Use list_tags first.").format(
-			filter_name, ", ".join(missing)
-		)
-	if not source_names:
-		return _("Nothing to merge: every source tag is already '{0}'.").format(target.label)
-
-	try:
-		result = categories.merge_values(source_names, target.name)
-	except frappe.ValidationError as exc:
-		return str(exc)
-
-	merged = ", ".join(f"'{label}'" for label in result["merged_labels"])
-	note = " " + _("(created new target tag)") if created_target else ""
-	return _("Merged {0} into '{1}'{2}. Moved {3} link(s).").format(
-		merged, result["target_label"], note, result["moved_links"]
-	)
-
-
-def _delete_tag(tool_args: dict) -> str:
-	if not can_manage_wikify():
-		return _("Only a Wikify Admin or Wikify Manager can delete tags.")
-	filter_name, error = _resolve_filter(tool_args.get("filter"))
-	if error:
-		return error
-	cat = _find_category(filter_name, tool_args.get("tag") or "")
-	if not cat:
-		return _("Tag '{0}' not found under {1}.").format(tool_args.get("tag"), filter_name)
-	result = categories.remove_value(cat.name)
-	return _("Deleted tag '{0}' and removed it from {1} item(s).").format(
-		result["label"], result["removed_links"]
-	)
-
-
 def _resolve_tag_tokens(
 	filter_name: str, tokens: list[str], *, create_missing: bool
 ) -> tuple[list[str], list[str], str | None]:
@@ -273,11 +118,8 @@ def _resolve_tag_tokens(
 	names: list[str] = []
 	labels: list[str] = []
 	can_manage = can_manage_wikify()
-	for raw in tokens:
-		token = " ".join(str(raw or "").split())
-		if not token:
-			continue
-		found = _find_category(filter_name, token)
+	for token in tokens:
+		found = match_value(filter_name, token)
 		if found:
 			names.append(found.name)
 			labels.append(found.label)
@@ -304,7 +146,7 @@ def _find_existing_tokens(filter_name: str, tokens: list[str]) -> tuple[list[str
 	names: list[str] = []
 	labels: list[str] = []
 	for token in tokens:
-		if found := _find_category(filter_name, str(token)):
+		if found := match_value(filter_name, token):
 			names.append(found.name)
 			labels.append(found.label)
 	return names, labels
@@ -327,18 +169,14 @@ def _format_tag_edit_summary(
 
 
 def _edit_page_tags(tool_args: dict) -> str:
-	filter_name, error = _resolve_filter(tool_args.get("filter"))
-	if error:
-		return error
-	wiki_docs = tool_args.get("wiki_documents") or []
-	if isinstance(wiki_docs, str):
-		wiki_docs = [wiki_docs]
+	filter_name = _page_filter(tool_args).name
+	wiki_docs = as_texts(tool_args.get("wiki_documents"))
 	if not wiki_docs:
 		return _("Provide one or more wiki page ids in `wiki_documents`.")
 
 	has_replace = "replace" in tool_args and tool_args["replace"] is not None
-	raw_add = tool_args.get("add") or []
-	raw_remove = tool_args.get("remove") or []
+	raw_add = as_texts(tool_args.get("add"))
+	raw_remove = as_texts(tool_args.get("remove"))
 	if not has_replace and not raw_add and not raw_remove:
 		return _("Provide at least one of `add`, `remove`, or `replace`.")
 
@@ -351,7 +189,7 @@ def _edit_page_tags(tool_args: dict) -> str:
 	replace_labels: list[str] = []
 	if has_replace:
 		replace_ids, replace_labels, err = _resolve_tag_tokens(
-			filter_name, tool_args.get("replace") or [], create_missing=create_missing
+			filter_name, as_texts(tool_args["replace"]), create_missing=create_missing
 		)
 		if err:
 			return err
@@ -381,39 +219,17 @@ def _edit_page_tags(tool_args: dict) -> str:
 	)
 
 
-def _summarize_merge(tool_args: dict) -> str:
-	sources = tool_args.get("sources") or []
-	if isinstance(sources, str):
-		sources = [sources]
-	joined = ", ".join(f"'{_label(s)}'" for s in sources)
-	return _("Merge {0} into '{1}' across all pages. The merged source tags will be removed.").format(
-		joined or "selected tags", _label(tool_args.get("into"))
-	)
-
-
-def _summarize_delete(tool_args: dict) -> str:
-	return _("Remove tag '{0}' from all pages and delete it. This cannot be undone.").format(
-		_label(tool_args.get("tag"))
-	)
-
-
-def _label(tag: str | None) -> str:
-	"""The model may name a tag by its id, which means nothing to the user."""
-	return (tag and frappe.db.get_value("Wikify Category", tag, "label")) or tag or ""
-
-
 TOOLS = [
 	Tool(
 		name="list_tags",
 		description=(  # nosemgrep
-			"List all tags (and page counts) under the page-level Tags filter, or another named "
-			"filter. With `source_document`, also shows each wiki page's current tags. "
-			"Pass `tag` to list all readable wiki pages carrying that tag."
+			"List the page tags with how many wiki pages have each. With `source_document`, also show "
+			"the tags of each page in it. Pass `tag` to list the wiki pages that have that tag instead."
 		),
 		parameters={
 			"type": "object",
 			"properties": {
-				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
+				"filter": {"type": "string", "description": "A page filter's name. Default Tags."},
 				"tag": {
 					"type": "string",
 					"description": "Optional tag label or id to list all wiki pages that carry it.",
@@ -425,82 +241,6 @@ TOOLS = [
 			},
 		},
 		handler=_list_tags,
-	),
-	Tool(
-		name="create_tag",
-		description="Create a new tag under the Tags filter (or another filter). Admin or Manager only.",
-		parameters={
-			"type": "object",
-			"properties": {
-				"label": {"type": "string", "description": "Tag name to create."},
-				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
-			},
-			"required": ["label"],
-		},
-		handler=_create_tag,
-		mutates=True,
-	),
-	Tool(
-		name="rename_tag",
-		description=(  # nosemgrep
-			"Rename an existing tag site-wide, updating every page that uses it. "
-			"Pass either the tag's current label or id. Admin or Manager only."
-		),
-		parameters={
-			"type": "object",
-			"properties": {
-				"tag": {"type": "string", "description": "Current tag label or category id."},
-				"new_label": {"type": "string", "description": "New label for the tag."},
-				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
-			},
-			"required": ["tag", "new_label"],
-		},
-		handler=_rename_tag,
-		mutates=True,
-	),
-	Tool(
-		name="merge_tags",
-		description=(  # nosemgrep
-			"Merge one or more source tags into a target tag across all pages, then delete the "
-			"source tags. If the target tag does not exist yet, it is created automatically. "
-			"Admin or Manager only; requires user confirmation."
-		),
-		parameters={
-			"type": "object",
-			"properties": {
-				"sources": {
-					"type": "array",
-					"items": {"type": "string"},
-					"description": "Tag labels or ids to merge away.",
-				},
-				"into": {"type": "string", "description": "Target tag label or id to keep."},
-				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
-			},
-			"required": ["sources", "into"],
-		},
-		handler=_merge_tags,
-		confirm=True,
-		confirm_summary=_summarize_merge,
-		mutates=True,
-	),
-	Tool(
-		name="delete_tag",
-		description=(  # nosemgrep
-			"Remove a tag from every page and delete it. Pages stay intact. "
-			"Admin or Manager only; requires user confirmation."
-		),
-		parameters={
-			"type": "object",
-			"properties": {
-				"tag": {"type": "string", "description": "Tag label or category id to delete."},
-				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
-			},
-			"required": ["tag"],
-		},
-		handler=_delete_tag,
-		confirm=True,
-		confirm_summary=_summarize_delete,
-		mutates=True,
 	),
 	Tool(
 		name="edit_page_tags",
@@ -531,7 +271,7 @@ TOOLS = [
 					"items": {"type": "string"},
 					"description": "Replace all tags on these pages with exactly this list (use [] to clear).",
 				},
-				"filter": {"type": "string", "description": "Optional filter name; defaults to Tags."},
+				"filter": {"type": "string", "description": "A page filter's name. Default Tags."},
 				"create_missing": {
 					"type": "boolean",
 					"description": "Create unknown tags automatically when an admin or manager (default true).",

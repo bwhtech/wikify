@@ -54,12 +54,12 @@ def get_filters(with_counts: bool = False) -> list[dict]:
 	return filters
 
 
-def document_counts() -> dict[str, int]:
-	"""How many documents hold each value."""
+def document_counts(doctype: str = categories.IMPORT) -> dict[str, int]:
+	"""How many documents, or projects, hold each value."""
 	return dict(
 		frappe.get_all(
 			LINK,
-			filters={"parenttype": categories.IMPORT},
+			filters={"parenttype": doctype},
 			fields=["category", {"COUNT": "*"}],
 			group_by="category",
 			as_list=True,
@@ -141,9 +141,10 @@ def bulk_edit_page_tags(
 	replace_list = None if replace is None else _as_list(replace)
 	add_list = _as_list(add)
 	remove_list = _as_list(remove)
-	updated = categories.bulk_edit_section_tags(
+	updated = categories.bulk_edit_values(
 		unique_sections,
 		filter,
+		categories.SECTION,
 		add=add_list,
 		remove=remove_list,
 		replace=replace_list,

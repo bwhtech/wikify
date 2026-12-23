@@ -7,7 +7,18 @@ import frappe
 
 from wikify.roles import can_manage_wikify
 
-MANAGER_ONLY_TOOLS = frozenset({"create_tag", "rename_tag", "merge_tags", "delete_tag"})
+MANAGER_ONLY_TOOLS = frozenset(
+	{
+		"create_filter",
+		"edit_filter",
+		"delete_filter",
+		"create_filter_values",
+		"rename_filter_value",
+		"merge_filter_values",
+		"delete_filter_value",
+	}
+)
+PROJECT_TOOLS = frozenset({"save_project_rule", "edit_project_defaults"})
 
 
 @dataclass
@@ -24,10 +35,10 @@ class Tool:
 
 
 def build_default_registry() -> dict[str, Tool]:
-	from wikify.agent.tools import project, read, retrieve, review, tags, wiki
+	from wikify.agent.tools import documents, filters, project, read, retrieve, review, tags, wiki
 
 	registry: dict[str, Tool] = {}
-	for module in (read, retrieve, wiki, review, tags, project):
+	for module in (read, retrieve, wiki, review, filters, documents, tags, project):
 		for tool in module.TOOLS:
 			registry[tool.name] = tool
 	return registry
@@ -39,5 +50,5 @@ def is_allowed(tool: Tool) -> bool:
 		return True
 	if tool.name in MANAGER_ONLY_TOOLS:
 		return False
-	doctype = "Wikify Project" if tool.name == "save_project_rule" else "Wikify Import"
+	doctype = "Wikify Project" if tool.name in PROJECT_TOOLS else "Wikify Import"
 	return bool(frappe.has_permission(doctype, "write"))

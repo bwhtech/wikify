@@ -84,3 +84,23 @@ def delete_file(name: str) -> None:
 
 def delete_project(name: str) -> None:
 	_finalized(lambda: frappe.db.delete("Wikify Project", {"name": name}))
+
+
+def delete_filter_value(name: str) -> None:
+	_finalized(lambda: _delete_filter_value_rows([name]))
+
+
+def delete_filter(name: str) -> None:
+	_finalized(lambda: _delete_filter_rows(name))
+
+
+def _delete_filter_rows(name: str) -> None:
+	_delete_filter_value_rows(frappe.get_all("Wikify Category", filters={"filter": name}, pluck="name"))
+	frappe.db.delete("Wikify Filter", {"name": name})
+
+
+def _delete_filter_value_rows(names: list[str]) -> None:
+	if not names:
+		return
+	frappe.db.delete("Wikify Category Link", {"category": ("in", names)})
+	frappe.db.delete("Wikify Category", {"name": ("in", names)})

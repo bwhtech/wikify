@@ -99,17 +99,13 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		return name
 
 	def _cleanup_created_tags(self) -> None:
-		for name in self._created_tags:
-			if frappe.db.exists("Wikify Category", name):
-				frappe.db.delete("Wikify Category Link", {"category": name})
-				frappe.db.delete("Wikify Category", {"name": name})
-		for row in frappe.get_all(
+		made = frappe.get_all(
 			"Wikify Category",
 			filters={"filter": categories.TAGS_FILTER, "label": ["like", f"% {self._tag_suffix}"]},
 			pluck="name",
-		):
-			frappe.db.delete("Wikify Category Link", {"category": row})
-			frappe.db.delete("Wikify Category", {"name": row})
+		)
+		for name in {*self._created_tags, *made}:
+			_cleanup.delete_filter_value(name)
 
 	def test_merge_many_deduplicates_links_and_deletes_sources(self):
 		t_hostel = self._make_tag("Hostel")
@@ -276,14 +272,9 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		for title in ("Campus", "Hostel Rules", "Library Policy", "Fees"):
 			self.assertFalse(frappe.db.exists("Wiki Document", self.page[title]))
 
-	def test_agent_tag_tools_list_create_rename_merge_delete_and_assign(self):
+	def test_agent_tag_tools_assign_and_list(self):
 		hostel_life = self._tag_label("Hostel Life")
 		campus_policy = self._tag_label("Campus Policy")
-		residence = self._tag_label("Residence")
-		student_life = self._tag_label("Student Life")
-
-		out_create = tag_tools._create_tag({"label": hostel_life})
-		self.assertIn(f"Created tag '{hostel_life}'", out_create)
 
 		out_assign = tag_tools._edit_page_tags(
 			{
@@ -300,26 +291,26 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		self.assertIn("Tags: ", page_text)
 		self.assertIn(hostel_life, page_text)
 
-		# list_tags includes page counts and per-document breakdown.
 		listed = tag_tools._list_tags({"source_document": self.sd.name})
-		self.assertIn(hostel_life, listed)
-		self.assertIn(campus_policy, listed)
-		self.assertIn("Fees", listed)
+		self.assertRegex(listed, rf"{hostel_life} `\w+` \(2 pages\)")
+		self.assertIn(f"- Fees `{self.page['Fees']}`: (untagged)", listed)
 
-		# rename_tag works by label.
-		renamed = tag_tools._rename_tag({"tag": hostel_life, "new_label": residence})
-		self.assertIn(f"Renamed tag '{hostel_life}' to '{residence}'", renamed)
+		tagged = tag_tools._list_tags({"tag": hostel_life})
+		self.assertIn("- Hostel Rules", tagged)
+		self.assertNotIn("- Fees", tagged)
 
-		# merge_tags creates the target when it is new.
-		tag_tools._merge_tags({"sources": [residence, campus_policy], "into": student_life})
-		self.assertIsNone(categories.find_value(categories.TAGS_FILTER, residence))
-		self.assertIsNone(categories.find_value(categories.TAGS_FILTER, campus_policy))
-		self.assertIsNotNone(categories.find_value(categories.TAGS_FILTER, student_life))
+		# One text instead of a list is one tag, not one per letter.
+		residence = self._tag_label("Residence")
+		tag_tools._edit_page_tags({"wiki_documents": self.page["Fees"], "replace": residence})
+		self.assertIn(f"Tags: {residence}", wiki_tools._read_wiki_page({"wiki_document": self.page["Fees"]}))
 
-		# delete_tag removes it cleanly.
-		deleted = tag_tools._delete_tag({"tag": student_life})
-		self.assertIn(f"Deleted tag '{student_life}'", deleted)
-		self.assertIsNone(categories.find_value(categories.TAGS_FILTER, student_life))
+	def test_agent_page_tags_refuse_a_document_filter(self):
+		department = categories_api.save_filter(values={"label": self._tag_label("Department")})
+		self.addCleanup(_cleanup.delete_filter, department)
+		with self.assertRaisesRegex(frappe.ValidationError, "set on documents, not on pages"):
+			tag_tools._edit_page_tags(
+				{"wiki_documents": [self.page["Fees"]], "filter": department, "replace": []}
+			)
 
 	def test_agent_bulk_wiki_tools(self):
 		out = wiki_tools._bulk_edit_wiki_pages(
