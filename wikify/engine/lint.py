@@ -7,7 +7,7 @@ controller), the page-verify artifact patterns (`verify/deterministic.py`), and 
 pipeline auto-fix (`sectionize.py`).
 
 Codes: `missing_separator` (header with no |---| row — GFM renders the block as plain
-text), `ragged_row` (cell count ≠ header's), `lone_pipe_row` (orphaned |…| fragment),
+text), `ragged_row` (cell count ≠ header's; on the |---| row GFM drops the whole table), `lone_pipe_row` (orphaned |…| fragment),
 `unclosed_fence` (odd fence count — everything after renders as code). Only
 `missing_separator` has a mechanically-safe fix; the rest are flag-only.
 """
@@ -81,14 +81,15 @@ def lint_markdown(markdown: str) -> list[dict]:  # noqa: C901
 			# The whole block already renders broken — per-row raggedness is noise.
 			continue
 		header_cells = _cell_count(block[0])
-		for j, row in enumerate(block[2:], start=2):
-			if _SEPARATOR_RE.match(row):
+		for j, row in enumerate(block[1:], start=1):
+			if j > 1 and _SEPARATOR_RE.match(row):
 				continue
 			cells = _cell_count(row)
+			kind = "separator" if j == 1 else "table"
 			if cells != header_cells and add(
 				"ragged_row",
 				start + j + 1,
-				f"table row has {cells} cells, header has {header_cells}",
+				f"{kind} row has {cells} cells, header has {header_cells}",
 			):
 				break
 
@@ -148,7 +149,7 @@ def pad_ragged_rows(markdown: str) -> str:
 	cells past the header's count, so a short header has to grow too."""
 	lines = (markdown or "").split("\n")
 	for start, block in _table_blocks(lines):
-		if len(block) < 3 or not _SEPARATOR_RE.match(block[1]):
+		if len(block) < 2 or not _SEPARATOR_RE.match(block[1]):
 			continue
 		rows = [
 			(offset, row) for offset, row in enumerate(block) if offset == 1 or not _SEPARATOR_RE.match(row)
