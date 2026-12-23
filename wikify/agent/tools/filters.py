@@ -301,7 +301,7 @@ TOOLS = [
 	),
 	Tool(
 		name="delete_filter",
-		description="Delete a filter that has no values. The user approves it first.",
+		description="Delete a filter that has no values.",
 		parameters=_parameters(["filter"], filter=FILTER_ARG),
 		handler=_delete_filter,
 		confirm=_asks_when_valid(_filter_to_delete),
@@ -336,7 +336,7 @@ TOOLS = [
 		name="merge_filter_values",
 		description=(  # nosemgrep
 			"Merge values of one filter that mean the same. Everything that uses `sources` moves to "
-			"`into`, and the sources are deleted. `into` may be a new name. The user approves it first."
+			"`into`, and the sources are deleted. `into` may be a new name."
 		),
 		parameters=_parameters(
 			["filter", "sources", "into"],
@@ -352,8 +352,8 @@ TOOLS = [
 	Tool(
 		name="delete_filter_value",
 		description=(  # nosemgrep
-			"Delete one value of a filter and take it off everything that uses it. The user approves it "
-			"first. To replace it with another value, use merge_filter_values."
+			"Delete one value of a filter and take it off everything that uses it. "
+			"To replace it with another value, use merge_filter_values."
 		),
 		parameters=_parameters(
 			["filter", "value"], filter=FILTER_ARG, value=_text("The value's name or id.")

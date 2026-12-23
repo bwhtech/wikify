@@ -52,6 +52,10 @@ class TestFlowAgent(IntegrationTestCase):
 		make_model("Wikify Second")
 		self.assertEqual(frappe.db.get_value("Flow Agent", flow.AGENT_NAME, "model"), first)
 
+	def test_the_agent_is_told_that_the_card_asks_for_approval(self):
+		told = {tool.name for tool in flow.TOOLS if flow.CARD_NOTE in tool.description}
+		self.assertEqual(told, {tool.name for tool in flow.TOOLS if tool.needs_user})
+
 	def test_only_tools_that_need_the_user_ask(self):
 		asking = {tool.name for tool in flow.TOOLS if tool.needs_user}
 		self.assertEqual(

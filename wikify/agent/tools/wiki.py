@@ -780,7 +780,7 @@ TOOLS = [
 	),
 	Tool(
 		name="bulk_delete_wiki_pages",
-		description="Delete multiple draft wiki pages (and groups whose children are also included). Requires confirmation.",
+		description="Delete multiple draft wiki pages (and groups whose children are also included).",
 		parameters={
 			"type": "object",
 			"properties": {

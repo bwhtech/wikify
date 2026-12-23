@@ -33,6 +33,7 @@ def _read_page(tool_args: dict) -> str:
 		f"Kind: {row.kind or '—'}",
 		f"Verdict: {row.verdict or '—'}  Composite: {row.composite if row.composite is not None else '—'}",
 		f"Canonical source: {row.canonical_source or 'baseline'}",
+		"Text read from the page, not its picture. A merged cell or a figure can look empty here.",
 	]
 	return "\n".join(meta) + "\n\n" + _truncate(body)
 
@@ -40,7 +41,11 @@ def _read_page(tool_args: dict) -> str:
 TOOLS = [
 	Tool(
 		name="read_page",
-		description="Read a page's canonical markdown, verdict, and scores.",
+		description=(  # nosemgrep
+			"Read the text Wikify took from a PDF page, with its verdict and scores. This is text, "
+			"not the picture of the page: a merged cell can come out empty, and a figure or an "
+			"arrow is missing."
+		),
 		parameters={
 			"type": "object",
 			"properties": {

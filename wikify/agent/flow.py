@@ -51,6 +51,12 @@ def can_open_assistant() -> bool:
 	return can_use_assistant() or can_connect()
 
 
+CARD_NOTE = (
+	"When this needs the user's approval, the call itself shows them a card to approve or deny. "
+	"Call it as soon as they ask for the change, and never ask for a go-ahead in the chat first."
+)
+
+
 def as_flow_tool(tool: registry.Tool) -> Tool:
 	def run(*, ctx: ToolContext, **args) -> str:
 		assert_app_permission()
@@ -67,7 +73,7 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 
 	return Tool(
 		name=tool.name,
-		description=tool.description,
+		description=f"{tool.description} {CARD_NOTE}" if tool.confirm else tool.description,
 		parameters=tool.parameters,
 		func=run,
 		requires_confirmation=asks if tool.confirm else False,
