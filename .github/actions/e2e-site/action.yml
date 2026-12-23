@@ -52,7 +52,8 @@ runs:
       shell: bash
       run: |
         pip install frappe-bench
-        bench init --skip-redis-config-generation --skip-assets --python "$(which python)" ~/frappe-bench
+        # Wiki develop does not install on Frappe develop yet: its guest endpoints declare no rate limit.
+        bench init --skip-redis-config-generation --skip-assets --frappe-branch version-16 --python "$(which python)" ~/frappe-bench
 
     - name: Install site
       shell: bash
