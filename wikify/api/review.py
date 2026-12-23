@@ -63,10 +63,12 @@ def _regions(source_document: str, issue: dict) -> list[dict]:
 @frappe.whitelist()
 def preview_fix(import_name: str, issue_id: str, suggestion: str = "") -> dict:
 	"""The wiki page as it would read with the fix, changed blocks marked. Writes nothing.
-	With no `suggestion`, previews the recommended fix."""
+	With no `suggestion`, previews the recommended fix. A settled spot has no fix left to show."""
 	imp = get_import_for_review(import_name, "read")
 	queue = ReviewQueue(imp.source_document, import_name)
 	found = _find(queue, issue_id)
+	if found not in queue.open:
+		return {"previewable": False}
 	if suggestion:
 		option = next((s for s in queue.suggestions(found) if s["id"] == suggestion), None)
 	else:

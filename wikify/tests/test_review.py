@@ -311,6 +311,10 @@ class TestReviewApi(ReviewFixture):
 		self.assertIn("reparse", offered)
 		self.assertEqual(result, {"previewable": False})
 
+	def test_preview_is_off_for_a_settled_spot(self):
+		review_api.accept(self.imp.name, self.issue_id)
+		self.assertEqual(review_api.preview_fix(self.imp.name, self.issue_id), {"previewable": False})
+
 	def test_apply_writes_the_wiki_and_leaves_the_source_alone(self):
 		result = review_api.apply(self.imp.name, self.issue_id, "use_candidate")
 
