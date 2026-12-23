@@ -170,6 +170,11 @@ function decisionLabel(decision) {
 	return decision.outcome || "Fix applied";
 }
 
+// The title of a change made from chat or in bulk already is its outcome.
+function titleSaysAll(decision) {
+	return ["chat", "bulk"].includes(decision.issue_code);
+}
+
 const handle = "flex h-12 cursor-grab touch-none select-none items-center";
 const grip = "lucide-grip-vertical size-4 shrink-0 text-ink-gray-4";
 const rowFocus =
@@ -298,7 +303,7 @@ const rowFocus =
 						/>
 					</Tooltip>
 					<span
-						v-if="!decision.issue_title?.endsWith(decisionLabel(decision))"
+						v-if="!titleSaysAll(decision)"
 						class="hidden w-[38%] shrink-0 truncate text-sm leading-5 text-ink-gray-5 sm:block"
 						:title="decisionLabel(decision)"
 					>

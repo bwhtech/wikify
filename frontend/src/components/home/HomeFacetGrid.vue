@@ -62,6 +62,10 @@ function isEmptyInactive(facet) {
 	);
 }
 
+function countedLabel(facet) {
+	return facet.value === 1 && !showFraction(facet) ? facet.label : facet.plural_label;
+}
+
 function showFraction(facet) {
 	return props.filtered && facet.total != null && facet.value !== facet.total;
 }
@@ -160,7 +164,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 								: 'text-ink-gray-5'
 						"
 					>
-						{{ facet.plural_label }}
+						{{ countedLabel(facet) }}
 					</span>
 				</button>
 			</div>
@@ -343,7 +347,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 											: 'text-ink-gray-6'
 									"
 								>
-									{{ facet.plural_label }}
+									{{ countedLabel(facet) }}
 								</span>
 							</div>
 							<Skeleton v-if="facet.value == null" class="mt-0.5 h-3 w-28 rounded" />
