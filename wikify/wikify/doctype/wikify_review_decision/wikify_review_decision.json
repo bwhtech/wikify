@@ -98,18 +98,20 @@
   },
   {
    "fieldname": "content_before",
-   "fieldtype": "Long Text",
-   "label": "Content Before"
+   "fieldtype": "Code",
+   "label": "Content Before",
+   "options": "Markdown"
   },
   {
    "fieldname": "content_after",
-   "fieldtype": "Long Text",
-   "label": "Content After"
+   "fieldtype": "Code",
+   "label": "Content After",
+   "options": "Markdown"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-22 08:00:00.000000",
+ "modified": "2026-12-23 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Review Decision",

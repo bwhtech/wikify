@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from textwrap import shorten
+
 import frappe
 from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
@@ -632,7 +634,7 @@ def add_review_decision(source_document: str, issue: dict, action: str, **values
 			"source_document": source_document,
 			"issue_id": issue["id"],
 			"issue_code": issue["code"],
-			"issue_title": issue["title"],
+			"issue_title": shorten(issue["title"], width=frappe.db.VARCHAR_LEN, placeholder="…"),
 			"target_doctype": issue["target"]["doctype"],
 			"target_name": issue["target"]["name"],
 			"fingerprint": issue["fingerprint"],

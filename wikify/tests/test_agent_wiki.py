@@ -107,6 +107,15 @@ class TestAgentWikiTools(IntegrationTestCase):
 		review_api.undo(self.imp.name, done["name"])
 		self.assertEqual(frappe.db.get_value("Wiki Document", gamma, "content"), "New")
 
+	def test_an_edit_to_a_page_with_html_and_ampersands_can_be_undone(self):
+		before = "| Clinic | Room |\n|---|---|\n| Bone & Joint | 1<sup>st</sup> floor<br>120 |"
+		store.set_wiki_content(self.page["Beta"], before)
+		wiki._edit_wiki_page({"wiki_document": self.page["Beta"], "find": "120", "replace": "111"})
+		done = review_api.get_review(self.imp.name)["reviewed"][0]
+		self.assertTrue(done["can_undo"])
+		review_api.undo(self.imp.name, done["name"])
+		self.assertEqual(self.content("Beta"), before)
+
 	def test_an_edit_that_misses_changes_nothing(self):
 		out = wiki._edit_wiki_page({"wiki_document": self.page["Beta"], "find": "Absent", "replace": "x"})
 		self.assertIn("exactly ONE occurrence", out)
@@ -176,6 +185,15 @@ class TestAgentWikiTools(IntegrationTestCase):
 		done = review_api.get_review(self.imp.name)["reviewed"]
 		self.assertEqual([d["outcome"] for d in done], ["Renamed 'Beta' to 'Beta Two'"])
 		self.assertFalse(done[0]["can_undo"])
+
+	def test_a_page_with_a_long_title_can_be_renamed(self):
+		title = "12. CONTINUOUS LEARNING/ TRAINING INITIATIVES OF THE DEPARTMENT"
+		wiki._rename_wiki_page({"wiki_document": self.page["Beta"], "title": title.replace("NUOUS", "NOUS")})
+		wiki._rename_wiki_page({"wiki_document": self.page["Beta"], "title": title})
+		self.assertEqual(frappe.db.get_value("Wiki Document", self.page["Beta"], "title"), title)
+		done = review_api.get_review(self.imp.name)["reviewed"][0]
+		self.assertLessEqual(len(done["issue_title"]), frappe.db.VARCHAR_LEN)
+		self.assertIn(f"to '{title}'", done["outcome"])
 
 	def test_a_page_with_an_earlier_fix_can_still_be_deleted(self):
 		wiki._edit_wiki_page({"wiki_document": self.page["Beta"], "find": "Third", "replace": "3rd"})
