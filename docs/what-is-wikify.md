@@ -100,7 +100,7 @@ Every screen has an assistant panel. It is Frappe Flow, the agent that ships wit
 working with Wikify's own tools. It sees what you have open: the project and its rules, the
 document, the PDF page, the wiki page and the review spot. You talk to it in plain language.
 
-![The assistant panel](images/07-assistant.png)
+![The assistant panel](https://github.com/user-attachments/assets/dd44eb75-ae27-47c2-a539-2f56aaf54323)
 
 The assistant can do the work you would otherwise do by hand.
 
