@@ -102,6 +102,21 @@ class TestSectionRebuild(IntegrationTestCase):
 		md = self._rows()["1. Alpha"].markdown
 		self.assertEqual(md, "alpha intro\n\ncanonical page 2")
 
+	def test_rebuild_drops_the_headings_of_the_parent_groups(self):
+		store.replace_sections(
+			self.sd.name,
+			[
+				_sec("6. ACCESS", 1, ["6. ACCESS"], 1, 2, ""),
+				_sec("6.1 The Service", 2, ["6. ACCESS", "6.1 The Service"], 1, 2, ""),
+				_sec("6.1.1 Opd\u2019s", 3, ["6. ACCESS", "6.1 The Service", "6.1.1 Opd\u2019s"], 1, 1),
+				_sec("6.1.2 Triage", 3, ["6. ACCESS", "6.1 The Service", "6.1.2 Triage"], 2, 2),
+			],
+		)
+		page = "# 6. ACCESS\n\n## 6.1 THE SERVICE\n\n### 6.1.1 Opd's\n\n### Out Patient\n\nintro"
+		store.set_canonical(self.pages[1], page, 0.9, "cleanup")
+		rebuild_section_markdown(self._name("6.1.1 Opd\u2019s"))
+		self.assertEqual(self._rows()["6.1.1 Opd\u2019s"].markdown, "### Out Patient\n\nintro")
+
 	def test_rebuild_reports_boundary_overlap(self):
 		res = rebuild_section_markdown(self._name("3. Gamma"))
 		self.assertEqual([o["title"] for o in res["overlaps"]], ["2. Beta"])

@@ -16,6 +16,7 @@ re-parse can propagate to the section the wiki preview renders.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 
 import frappe
@@ -182,6 +183,34 @@ def overlapping_sections(section_name: str) -> list[dict]:
 	]
 
 
+def ancestor_titles(sec: dict) -> list[str]:
+	return frappe.get_all(
+		"Source Section",
+		filters={
+			"source_document": sec.source_document,
+			"lft": ["<", sec.lft],
+			"rgt": [">", sec.rgt],
+		},
+		pluck="title",
+	)
+
+
+def drop_leading_headings(markdown: str, titles: list[str]) -> str:
+	"""Remove the headings at the top that only repeat the page's title or a parent group's.
+	The PDF prints them there, but the wiki shows them in the page title and the tree."""
+	repeated = {_title_key(title) for title in titles}
+	while True:
+		first_line, _, body = markdown.partition("\n")
+		heading = _HEADING_RE.match(first_line)
+		if not heading or _title_key(_clean_title(heading.group(2))) not in repeated:
+			return markdown
+		markdown = body.strip()
+
+
+def _title_key(title: str) -> tuple[str, ...]:
+	return tuple(re.findall(r"\w+", title.casefold()))
+
+
 def rebuild_section_markdown(
 	section_name: str, dry_run: bool = False, overrides: dict[int, str] | None = None
 ) -> dict:
@@ -195,7 +224,7 @@ def rebuild_section_markdown(
 	sec = frappe.db.get_value(
 		"Source Section",
 		section_name,
-		["source_document", "title", "page_start", "page_end"],
+		["source_document", "title", "page_start", "page_end", "lft", "rgt"],
 		as_dict=True,
 	)
 	if not sec:
@@ -213,10 +242,7 @@ def rebuild_section_markdown(
 
 	cleaned = clean_pages(pages)
 	markdown = repair_markdown("\n\n".join(md.strip() for _, md in cleaned if md.strip()))
-	first_line, _, body = markdown.partition("\n")
-	heading = _HEADING_RE.match(first_line)
-	if heading and _clean_title(heading.group(2)) == sec.title:
-		markdown = body.strip()
+	markdown = drop_leading_headings(markdown, [sec.title, *ancestor_titles(sec)])
 	if dry_run:
 		return {"section": section_name, "markdown": markdown}
 	overlaps = overlapping_sections(section_name)
