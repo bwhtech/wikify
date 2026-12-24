@@ -202,8 +202,6 @@ def _record_bulk_decision(
 	before: str | None = None,
 	after: str | None = None,
 ) -> None:
-	from wikify.jobs._util import log
-
 	store.add_review_decision(
 		imp.source_document,
 		{
@@ -219,6 +217,11 @@ def _record_bulk_decision(
 		content_before=before,
 		content_after=after,
 	)
+
+
+def _log_bulk_edit(imp, summary: str, wiki_document: str | None = None) -> None:
+	from wikify.jobs._util import log
+
 	log(imp.name, "info", "review", summary, meta={"wiki_document": wiki_document}, event="bulk_edit")
 
 
@@ -259,6 +262,7 @@ def bulk_find_replace(
 	}
 
 	matched_pages: list[dict] = []
+	changes: list[tuple] = []
 	total_matches = 0
 	for name in names:
 		doc = docs.get(name)
@@ -272,13 +276,12 @@ def bulk_find_replace(
 		matched_pages.append({"name": name, "title": doc.title, "matches": count})
 		if not preview_only and after != before:
 			saved_after = store.set_wiki_content(name, after)
-			_record_bulk_decision(
-				imports_by_page[name],
-				f"Bulk replaced '{find}' on '{doc.title}' ({count} match{'es' if count != 1 else ''})",
-				name,
-				before,
-				saved_after,
-			)
+			summary = f"Bulk replaced '{find}' on '{doc.title}' ({count} match{'es' if count != 1 else ''})"
+			_record_bulk_decision(imports_by_page[name], summary, name, before, saved_after)
+			changes.append((imports_by_page[name], summary, name))
+	# Logs commits, so it waits until every page is saved.
+	for change in changes:
+		_log_bulk_edit(*change)
 
 	return {
 		"matched_pages": len(matched_pages),
@@ -358,7 +361,9 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 
 	parent_title = frappe.db.get_value("Wiki Document", new_parent, "title") or new_parent
 	place = "to the top level" if is_top_level(new_parent) else f"under '{parent_title}'"
-	_record_bulk_decision(parent_imp, f"Moved {len(titles)} page{'s' if len(titles) != 1 else ''} {place}")
+	summary = f"Moved {len(titles)} page{'s' if len(titles) != 1 else ''} {place}"
+	_record_bulk_decision(parent_imp, summary)
+	_log_bulk_edit(parent_imp, summary)
 	return {"moved": len(titles), "titles": titles, "parent_title": parent_title}
 
 
@@ -410,8 +415,7 @@ def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
 		by_import.setdefault(imp.name, (imp, []))[1].append(row.title)
 
 	for imp, deleted_titles in by_import.values():
-		_record_bulk_decision(
-			imp,
-			f"Deleted {len(deleted_titles)} page{'s' if len(deleted_titles) != 1 else ''}",
-		)
+		summary = f"Deleted {len(deleted_titles)} page{'s' if len(deleted_titles) != 1 else ''}"
+		_record_bulk_decision(imp, summary)
+		_log_bulk_edit(imp, summary)
 	return {"deleted": len(titles), "titles": titles}
