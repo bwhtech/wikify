@@ -176,7 +176,7 @@ class TestValueTools(FilterToolTestCase):
 		self.ok("merge_filter_values", args)
 		self.assertEqual(self.held(section, tags, SECTION), ["Leave"])
 
-	def test_a_tag_edit_that_fails_is_an_error_so_flow_undoes_the_tags_it_made(self):
+	def test_a_tag_edit_that_fails_is_an_error(self):
 		topic = self.make_filter("Topic", [], level=categories.PAGE_LEVEL)
 		args = {"filter": topic, "wiki_documents": [self.page], "replace": ["Leave", "Holiday"]}
 		self.assertIn("one value", self.error("edit_page_tags", args))

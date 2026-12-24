@@ -289,8 +289,9 @@ class TestReviewSpots(ToolTestCase):
 			listed = self.call(self.reader, "list_review_spots", {"source_document": self.document})
 		self.assertIn(f"{len(self.queue().open)} more spots are not listed", listed["content"])
 
-	def test_read_shows_the_reason_and_the_fixes(self):
+	def test_read_shows_the_reason_the_page_and_the_fixes(self):
 		shown = self.call(self.reader, "read_review_spot", self.args)["content"]
+		self.assertIn(self.page, shown)
 		self.assertIn(self.spot["reason"], shown)
 		self.assertIn("`close_fence` (suggested)", shown)
 
@@ -301,10 +302,6 @@ class TestReviewSpots(ToolTestCase):
 		self.assertIn("`reparse`", shown)
 		self.assertIn("asks the user first", shown)
 		self.assertNotIn("before anything is written", shown)
-
-	def test_read_names_the_wiki_page(self):
-		shown = self.call(self.reader, "read_review_spot", self.args)["content"]
-		self.assertIn(self.page, shown)
 
 	def test_fix_applies_the_offered_fix_and_can_be_undone(self):
 		result = self.call(self.manager, "fix_review_spot", {**self.args, "suggestion": "close_fence"})

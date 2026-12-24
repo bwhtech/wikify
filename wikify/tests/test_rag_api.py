@@ -6,7 +6,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from wikify.agent.registry import build_default_registry
 from wikify.agent.tools.lookup import find_project
 from wikify.api import permission
 from wikify.api import rag as api_rag
