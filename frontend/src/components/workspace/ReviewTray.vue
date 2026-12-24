@@ -155,6 +155,8 @@ function onListKeydown(event) {
 }
 
 function onWindowKeydown(event) {
+	// Flow's message box also sends on this key.
+	if (event.defaultPrevented) return;
 	if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && props.selectedId) {
 		event.preventDefault();
 		spotActions.value?.submit();
