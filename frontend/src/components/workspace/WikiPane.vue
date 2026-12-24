@@ -14,8 +14,8 @@ import {
 } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
-import { setWikiPage } from "@/data/agentContext";
 import { useCategoryFilters } from "@/data/categoryFilters";
+import { useCurrentView } from "@/data/currentView";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
 import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
@@ -188,6 +188,7 @@ const selected = computed(
 					nodes.value[0]
 			  )?.name)
 );
+useCurrentView(() => ({ wiki_page: selected.value }));
 function select(name) {
 	router.replace({ query: { ...route.query, page: name } });
 }
@@ -196,6 +197,12 @@ function back() {
 	delete query.page;
 	router.replace({ query });
 }
+
+// The assistant can delete the page on screen.
+watch(nodes, (now, before) => {
+	const isOpen = (node) => node.name === route.query.page;
+	if (before.some(isOpen) && now.length && !now.some(isOpen)) back();
+});
 
 const current = computed(() => props.peek || selected.value);
 const page = useCall({
@@ -242,7 +249,6 @@ defineExpose({
 let sourced = null;
 watch(loaded, (shown) => {
 	if (!shown || shown.name === props.peek) return;
-	setWikiPage({ name: shown.name, label: shown.title });
 	if (shown.name !== sourced) emit("source-page", shown);
 	sourced = shown.name;
 });

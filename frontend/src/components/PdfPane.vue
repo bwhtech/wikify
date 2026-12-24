@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { Badge, Button, TextInput, useList } from "frappe-ui";
-import { usePreferredReducedMotion } from "@vueuse/core";
+import { usePreferredReducedMotion, useResizeObserver } from "@vueuse/core";
 
 const props = defineProps({
 	sourceDocument: { type: String, default: null },
@@ -91,8 +91,34 @@ function onIntersect(entries) {
 	}
 }
 
+// Pages scale with the pane, so the same scroll offset is another page once its width changes.
+let place = null;
+let paneWidth = 0;
+
+function rememberPlace() {
+	const page = pageElement(shown);
+	// A resize not handled yet: the pages have their new size but the offset is still the old one.
+	const resizing = scroller.value.clientWidth !== paneWidth;
+	if (page && !resizing) place = { page, share: scrolledPast(page) / page.offsetHeight };
+}
+
+useResizeObserver(scroller, () => {
+	const resized = scroller.value.clientWidth !== paneWidth;
+	paneWidth = scroller.value.clientWidth;
+	if (!resized || !place?.page.isConnected) return;
+	scroller.value.scrollTop += place.share * place.page.offsetHeight - scrolledPast(place.page);
+});
+
+function scrolledPast(page) {
+	return scroller.value.getBoundingClientRect().top - page.getBoundingClientRect().top;
+}
+
+function pageElement(pageNo) {
+	return scroller.value?.querySelector(`[data-page="${pageNo}"]`);
+}
+
 function scrollTo(pageNo, behavior = "auto") {
-	const target = scroller.value?.querySelector(`[data-page="${pageNo}"]`);
+	const target = pageElement(pageNo);
 	if (!target) return;
 	shown = pageNo;
 	target.scrollIntoView({ behavior, block: "start" });
@@ -212,6 +238,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 			ref="scroller"
 			class="min-h-0 flex-1 space-y-4 overflow-y-auto p-4"
 			:style="{ '--page-ratio': pageRatio }"
+			@scroll.passive="rememberPlace"
 		>
 			<div
 				v-for="page in shownPages"

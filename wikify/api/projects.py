@@ -27,7 +27,6 @@ def update_project(
 	project_name: str | None = None,
 	description: str | None = None,
 	context_prompt: str | None = None,
-	agent_model: str | None = None,
 	status: str | None = None,
 	defaults: dict[str, list[str]] | None = None,
 ) -> str:
@@ -41,8 +40,6 @@ def update_project(
 		proj.description = description
 	if context_prompt is not None:
 		proj.context_prompt = context_prompt
-	if agent_model is not None:
-		proj.agent_model = agent_model
 	if status is not None:
 		proj.status = status
 	proj.save()

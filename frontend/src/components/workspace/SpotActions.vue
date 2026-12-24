@@ -1,16 +1,18 @@
 <script setup>
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { Badge, Button, Skeleton, TextInput, toast, useCall } from "frappe-ui";
 import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
-import { setPage, setWikiPage } from "@/data/agentContext";
-import { askAgent } from "@/data/agentPanel";
+import AskAssistantBox from "@/components/workspace/AskAssistantBox.vue";
+import { canUseAssistant } from "@/data/permissions";
 import { useSocket } from "@/socket";
 import { errorText } from "@/utils/format";
 
 const props = defineProps({
 	importName: { type: String, required: true },
 	issueId: { type: String, required: true },
+	// Of the spot in the queue. It changes when someone else edits the spot's page.
+	fingerprint: { type: String, default: null },
 });
 const emit = defineEmits(["changed", "applied", "accepted", "loaded", "choose"]);
 
@@ -20,6 +22,10 @@ const detail = useCall({
 	refetch: true,
 });
 const issue = computed(() => detail.data);
+watch(
+	() => props.fingerprint,
+	(now) => now && issue.value && now !== issue.value.fingerprint && detail.reload()
+);
 const editable = computed(
 	() => issue.value && !issue.value.read_only && issue.value.status === "open"
 );
@@ -38,7 +44,6 @@ watch(issue, (found, before) => {
 		: found?.suggestions.find((s) => s.recommended)?.id ?? null;
 	reread.error = "";
 	if (found) emit("loaded", found);
-	attachAgentContext(found);
 });
 
 const fixes = computed(() => issue.value?.suggestions || []);
@@ -94,17 +99,19 @@ async function startReread() {
 	if (!started) reread.running = false;
 }
 
-// The chat picks up this spot's page from the context chips set in attachAgentContext.
-function askAssistant() {
-	askAgent(`Fix this spot: ${issue.value.title}. ${issue.value.reason}`, {
-		type: "spot",
-		name: issue.value.id,
-		label: issue.value.title,
-	});
+const asking = ref(false);
+const askBox = ref(null);
+const askButton = ref(null);
+
+async function closeAsk() {
+	const hadFocus = askBox.value?.$el.contains(document.activeElement);
+	asking.value = false;
+	await nextTick();
+	if (hadFocus) askButton.value?.$el.focus();
 }
 
 function onPreview(payload) {
-	if (payload.import !== props.importName || payload.issue_id) return;
+	if (payload.import !== props.importName) return;
 	const target = issue.value?.target;
 	if (target?.doctype !== "Source Page" || payload.page_no !== target.page_no) return;
 	reread.running = false;
@@ -120,17 +127,15 @@ const socket = useSocket();
 onMounted(() => socket?.on("wikify_review_preview", onPreview));
 onUnmounted(() => socket?.off("wikify_review_preview", onPreview));
 
-defineExpose({ apply });
+function submit() {
+	if (asking.value) askBox.value?.send();
+	else apply();
+}
+
+defineExpose({ submit });
 
 function run(call, params = {}) {
 	return submitCall(call, { import_name: props.importName, issue_id: props.issueId, ...params });
-}
-
-function attachAgentContext(found) {
-	if (!found) return;
-	const { wiki_document, section, doctype, name, page_no } = found.target;
-	if (wiki_document) setWikiPage({ name: wiki_document, label: section || "Wiki page" });
-	else if (doctype === "Source Page") setPage({ name, label: `Page ${page_no}` });
 }
 </script>
 
@@ -183,7 +188,12 @@ function attachAgentContext(found) {
 			</div>
 
 			<template v-if="editable">
-				<div v-if="fixes.length" class="space-y-1" role="radiogroup" aria-label="Fix">
+				<div
+					v-if="fixes.length && !asking"
+					class="space-y-1"
+					role="radiogroup"
+					aria-label="Fix"
+				>
 					<template v-for="fix in fixes" :key="fix.id">
 						<button
 							type="button"
@@ -248,13 +258,22 @@ function attachAgentContext(found) {
 					</template>
 				</div>
 
-				<div class="flex flex-wrap items-center gap-2">
+				<AskAssistantBox
+					v-if="asking"
+					ref="askBox"
+					:import-name="importName"
+					:issue="issue"
+					@close="closeAsk"
+				/>
+				<div v-else class="flex flex-wrap items-center gap-2">
 					<Button
+						v-if="canUseAssistant()"
+						ref="askButton"
 						variant="ghost"
 						size="sm"
 						icon-left="lucide-sparkles"
 						label="Ask assistant"
-						@click="askAssistant"
+						@click="asking = true"
 					/>
 					<div class="ml-auto flex items-center gap-2">
 						<Button

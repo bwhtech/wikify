@@ -51,7 +51,7 @@ function time(data) {
 			value: data.started_at ? duration(data.started_at, now.value) || "0s" : "—",
 		};
 	}
-	if (!data.started_at || !data.finished_at) return { label: "Processing time", value: "—" };
+	if (!data.started_at || !data.finished_at) return { label: "Time taken", value: "—" };
 	const title =
 		props.status === "Failed"
 			? `Stopped at ${clock(data.finished_at)}`
@@ -59,7 +59,7 @@ function time(data) {
 					data.finished_at
 			  )}`;
 	return {
-		label: "Processing time",
+		label: "Time taken",
 		value: duration(data.started_at, data.finished_at),
 		title,
 	};

@@ -73,7 +73,7 @@ test.describe("parse", () => {
 			await page.getByRole("tab", { name: "Activity" }).click();
 			expect(await api.getValue("Wikify Import", importName, "status")).toBe("Processing");
 			const elapsed = page
-				.getByText(/^(Running for|Processing time)$/)
+				.getByText(/^(Running for|Time taken)$/)
 				.locator("xpath=following-sibling::p");
 			await expect(elapsed).not.toHaveText("—");
 

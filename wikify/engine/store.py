@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from textwrap import shorten
+
 import frappe
 from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
@@ -555,17 +557,19 @@ def get_review_sections(source_document: str) -> list[dict]:
 		order_by="lft asc",
 	)
 	pages = wiki_content_pages(sections)
-	docs = frappe.get_all(
-		"Wiki Document",
-		filters={"name": ["in", list(pages.values()) or [""]]},
-		fields=["name", "content"],
-	)
-	content = {d.name: d.content or "" for d in docs}
+	content = get_wiki_contents(list(pages.values()))
 	for section in sections:
 		page = pages.get(section.name)
 		section.wiki_document = page if page in content else None
 		section.content = content.get(page, "")
 	return sections
+
+
+def get_wiki_contents(wiki_documents: list[str]) -> dict[str, str]:
+	docs = frappe.get_all(
+		"Wiki Document", filters={"name": ["in", wiki_documents or [""]]}, fields=["name", "content"]
+	)
+	return {doc.name: doc.content or "" for doc in docs}
 
 
 def wiki_content_pages(sections: list[dict]) -> dict[str, str]:
@@ -616,6 +620,7 @@ def get_review_decisions(source_document: str) -> list[dict]:
 			"outcome",
 			"wiki_document",
 			"content_after",
+			"chat",
 			"owner",
 			"creation",
 		],
@@ -630,11 +635,12 @@ def add_review_decision(source_document: str, issue: dict, action: str, **values
 			"source_document": source_document,
 			"issue_id": issue["id"],
 			"issue_code": issue["code"],
-			"issue_title": issue["title"],
+			"issue_title": shorten(issue["title"], width=frappe.db.VARCHAR_LEN, placeholder="…"),
 			"target_doctype": issue["target"]["doctype"],
 			"target_name": issue["target"]["name"],
 			"fingerprint": issue["fingerprint"],
 			"action": action,
+			"chat": frappe.flags.wikify_chat,
 			**values,
 		}
 	).insert(ignore_permissions=True)

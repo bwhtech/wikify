@@ -8,7 +8,7 @@ from frappe.tests import IntegrationTestCase
 from wikify.api import review as review_api
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
-from wikify.engine.review import assist, preview, rules
+from wikify.engine.review import preview, rules
 from wikify.engine.review.suggestions import alternative
 from wikify.jobs import review as review_job
 from wikify.tests import _cleanup
@@ -311,6 +311,10 @@ class TestReviewApi(ReviewFixture):
 		self.assertIn("reparse", offered)
 		self.assertEqual(result, {"previewable": False})
 
+	def test_preview_is_off_for_a_settled_spot(self):
+		review_api.accept(self.imp.name, self.issue_id)
+		self.assertEqual(review_api.preview_fix(self.imp.name, self.issue_id), {"previewable": False})
+
 	def test_apply_writes_the_wiki_and_leaves_the_source_alone(self):
 		result = review_api.apply(self.imp.name, self.issue_id, "use_candidate")
 
@@ -478,41 +482,6 @@ class TestReviewApi(ReviewFixture):
 			],
 		)
 
-	def test_ask_queues_the_assistant_for_the_spot(self):
-		with (
-			patch("wikify.engine.llm.has_openrouter", return_value=True),
-			patch("wikify.api.review.is_job_enqueued", return_value=False),
-			patch("frappe.enqueue") as enqueue,
-		):
-			review_api.ask(self.imp.name, self.issue_id, "  Merge the two rows  ")
-		kwargs = enqueue.call_args.kwargs
-		self.assertEqual(kwargs["job_id"], f"review-ask:{self.sd.name}:{self.issue_id}")
-		self.assertEqual(kwargs["instruction"], "Merge the two rows")
-
-	def test_the_assistant_edit_is_offered_first_and_applies_like_a_fix(self):
-		self.addCleanup(assist.clear_proposal, self.sd.name, self.issue_id)
-		events = []
-		with (
-			patch.object(assist, "propose", return_value="Rewritten by the assistant"),
-			patch("frappe.publish_realtime", lambda event, payload, **kw: events.append(payload)),
-		):
-			review_job.ask(self.imp.name, self.issue_id, "Rewrite it")
-		self.assertEqual(events, [{"import": self.imp.name, "issue_id": self.issue_id, "ok": True}])
-
-		first = review_api.get_issue(self.imp.name, self.issue_id)["suggestions"][0]
-		self.assertEqual((first["id"], first["recommended"]), ("ask_agent", True))
-
-		review_api.apply(self.imp.name, self.issue_id, "ask_agent")
-		self.assertEqual(self.wiki_content(), "Rewritten by the assistant")
-		self.assertEqual(review_api.get_review(self.imp.name)["reviewed"][0]["instruction"], "Rewrite it")
-
-	def test_a_proposal_is_dropped_once_the_page_changes(self):
-		self.addCleanup(assist.clear_proposal, self.sd.name, self.issue_id)
-		assist.save_proposal(self.sd.name, self.issue_id, CLEAN_TABLE, "Proposed", "Do it")
-		store.set_wiki_content(self.wiki, "Edited")
-		ids = [s["id"] for s in review_api.get_issue(self.imp.name, self.issue_id)["suggestions"]]
-		self.assertNotIn("ask_agent", ids)
-
 
 class TestFixAll(ReviewFixture):
 	def run_fix_all(self):
@@ -610,33 +579,6 @@ class TestFixAll(ReviewFixture):
 			events = self.run_fix_all()
 		self.assertEqual(events[-1], {"import": self.imp.name, "done": 1, "total": 1, "fixed": 1})
 		self.assertIn("![Page 2](/files/p2.png)", self.wiki_content())
-
-
-class TestAssistant(IntegrationTestCase):
-	def reply(self, *calls):
-		return {
-			"text": "",
-			"calls": [
-				{"id": f"c{n}", "name": name, "arguments": args} for n, (name, args) in enumerate(calls)
-			],
-		}
-
-	def run_with(self, *rounds):
-		replies = iter([(r["text"], r["calls"]) for r in rounds] + [("Done", [])])
-		issue = {"title": "Bad table", "reason": "Rows are off."}
-		with patch.object(assist, "complete", lambda model, messages: next(replies)):
-			return assist.propose("| a |\n| 1 |\nfooter", issue, "Drop the footer", "model")
-
-	def test_edits_apply_in_order_to_a_draft(self):
-		content = self.run_with(
-			self.reply(("edit_wiki_page", '{"find": "\\nfooter", "replace": ""}')),
-			self.reply(("edit_wiki_page", '{"find": "| 1 |", "replace": "| 2 |"}')),
-		)
-		self.assertEqual(content, "| a |\n| 2 |")
-
-	def test_an_edit_that_misses_changes_nothing(self):
-		with self.assertRaises(ValueError):
-			self.run_with(self.reply(("edit_wiki_page", '{"find": "absent", "replace": "x"}')))
 
 
 class TestRegions(IntegrationTestCase):

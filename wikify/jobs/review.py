@@ -1,7 +1,6 @@
-"""Review background jobs. Previews are never written to the wiki: re-read a page with
-the vision model, or let the assistant edit a spot's wiki page; the SPA hears
-`wikify_review_preview` and reloads the item. Fix all applies the suggested fixes and
-streams `wikify_review_fix_all`."""
+"""Review background jobs. A preview re-reads a page with the vision model and is never
+written to the wiki; the SPA hears `wikify_review_preview` and reloads the item. Fix all
+applies the suggested fixes and streams `wikify_review_fix_all`."""
 
 from __future__ import annotations
 
@@ -47,38 +46,6 @@ def preview(import_name: str, page_no: int, instruction: str = "") -> None:
 	frappe.publish_realtime("wikify_review_preview", payload, user=frappe.session.user, after_commit=True)
 
 
-def ask_job_id(source_document: str, issue_id: str) -> str:
-	return f"review-ask:{source_document}:{issue_id}"
-
-
-def ask(import_name: str, issue_id: str, instruction: str) -> None:
-	"""Run the assistant on the spot's wiki page and keep its edit as a proposal."""
-	from wikify.agent.llm import resolve_model
-	from wikify.engine.review import ReviewQueue, assist
-
-	imp = frappe.get_doc("Wikify Import", import_name)
-	payload = {"import": import_name, "issue_id": issue_id}
-	try:
-		queue = ReviewQueue(imp.source_document, import_name)
-		found = queue.find(issue_id)
-		section = found and queue.section_of(found)
-		if not section:
-			raise ValueError("This spot is no longer on a wiki page.")
-		content = assist.propose(
-			section.content,
-			found,
-			instruction,
-			resolve_model(project=imp.project),
-			project_context(imp),
-		)
-		assist.save_proposal(imp.source_document, issue_id, section.content, content, instruction)
-		payload["ok"] = True
-	except Exception as error:
-		frappe.log_error(f"Review assistant failed on {issue_id} of {import_name}")
-		payload.update(ok=False, error=str(error) or type(error).__name__)
-	frappe.publish_realtime("wikify_review_preview", payload, user=frappe.session.user)
-
-
 FIX_ALL_TIMEOUT = 60 * 60
 
 
@@ -86,10 +53,13 @@ def fix_all_job_id(import_name: str) -> str:
 	return f"review-fix-all:{import_name}"
 
 
-def fix_all(import_name: str) -> None:
+def fix_all(import_name: str, chat: str | None = None) -> None:
 	"""Apply the suggested fix of every open spot, re-reading a page first when that is the
-	suggestion. A spot whose fix fails stays open and the error goes to Logs."""
+	suggestion. A spot whose fix fails stays open and the error goes to Logs. `chat` is the
+	assistant chat that started it."""
 	from wikify.engine.review import ReviewQueue
+
+	frappe.flags.wikify_chat = chat
 
 	imp = frappe.get_doc("Wikify Import", import_name)
 	spots = [found["id"] for found in ReviewQueue(imp.source_document, import_name).fixable()]
@@ -135,14 +105,22 @@ def fix_all(import_name: str) -> None:
 
 
 def fix_one(imp, issue_id: str) -> bool:
-	from wikify.engine.review import ReviewQueue, actions
+	from wikify.engine.review import ReviewQueue
 
 	queue = ReviewQueue(imp.source_document, imp.name)
 	found = queue.find(issue_id)
 	option = found and found in queue.open and queue.recommended(found)
 	if not option:
 		return False
-	if option["id"] == "reparse":
+	fix_with(imp, queue, found, option["id"])
+	return True
+
+
+def fix_with(imp, queue, found: dict, suggestion: str) -> dict:
+	"""Apply one suggestion and record it, re-reading the page first when that is the suggestion."""
+	from wikify.engine.review import ReviewQueue, actions
+
+	if suggestion == "reparse":
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
 			raise ValueError("The source PDF of this import is missing.")
@@ -155,12 +133,11 @@ def fix_one(imp, issue_id: str) -> bool:
 			adopt=False,
 		)
 		queue = ReviewQueue(imp.source_document, imp.name)
-		found = queue.find(issue_id)
-		option = next((s for s in queue.suggestions(found) if s["id"] == "use_candidate"), None)
-		if not option:
+		found = queue.find(found["id"])
+		suggestion = "use_candidate"
+		if not any(s["id"] == suggestion for s in queue.suggestions(found)):
 			raise ValueError("The new reading did not give a version to use.")
-	actions.apply_and_record(queue, found, option["id"])
-	return True
+	return actions.apply_and_record(queue, found, suggestion)
 
 
 VISION_TIMEOUT = 60 * 60

@@ -68,15 +68,6 @@ def _delete_wiki_space_rows(space_name: str) -> None:
 		frappe.delete_doc("Wiki Space", space_name, ignore_permissions=True, force=True)
 
 
-def _delete_session_rows(session_name: str) -> None:
-	frappe.db.delete("Wikify Agent Message", {"session": session_name})
-	frappe.db.delete("Wikify Agent Session", {"name": session_name})
-
-
-def delete_session(session_name: str) -> None:
-	_finalized(lambda: _delete_session_rows(session_name))
-
-
 def delete_import(name: str) -> None:
 	_finalized(lambda: _delete_import_rows(name))
 
@@ -95,14 +86,21 @@ def delete_project(name: str) -> None:
 	_finalized(lambda: frappe.db.delete("Wikify Project", {"name": name}))
 
 
-def register_session_sweep(testcase) -> None:
-	before = set(frappe.get_all("Wikify Agent Session", pluck="name"))
+def delete_filter_value(name: str) -> None:
+	_finalized(lambda: _delete_filter_value_rows([name]))
 
-	def sweep():
-		def rows():
-			for name in set(frappe.get_all("Wikify Agent Session", pluck="name")) - before:
-				_delete_session_rows(name)
 
-		_finalized(rows)
+def delete_filter(name: str) -> None:
+	_finalized(lambda: _delete_filter_rows(name))
 
-	testcase.addCleanup(sweep)
+
+def _delete_filter_rows(name: str) -> None:
+	_delete_filter_value_rows(frappe.get_all("Wikify Category", filters={"filter": name}, pluck="name"))
+	frappe.db.delete("Wikify Filter", {"name": name})
+
+
+def _delete_filter_value_rows(names: list[str]) -> None:
+	if not names:
+		return
+	frappe.db.delete("Wikify Category Link", {"category": ("in", names)})
+	frappe.db.delete("Wikify Category", {"name": ("in", names)})

@@ -54,15 +54,6 @@ export async function deleteImport(api: Api, importName: string): Promise<void> 
 		.catch((error) => console.warn(`cleanup: delete_import ${importName}: ${error.message}`));
 }
 
-async function deleteByFilter(
-	api: Api,
-	doctype: string,
-	filters: Record<string, any>,
-): Promise<void> {
-	const rows = await api.getList(doctype, { filters });
-	for (const row of rows) await tryDelete(api, doctype, row.name);
-}
-
 export async function deleteWikiSpace(api: Api, wikiSpace: string): Promise<void> {
 	await tryDelete(api, "Wiki Space", wikiSpace);
 }
@@ -80,7 +71,6 @@ export async function deleteTestProjects(api: Api, prefix: string): Promise<void
 	for (const project of projects) {
 		const imports = await api.getList("Wikify Import", { filters: { project: project.name } });
 		for (const imp of imports) await deleteImport(api, imp.name);
-		await deleteByFilter(api, "Wikify Agent Session", { project: project.name });
 		await tryDelete(api, "Wikify Project", project.name);
 	}
 	const spaces = await api.getList("Wiki Space", {

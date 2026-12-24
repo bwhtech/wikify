@@ -8,6 +8,8 @@ import { useRouter } from "vue-router";
 import { Button, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import GraphView from "@/components/GraphView.vue";
+import { useCurrentProject } from "@/data/currentProject";
+import { useCurrentView } from "@/data/currentView";
 
 const props = defineProps({
 	name: { type: String, required: true },
@@ -15,6 +17,14 @@ const props = defineProps({
 
 const router = useRouter();
 const imp = useDoc({ doctype: "Wikify Import", name: props.name });
+useCurrentView(() => ({ project: imp.doc?.project, document: imp.doc?.source_document }));
+useCurrentProject(
+	() =>
+		imp.doc?.project && {
+			name: imp.doc.project,
+			label: imp.doc.project_name || imp.doc.project,
+		}
+);
 
 function onSelect(node) {
 	if (node.kind === "section") {

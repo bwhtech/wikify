@@ -32,6 +32,9 @@ after_app_install = "wikify.install.after_app_install"
 # `rag.warm` for what that costs on the web worker.
 after_migrate = ["wikify.rag.warm.warm_models", "wikify.install.add_wiki_title_customizations"]
 
+flow_agents = ["wikify.agent.flow.agents"]
+override_whitelisted_methods = {"frappe.flow.api.boot": "wikify.api.assistant.flow_boot"}
+
 # Only the ORM writes to Source Section reach these. The writes that go through
 # `engine.store` use `frappe.db.set_value`, which fires no doc_event, so that path
 # invalidates explicitly — see `rag.events.section_content_changed`.
@@ -40,6 +43,9 @@ doc_events = {
 		"after_insert": "wikify.rag.events.queue_reindex",
 		"on_update": "wikify.rag.events.queue_reindex",
 		"on_trash": "wikify.rag.events.queue_reindex",
+	},
+	"Flow Model": {
+		"on_update": "wikify.agent.flow.sync_on_first_model",
 	},
 }
 

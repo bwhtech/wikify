@@ -308,6 +308,18 @@ class TestLintFixHelpers(IntegrationTestCase):
 		self.assertEqual(lint_markdown(fixed), [])
 		self.assertEqual(pad_ragged_rows(fixed), fixed)
 
+	def test_a_separator_with_too_few_cells_is_reported_and_padded(self):
+		from wikify.engine.lint import pad_ragged_rows
+
+		markdown = "| A | B | C |\n|---|---\n| 1 | 2 | 3 |"
+		self.assertEqual(
+			lint_markdown(markdown),
+			[{"code": "ragged_row", "line": 2, "message": "separator row has 2 cells, header has 3"}],
+		)
+		fixed = pad_ragged_rows(markdown)
+		self.assertEqual(fixed, "| A | B | C |\n|---|---| --- |\n| 1 | 2 | 3 |")
+		self.assertEqual(lint_markdown(fixed), [])
+
 	def test_pad_ragged_rows_widens_a_header_narrower_than_its_rows(self):
 		from wikify.engine.lint import pad_ragged_rows
 

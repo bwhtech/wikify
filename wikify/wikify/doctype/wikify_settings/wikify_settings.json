@@ -10,7 +10,6 @@
   "cleanup_model",
   "judge_model",
   "outline_model",
-  "agent_model",
   "column_break_models",
   "openrouter_api_key",
   "thresholds_section",
@@ -64,12 +63,6 @@
    "fieldname": "outline_model",
    "fieldtype": "Data",
    "label": "Outline Model"
-  },
-  {
-   "description": "Site-wide default model for the AI assistant. A project can override it on its settings page; blank falls back to a built-in default.",
-   "fieldname": "agent_model",
-   "fieldtype": "Data",
-   "label": "Agent Model"
   },
   {
    "fieldname": "column_break_models",
@@ -150,7 +143,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-22 09:00:00.000000",
+ "modified": "2026-12-22 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Settings",

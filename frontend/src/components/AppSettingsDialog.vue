@@ -67,12 +67,6 @@ const showFiltersTab = canManageFilters();
 
 const MODEL_FIELDS = [
 	{
-		key: "agent_model",
-		label: "Assistant",
-		info: "Model for the assistant chat. A project can pick its own. Blank uses the built-in default.",
-		placeholder: "Built-in default",
-	},
-	{
 		key: "vlm_model",
 		label: "Vision",
 		info: "Reads a page again from its image when the first reading is weak.",
@@ -326,7 +320,7 @@ const PANELS = [
 									v-model="form[f.key]"
 									class="w-72"
 									type="text"
-									:placeholder="f.placeholder || 'provider/model'"
+									placeholder="provider/model"
 									:disabled="form.use_local_models"
 								/>
 							</SettingRow>

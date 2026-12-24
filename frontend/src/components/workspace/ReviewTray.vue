@@ -39,6 +39,12 @@ function select(id) {
 	emit("select", id);
 }
 
+// A spot fixed from a chat opens with that chat, so Reopen stays at hand.
+function openDone(decision) {
+	if (decision.exists) select(decision.issue_id);
+	if (decision.chat) window.flow.open({ session: decision.chat });
+}
+
 function step(by) {
 	const next = props.issues[position.value + by];
 	if (next) select(next.id);
@@ -151,7 +157,7 @@ function onListKeydown(event) {
 function onWindowKeydown(event) {
 	if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && props.selectedId) {
 		event.preventDefault();
-		spotActions.value?.apply();
+		spotActions.value?.submit();
 	}
 }
 
@@ -168,6 +174,11 @@ onUnmounted(() => {
 function decisionLabel(decision) {
 	if (decision.action === "accepted") return "Marked as fine";
 	return decision.outcome || "Fix applied";
+}
+
+// The title of a change made from chat or in bulk already is its outcome.
+function titleSaysAll(decision) {
+	return ["chat", "bulk"].includes(decision.issue_code);
 }
 
 const handle = "flex h-12 cursor-grab touch-none select-none items-center";
@@ -228,6 +239,7 @@ const rowFocus =
 				class="max-h-[min(28rem,60vh)] overflow-y-auto border-t border-outline-gray-1"
 				:import-name="importName"
 				:issue-id="selectedId"
+				:fingerprint="issues[position]?.fingerprint"
 				@changed="emit('changed')"
 				@applied="onApplied"
 				@accepted="onAccepted"
@@ -273,22 +285,28 @@ const rowFocus =
 						aria-hidden="true"
 					/>
 					<button
-						v-if="decision.exists"
+						v-if="decision.exists || decision.chat"
 						data-spot
-						class="min-w-0 flex-1 truncate rounded-sm text-left text-base text-ink-gray-6 hover:text-ink-gray-8"
+						class="min-w-0 flex-1 truncate rounded-sm text-left text-base leading-5 text-ink-gray-6 hover:text-ink-gray-8"
 						:class="rowFocus"
 						:title="decision.issue_title"
-						@click="select(decision.issue_id)"
+						@click="openDone(decision)"
 					>
 						{{ decision.issue_title }}
+						<span v-if="decision.chat" class="sr-only">Opens the chat.</span>
 					</button>
 					<span
 						v-else
-						class="min-w-0 flex-1 truncate text-base text-ink-gray-6"
+						class="min-w-0 flex-1 truncate text-base leading-5 text-ink-gray-6"
 						:title="decision.issue_title"
 					>
 						{{ decision.issue_title }}
 					</span>
+					<span
+						v-if="decision.chat"
+						class="lucide-message-square size-3.5 shrink-0 text-ink-gray-4 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-has-[[data-spot]:focus-visible]:opacity-100"
+						aria-hidden="true"
+					/>
 					<Tooltip v-if="decision.changed" text="Changed since you reviewed it">
 						<span
 							class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-5"
@@ -297,7 +315,8 @@ const rowFocus =
 						/>
 					</Tooltip>
 					<span
-						class="hidden w-[38%] shrink-0 truncate text-sm text-ink-gray-5 sm:block"
+						v-if="!titleSaysAll(decision)"
+						class="hidden w-[38%] shrink-0 truncate text-sm leading-5 text-ink-gray-5 sm:block"
 						:title="decisionLabel(decision)"
 					>
 						{{ decisionLabel(decision) }}

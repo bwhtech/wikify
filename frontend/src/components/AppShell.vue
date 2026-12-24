@@ -13,21 +13,19 @@ import {
 	useCall,
 	useShortcut,
 } from "frappe-ui";
-import { computed, h, markRaw, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, h, markRaw, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { THEMES, useTheme } from "@/utils/useTheme";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { session } from "@/data/session";
-import AgentChatPanel from "@/components/AgentChatPanel.vue";
-import { agentPanel } from "@/data/agentPanel";
 import AppSettingsDialog from "@/components/AppSettingsDialog.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
+import { useAgentChanges } from "@/data/agentChanges";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { DESTINATIONS } from "@/data/navigation";
-import { canManageSettings, hasDeskAccess } from "@/data/permissions";
+import { canManageSettings, canOpenAssistant, hasDeskAccess } from "@/data/permissions";
 import { openSettings, visibleRoute } from "@/data/settingsRoute";
-import { useSocket } from "@/socket";
 
 const route = useRoute();
 const { currentTheme, resolvedTheme, setTheme, initializeTheme } = useTheme();
@@ -133,7 +131,24 @@ const searchItem = {
 	onClick: () => (paletteOpen.value = true),
 };
 
-const sections = computed(() => [{ label: "", items: [searchItem, ...destinations.value] }]);
+// Flow's own panel and shortcut. Its script is on the page for everyone who may open it.
+const assistantItem = {
+	label: "Assistant",
+	icon: "lucide-sparkles",
+	suffix: formatShortcutLabel({ key: "i", ctrl: true }),
+	onClick: () => window.flow.toggle(),
+};
+
+function openAssistant() {
+	window.flow.open();
+}
+
+const sections = computed(() => [
+	{
+		label: "",
+		items: [searchItem, ...destinations.value, ...(canOpenAssistant() ? [assistantItem] : [])],
+	},
+]);
 
 // Full-height, multi-pane routes own their own scroll (graph canvas, split review,
 // tabbed import). Everything else scrolls as one page inside the shell's scroll area.
@@ -165,20 +180,9 @@ function runMenuItem(item) {
 }
 
 const categoryFilters = useCategoryFilters();
-const socket = useSocket();
-function onAgentTagMutation(payload) {
-	if ((payload?.layers || []).includes("tags")) {
-		categoryFilters.reload();
-	}
-}
+useAgentChanges(() => categoryFilters.reload());
 
-onMounted(() => {
-	initializeTheme();
-	socket?.on("wikify_agent_mutation", onAgentTagMutation);
-});
-onUnmounted(() => {
-	socket?.off("wikify_agent_mutation", onAgentTagMutation);
-});
+onMounted(initializeTheme);
 </script>
 
 <template>
@@ -201,10 +205,10 @@ onUnmounted(() => {
 						:active="d.isActive"
 					/>
 					<MobileNavItem
-						label="Assistant"
-						icon="lucide-sparkles"
-						:active="agentPanel.open"
-						@click="agentPanel.open = true"
+						v-if="canOpenAssistant()"
+						:label="assistantItem.label"
+						:icon="assistantItem.icon"
+						@click="assistantItem.onClick"
 					/>
 					<MobileNavItem
 						label="Menu"
@@ -252,11 +256,6 @@ onUnmounted(() => {
 									:suffix="item.suffix"
 									@click="item.onClick"
 								/>
-								<SidebarItem
-									label="Assistant"
-									icon="lucide-sparkles"
-									@click="agentPanel.open = !agentPanel.open"
-								/>
 							</nav>
 						</Sidebar>
 						<div
@@ -284,7 +283,6 @@ onUnmounted(() => {
 
 				<router-view :key="pageKey" :route="visibleRoute" />
 			</DesktopShell>
-			<AgentChatPanel v-model:open="agentPanel.open" docked />
 		</div>
 
 		<AppSettingsDialog v-if="canManageSettings()" />
@@ -292,7 +290,7 @@ onUnmounted(() => {
 			v-if="!isMobile"
 			v-model:open="paletteOpen"
 			:menu-items="paletteMenuItems"
-			@open-assistant="agentPanel.open = true"
+			@open-assistant="openAssistant"
 		/>
 
 		<!-- Mobile overflow menu (settings / theme / logout). -->
@@ -336,7 +334,5 @@ onUnmounted(() => {
 				</template>
 			</div>
 		</BottomSheet>
-
-		<AgentChatPanel v-if="isMobile" v-model:open="agentPanel.open" />
 	</div>
 </template>

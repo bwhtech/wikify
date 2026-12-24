@@ -1,4 +1,4 @@
-"""Live-agent evals (0.3) — real model, real `AgentRunner`, DB-outcome assertions.
+"""Live-agent evals: the Flow agent on the site's real model, checked by what changed in the database.
 
 NOT part of `run-tests` (costs real tokens). Run manually from the bench root:
 

@@ -2,16 +2,12 @@
 # For license information, please see license.txt
 from __future__ import annotations
 
-import json
-from unittest.mock import patch
-
 import frappe
 from frappe.share import add as share
 from frappe.tests import IntegrationTestCase
+from frappe.utils.nestedset import get_descendants_of
 
 from wikify import categories
-from wikify.agent.context import Ctx, resolve_attachments
-from wikify.agent.loop import AgentRunner
 from wikify.agent.tools import tags as tag_tools
 from wikify.agent.tools import wiki as wiki_tools
 from wikify.api import categories as categories_api
@@ -21,7 +17,6 @@ from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project, make_user
-from wikify.tests.test_agent import FakeLLM, _text_chunk, _tool_chunk
 
 
 def _sec(title: str, path: list[str], start: int, end: int, markdown: str) -> Section:
@@ -69,7 +64,6 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 			}
 		).insert(ignore_permissions=True)
 		self.addCleanup(_cleanup.delete_document, self.sd.name)
-		_cleanup.register_session_sweep(self)
 
 		store.replace_sections(
 			self.sd.name,
@@ -95,7 +89,6 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		)
 		self.page = {r.title: r.wiki_document for r in rows}
 		self.section = {r.title: r.name for r in rows}
-		self.ctx = Ctx(session="s1", user="Administrator", source_document=self.sd.name)
 
 	def _tag_label(self, base: str) -> str:
 		return f"{base} {self._tag_suffix}"
@@ -106,38 +99,13 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		return name
 
 	def _cleanup_created_tags(self) -> None:
-		for name in self._created_tags:
-			if frappe.db.exists("Wikify Category", name):
-				frappe.db.delete("Wikify Category Link", {"category": name})
-				frappe.db.delete("Wikify Category", {"name": name})
-		for row in frappe.get_all(
+		made = frappe.get_all(
 			"Wikify Category",
 			filters={"filter": categories.TAGS_FILTER, "label": ["like", f"% {self._tag_suffix}"]},
 			pluck="name",
-		):
-			frappe.db.delete("Wikify Category Link", {"category": row})
-			frappe.db.delete("Wikify Category", {"name": row})
-		# AgentRunner commits mid-run, so tearDown must commit cleanup of test-scoped tags.
-		frappe.db.commit()  # nosemgrep
-
-	def _run_agent(self, streams, approved=None):
-		from wikify.agent import session
-
-		sess = session.get_or_create(
-			None, user="Administrator", scope="document", source_document=self.sd.name
 		)
-		session.append_message(sess.name, "user", "Update tags.", status="done")
-		session.set_running(sess.name, True)
-		events = []
-		with (
-			patch("wikify.agent.llm.complete_with_tools", FakeLLM(streams)),
-			patch(
-				"frappe.publish_realtime",
-				lambda event, payload=None, *a, **k: events.append((event, payload)),
-			),
-		):
-			AgentRunner(sess.name, "Administrator", approved_tools=approved).run()
-		return events
+		for name in {*self._created_tags, *made}:
+			_cleanup.delete_filter_value(name)
 
 	def test_merge_many_deduplicates_links_and_deletes_sources(self):
 		t_hostel = self._make_tag("Hostel")
@@ -285,6 +253,12 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			wiki_api.bulk_delete_pages([self.page["Campus"]])
 
+		# Every page plus the top level that holds them must not take the wiki with it.
+		space = frappe.db.get_value("Wikify Import", self.imp.name, "wiki_space")
+		top = frappe.db.get_value("Wiki Space", space, "root_group")
+		with self.assertRaises(frappe.ValidationError):
+			wiki_api.bulk_delete_pages([top, *get_descendants_of("Wiki Document", top)])
+
 		# Selecting group + all its children deletes them cleanly deepest-first.
 		deleted = wiki_api.bulk_delete_pages(
 			[
@@ -298,17 +272,11 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		for title in ("Campus", "Hostel Rules", "Library Policy", "Fees"):
 			self.assertFalse(frappe.db.exists("Wiki Document", self.page[title]))
 
-	def test_agent_tag_tools_list_create_rename_merge_delete_and_assign(self):
+	def test_agent_tag_tools_assign_and_list(self):
 		hostel_life = self._tag_label("Hostel Life")
 		campus_policy = self._tag_label("Campus Policy")
-		residence = self._tag_label("Residence")
-		student_life = self._tag_label("Student Life")
-
-		out_create = tag_tools._create_tag(self.ctx, {"label": hostel_life})
-		self.assertIn(f"Created tag '{hostel_life}'", out_create)
 
 		out_assign = tag_tools._edit_page_tags(
-			self.ctx,
 			{
 				"wiki_documents": [self.page["Hostel Rules"], self.page["Library Policy"]],
 				"add": [hostel_life, campus_policy],
@@ -317,59 +285,35 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 		self.assertIn("Updated tags on 2 of 2 page(s)", out_assign)
 
 		# Tree and page read both surface tags.
-		tree_text = wiki_tools._read_wiki_tree(self.ctx, {})
+		tree_text = wiki_tools._read_wiki_tree({"source_document": self.sd.name})
 		self.assertIn(hostel_life, tree_text)
-		page_text = wiki_tools._read_wiki_page(self.ctx, {"wiki_document": self.page["Hostel Rules"]})
+		page_text = wiki_tools._read_wiki_page({"wiki_document": self.page["Hostel Rules"]})
 		self.assertIn("Tags: ", page_text)
 		self.assertIn(hostel_life, page_text)
 
-		# list_tags includes page counts and per-document breakdown.
-		listed = tag_tools._list_tags(self.ctx, {})
-		self.assertIn(hostel_life, listed)
-		self.assertIn(campus_policy, listed)
-		self.assertIn("Fees", listed)
+		listed = tag_tools._list_tags({"source_document": self.sd.name})
+		self.assertRegex(listed, rf"{hostel_life} `\w+` \(2 pages\)")
+		self.assertIn(f"- Fees `{self.page['Fees']}`: (untagged)", listed)
 
-		# rename_tag works by label.
-		renamed = tag_tools._rename_tag(self.ctx, {"tag": hostel_life, "new_label": residence})
-		self.assertIn(f"Renamed tag '{hostel_life}' to '{residence}'", renamed)
+		tagged = tag_tools._list_tags({"tag": hostel_life})
+		self.assertIn("- Hostel Rules", tagged)
+		self.assertNotIn("- Fees", tagged)
 
-		# merge_tags waits for confirmation in AgentRunner, then creates target if new & emits tags layer.
-		merge_args = json.dumps({"sources": [residence, campus_policy], "into": student_life})
-		events = self._run_agent(
-			[[_tool_chunk(0, "c1", "merge_tags", merge_args)], [_text_chunk("Please confirm.")]]
-		)
-		self.assertTrue(any(ev.startswith("wikify_agent_confirm") for ev, _ in events))
-		self.assertIsNotNone(categories.find_value(categories.TAGS_FILTER, residence))
+		# One text instead of a list is one tag, not one per letter.
+		residence = self._tag_label("Residence")
+		tag_tools._edit_page_tags({"wiki_documents": self.page["Fees"], "replace": residence})
+		self.assertIn(f"Tags: {residence}", wiki_tools._read_wiki_page({"wiki_document": self.page["Fees"]}))
 
-		events = self._run_agent(
-			[[_tool_chunk(0, "c2", "merge_tags", merge_args)], [_text_chunk("Merged.")]],
-			approved=["merge_tags"],
-		)
-		self.assertIsNone(categories.find_value(categories.TAGS_FILTER, residence))
-		self.assertIsNone(categories.find_value(categories.TAGS_FILTER, campus_policy))
-		student_life_id = categories.find_value(categories.TAGS_FILTER, student_life)
-		self.assertIsNotNone(student_life_id)
-		(mutation,) = [payload for ev, payload in events if ev == "wikify_agent_mutation"]
-		self.assertIn("tags", mutation["layers"])
+	def test_agent_page_tags_refuse_a_document_filter(self):
+		department = categories_api.save_filter(values={"label": self._tag_label("Department")})
+		self.addCleanup(_cleanup.delete_filter, department)
+		with self.assertRaisesRegex(frappe.ValidationError, "set on documents, not on pages"):
+			tag_tools._edit_page_tags(
+				{"wiki_documents": [self.page["Fees"]], "filter": department, "replace": []}
+			)
 
-		# delete_tag removes it cleanly.
-		deleted = tag_tools._delete_tag(self.ctx, {"tag": student_life})
-		self.assertIn(f"Deleted tag '{student_life}'", deleted)
-		self.assertIsNone(categories.find_value(categories.TAGS_FILTER, student_life))
-
-	def test_agent_bulk_wiki_tools_and_multi_page_context(self):
-		resolved = resolve_attachments(
-			[
-				{"type": "wiki_page", "name": self.page["Hostel Rules"]},
-				{"type": "wiki_page", "name": self.page["Library Policy"]},
-			]
-		)
-		self.assertIn("## Selected wiki pages (2)", resolved.block)
-		self.assertIn(self.page["Hostel Rules"], resolved.block)
-		self.assertIn(self.page["Library Policy"], resolved.block)
-
+	def test_agent_bulk_wiki_tools(self):
 		out = wiki_tools._bulk_edit_wiki_pages(
-			self.ctx,
 			{
 				"wiki_documents": [self.page["Hostel Rules"], self.page["Library Policy"]],
 				"find": "ACME",

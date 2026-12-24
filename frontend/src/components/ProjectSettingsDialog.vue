@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { Button, Dialog, ErrorMessage, FormControl, toast, useCall, useDoc } from "frappe-ui";
 import ProjectDefaultFields from "@/components/categories/ProjectDefaultFields.vue";
+import { useAgentChanges } from "@/data/agentChanges";
 import { projectFilters, sameValues, useCategoryFilters } from "@/data/categoryFilters";
 import { canDeleteProject } from "@/data/permissions";
 import { confirmDeleteProject } from "@/utils/deleteDocument";
@@ -24,16 +25,12 @@ const savedDefaults = useCall({
 	params: { doctype: "Wikify Project", name: props.name },
 });
 
-// Model override picker — blank means "use the site default" (Wikify Settings → built-in).
-const agentModels = useCall({
-	url: "/api/v2/method/wikify.api.agent.get_agent_models",
-	method: "GET",
-	immediate: true,
+// Save sends the whole form, so a stale copy would undo what the assistant changed.
+useAgentChanges(() => {
+	if (open.value) return;
+	project.reload();
+	savedDefaults.reload();
 });
-const modelOptions = computed(() => [
-	{ label: "Site default", value: "" },
-	...(agentModels.data || []).map((m) => ({ label: m, value: m })),
-]);
 
 // Local editable copy, seeded once the doc arrives (and re-seeded after a save reload).
 const form = ref(formValues({}));
@@ -44,7 +41,6 @@ function formValues(doc) {
 		project_name: doc.project_name || "",
 		description: doc.description || "",
 		context_prompt: doc.context_prompt || "",
-		agent_model: doc.agent_model || "",
 		archived: doc.status === "Archived",
 	};
 }
@@ -109,7 +105,6 @@ function submit() {
 		project_name: form.value.project_name,
 		description: form.value.description,
 		context_prompt: form.value.context_prompt,
-		agent_model: form.value.agent_model,
 		status: form.value.archived ? "Archived" : "Active",
 		defaults: changed,
 	});
@@ -140,19 +135,6 @@ function submit() {
 					<p class="mt-1.5 text-p-sm text-ink-gray-5">
 						Passed to every AI step (cleanup, re-parse, page planning) and the
 						assistant. Steer terminology, audience, and house style. Blank is fine.
-					</p>
-				</div>
-
-				<div>
-					<FormControl
-						v-model="form.agent_model"
-						label="Agent model"
-						type="select"
-						:options="modelOptions"
-					/>
-					<p class="mt-1.5 text-p-sm text-ink-gray-5">
-						Optional per-project override for the assistant model. "Site default" uses
-						the model set in Wikify Settings.
 					</p>
 				</div>
 

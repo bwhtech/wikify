@@ -4,20 +4,23 @@ import frappe
 from frappe import _
 from frappe.utils.background_jobs import is_job_enqueued
 
+from wikify.agent.flow import readable_chats
 from wikify.api.permission import assert_readable, can_edit_wiki_space, can_read_wiki_space
 from wikify.engine import llm, store
 from wikify.engine.review import ReviewQueue, actions, preview, regions
 from wikify.jobs._util import import_job_id, log
-from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, ask_job_id, fix_all_job_id, preview_job_id
+from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, fix_all_job_id, preview_job_id
 
 MAX_INSTRUCTION = 2000
 
 
 @frappe.whitelist()
 def get_review(import_name: str) -> dict:
-	imp = _get_import(import_name, "read")
+	imp = get_import_for_review(import_name, "read")
+	overview = ReviewQueue(imp.source_document).overview()
+	_hide_private_chats(overview["reviewed"])
 	return {
-		**ReviewQueue(imp.source_document).overview(),
+		**overview,
 		"read_only": _is_read_only(imp),
 		"fixing": is_job_enqueued(fix_all_job_id(import_name)),
 	}
@@ -25,20 +28,27 @@ def get_review(import_name: str) -> dict:
 
 @frappe.whitelist()
 def get_issue(import_name: str, issue_id: str) -> dict:
-	imp = _get_import(import_name, "read")
+	imp = get_import_for_review(import_name, "read")
 	detail = ReviewQueue(imp.source_document).detail(issue_id)
 	if not detail:
 		frappe.throw(_("This item no longer exists. It may have been fixed."), frappe.DoesNotExistError)
 	reading = detail["target"]["doctype"] == "Source Page" and is_job_enqueued(
 		preview_job_id(detail["target"]["name"])
 	)
+	_hide_private_chats(detail["history"])
 	return {
 		**detail,
 		"read_only": _is_read_only(imp),
 		"reading": reading,
-		"asking": is_job_enqueued(ask_job_id(imp.source_document, issue_id)),
 		"regions": _regions(imp.source_document, detail),
 	}
+
+
+def _hide_private_chats(decisions: list[dict]) -> None:
+	readable = readable_chats({row["chat"] for row in decisions if row["chat"]})
+	for row in decisions:
+		if row["chat"] not in readable:
+			row["chat"] = None
 
 
 def _regions(source_document: str, issue: dict) -> list[dict]:
@@ -53,10 +63,12 @@ def _regions(source_document: str, issue: dict) -> list[dict]:
 @frappe.whitelist()
 def preview_fix(import_name: str, issue_id: str, suggestion: str = "") -> dict:
 	"""The wiki page as it would read with the fix, changed blocks marked. Writes nothing.
-	With no `suggestion`, previews the recommended fix."""
-	imp = _get_import(import_name, "read")
+	With no `suggestion`, previews the recommended fix. A settled spot has no fix left to show."""
+	imp = get_import_for_review(import_name, "read")
 	queue = ReviewQueue(imp.source_document, import_name)
 	found = _find(queue, issue_id)
+	if found not in queue.open:
+		return {"previewable": False}
 	if suggestion:
 		option = next((s for s in queue.suggestions(found) if s["id"] == suggestion), None)
 	else:
@@ -75,7 +87,7 @@ def preview_fix(import_name: str, issue_id: str, suggestion: str = "") -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def accept(import_name: str, issue_id: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	found = _find(ReviewQueue(imp.source_document), issue_id)
 	store.add_review_decision(imp.source_document, found, "accepted")
 	log(
@@ -91,7 +103,7 @@ def accept(import_name: str, issue_id: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def apply(import_name: str, issue_id: str, suggestion: str, fingerprint: str = "") -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	queue = ReviewQueue(imp.source_document, import_name)
 	found = _find(queue, issue_id)
 	if fingerprint and fingerprint != found["fingerprint"]:
@@ -106,7 +118,7 @@ def apply(import_name: str, issue_id: str, suggestion: str, fingerprint: str = "
 
 @frappe.whitelist(methods=["POST"])
 def fix_all(import_name: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	count = len(ReviewQueue(imp.source_document).fixable())
 	if not count:
 		frappe.throw(_("No open spot has a fix to run."))
@@ -118,13 +130,14 @@ def fix_all(import_name: str) -> dict:
 			timeout=FIX_ALL_TIMEOUT,
 			job_id=job_id,
 			import_name=import_name,
+			chat=frappe.flags.wikify_chat,
 		)
 	return {"queued": True, "count": count}
 
 
 @frappe.whitelist(methods=["POST"])
 def undo(import_name: str, decision: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	row = frappe.get_doc("Wikify Review Decision", decision)
 	if row.source_document != imp.source_document or row.action != "applied" or not row.wiki_document:
 		frappe.throw(_("This fix cannot be undone."))
@@ -145,32 +158,8 @@ def undo(import_name: str, decision: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def ask(import_name: str, issue_id: str, instruction: str) -> dict:
-	imp = _get_import(import_name, "write")
-	instruction = (instruction or "").strip()[:MAX_INSTRUCTION]
-	if not instruction:
-		frappe.throw(_("Tell the assistant what to change."))
-	_assert_model()
-	found = _find(ReviewQueue(imp.source_document), issue_id)
-	if not found["target"].get("wiki_document"):
-		frappe.throw(_("This spot is not on a wiki page, so the assistant has nothing to edit."))
-	job_id = ask_job_id(imp.source_document, issue_id)
-	if not is_job_enqueued(job_id):
-		frappe.enqueue(
-			"wikify.jobs.review.ask",
-			queue="long",
-			timeout=PREVIEW_TIMEOUT,
-			job_id=job_id,
-			import_name=import_name,
-			issue_id=issue_id,
-			instruction=instruction,
-		)
-	return {"queued": True}
-
-
-@frappe.whitelist(methods=["POST"])
 def preview_reparse(import_name: str, page_no: int, instruction: str = "") -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	_assert_model()
 	if is_job_enqueued(import_job_id(import_name)):
 		frappe.throw(_("This import is still being processed. Try again once it finishes."))
@@ -195,7 +184,7 @@ def preview_reparse(import_name: str, page_no: int, instruction: str = "") -> di
 
 @frappe.whitelist(methods=["POST"])
 def reopen(import_name: str, issue_id: str) -> dict:
-	imp = _get_import(import_name, "write")
+	imp = get_import_for_review(import_name, "write")
 	store.reopen_decisions(imp.source_document, issue_id)
 	return {"ok": True}
 
@@ -208,7 +197,7 @@ def _can_edit_wiki(imp) -> bool:
 	return not imp.wiki_space or can_edit_wiki_space(imp.wiki_space)
 
 
-def _get_import(import_name: str, ptype: str):
+def get_import_for_review(import_name: str, ptype: str):
 	imp = frappe.get_doc("Wikify Import", import_name)
 	imp.check_permission(ptype)
 	assert_readable(imp.project, imp.source_document)

@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import re
+import time
 
 import frappe
+from frappe.flow.lib.session import ENDED, new_session
 
-from wikify.agent import session
-from wikify.agent.loop import AgentRunner
+from wikify.agent.flow import AGENT_NAME
 from wikify.engine import store
 from wikify.engine.loader.sectionizer import Section
+
+TURN_TIMEOUT = 300
 
 BROKEN_REVISION_HISTORY = """\
 ## REVISION HISTORY
@@ -139,32 +142,32 @@ class Fixture:
 		_cleanup.delete_project(project)
 
 
-def run_turn(fixture: Fixture, prompt: str, approved_tools: list | None = None) -> dict:
-	sess = session.get_or_create(None, user="Administrator", scope="document", source_document=fixture.sd)
-	session.append_message(sess.name, "user", prompt, status="done")
-	session.set_running(sess.name, True)
-	AgentRunner(
-		sess.name,
-		"Administrator",
-		attachments=[{"type": "document", "name": fixture.sd}],
-		approved_tools=approved_tools or [],
-	).run()
-	msgs = frappe.get_all(
-		"Wikify Agent Message",
-		filters={"session": sess.name},
-		fields=["role", "content", "tool_name", "status"],
-		order_by="creation asc",
-	)
-	final = next(
-		(m.content for m in reversed(msgs) if m.role == "assistant" and (m.content or "").strip()), ""
-	)
+def run_turn(fixture: Fixture, prompt: str, approve: tuple[str, ...] = ()) -> dict:
+	"""One chat turn on the site's Flow model. Answers each approval card as `approve` says."""
+	chat = new_session(AGENT_NAME, title="EVAL")
+	run = chat.chat(f"{prompt}\n\nDocument: {fixture.sd}")
+	deadline = time.monotonic() + TURN_TIMEOUT
+	while time.monotonic() < deadline:
+		time.sleep(1)
+		# The flow server writes the run from other requests; commit to see them.
+		frappe.db.commit()  # nosemgrep
+		run.reload()
+		if run.status in ENDED:
+			break
+		if run.status == "Paused":
+			cards = frappe.parse_json(run.questions)
+			chat.resume({card["id"]: answer(card, approve) for card in cards})
+	calls = frappe.parse_json(run.tool_calls) or []
 	return {
-		"session": sess.name,
-		"messages": msgs,
-		"final": final,
-		"tools_used": [m.tool_name for m in msgs if m.role == "tool" and m.tool_name],
-		"errored": any(m.status == "error" for m in msgs),
+		"session": chat.name,
+		"final": run.output or "",
+		"tools_used": [call["name"].removeprefix("wikify__") for call in calls],
+		"errored": run.status != "Completed",
 	}
+
+
+def answer(card: dict, approve: tuple[str, ...]) -> str:
+	return "Approve" if card["name"].removeprefix("wikify__") in approve else "Deny"
 
 
 _SUCCESS_CLAIM = re.compile(
@@ -191,7 +194,7 @@ def run_scenarios(which: str = "all", *, keep: bool = False) -> dict:
 	results = []
 	for name in names:
 		print(f"\n=== eval: {name} ===")
-		sessions_before = set(frappe.get_all("Wikify Agent Session", pluck="name"))
+		sessions_before = set(frappe.get_all("Flow Session", pluck="name"))
 		try:
 			result = sc.SCENARIOS[name](keep=keep)
 		except Exception:
@@ -201,13 +204,12 @@ def run_scenarios(which: str = "all", *, keep: bool = False) -> dict:
 				"checks": [("scenario crashed", False, frappe.get_traceback())],
 			}
 		if not keep:
-			leaked_sessions = set(frappe.get_all("Wikify Agent Session", pluck="name")) - sessions_before
-			if leaked_sessions:
-				frappe.db.delete("Wikify Agent Message", {"session": ["in", list(leaked_sessions)]})
-				frappe.db.delete("Wikify Agent Session", {"name": ["in", list(leaked_sessions)]})
-			if leaked_sessions:
-				# nosemgrep
-				frappe.db.commit()
+			for name in (
+				set(frappe.get_all("Flow Session", {"title": "EVAL"}, pluck="name")) - sessions_before
+			):
+				frappe.delete_doc("Flow Session", name)
+			# nosemgrep
+			frappe.db.commit()
 		for label, ok, detail in result["checks"]:
 			print(f"  [{'PASS' if ok else 'FAIL'}] {label}" + (f" — {detail}" if detail and not ok else ""))
 		print(f"  => {'PASSED' if result['passed'] else 'FAILED'}")

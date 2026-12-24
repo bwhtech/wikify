@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
 	Badge,
@@ -17,15 +17,11 @@ import AppPageHeader from "@/components/AppPageHeader.vue";
 import ProjectDefaultFields from "@/components/categories/ProjectDefaultFields.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
-import { clear as clearAgentContext } from "@/data/agentContext";
 import { projectFilters, useCategoryFilters } from "@/data/categoryFilters";
 import { canCreateProject } from "@/data/permissions";
 
 const router = useRouter();
 const isMobile = useIsMobile();
-
-// Global landing — the agent opens with no default attachment here.
-onMounted(clearAgentContext);
 
 const search = ref("");
 

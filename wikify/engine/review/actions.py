@@ -7,7 +7,6 @@ import frappe
 from frappe import _
 
 from wikify.engine import store
-from wikify.engine.review import assist
 
 
 def apply_and_record(queue, issue: dict, suggestion_id: str) -> dict:
@@ -50,7 +49,6 @@ def write(queue, issue: dict, option: dict) -> dict:
 	if after == before:
 		frappe.throw(_("This fix would not change the wiki page."))
 	after = store.set_wiki_content(section.wiki_document, after)
-	assist.clear_proposal(queue.source_document, issue["id"])
 	return {
 		"outcome": option["outcome"],
 		"instruction": option["instruction"],

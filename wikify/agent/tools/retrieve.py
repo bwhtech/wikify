@@ -1,38 +1,52 @@
 from __future__ import annotations
 
+import frappe
 from frappe import _
 
-from wikify.agent.context import Ctx
 from wikify.agent.registry import Tool
+from wikify.agent.tools.lookup import find_document, find_project
 from wikify.rag import search as rag_search
 
 EXCERPT_LIMIT = 700
 
 
 def format_hits(hits: list[dict], mode: str) -> str:
+	pages = dict(
+		frappe.get_all(
+			"Source Section",
+			filters={"name": ["in", [hit["section"] for hit in hits]], "wiki_document": ["is", "set"]},
+			fields=["name", "wiki_document"],
+			as_list=True,
+		)
+	)
 	lines = [f"{len(hits)} result(s) ({mode}):"]
 	for position, hit in enumerate(hits, start=1):
 		lines.append(
 			f"\n[{position}] {rag_search.crumb(hit)} [{rag_search.page_label(hit)}] "
-			f"`{hit['section']}` score={hit['score']:.4f}"
+			+ (f"wiki page `{pages[hit['section']]}`" if hit["section"] in pages else "no wiki page")
 		)
 		text = hit.get("text") or ""
 		lines.append(text if len(text) <= EXCERPT_LIMIT else text[:EXCERPT_LIMIT] + "…")
 	return "\n".join(lines)
 
 
-def semantic_search(ctx: Ctx, args: dict) -> str:
+def semantic_search(tool_args: dict) -> str:
 	from wikify.api.rag import search
 
-	query = (args.get("query") or "").strip()
+	query = (tool_args.get("query") or "").strip()
 	if not query:
 		return _("Provide a `query` to search for.")
+	project = tool_args.get("project") and find_project(tool_args.get("project"))
+	if tool_args.get("project") and not project:
+		return _("Project '{0}' not found. Pass the project id that current_view shows.").format(
+			tool_args["project"]
+		)
 	result = search(
 		query,
-		project=ctx.default_project(args.get("project")),
-		source_document=ctx.default_document(args.get("source_document")),
-		limit=args.get("limit") or 8,
-		mode=args.get("mode") or "hybrid",
+		project=project and project.name,
+		source_document=tool_args.get("source_document") and find_document(tool_args.get("source_document")),
+		limit=tool_args.get("limit") or 8,
+		mode=tool_args.get("mode") or "hybrid",
 	)
 	hits = result["hits"]
 	if not hits:
@@ -43,12 +57,12 @@ def semantic_search(ctx: Ctx, args: dict) -> str:
 TOOLS = [
 	Tool(
 		name="semantic_search",
-		side="server",
 		# nosemgrep
 		description=(
-			"Search the indexed wiki content by meaning and by keyword, returning ranked "
-			"excerpts with their section ids — follow up with read_wiki_page to read a hit in "
-			"full, then search again. Defaults to the attached project/document."
+			"Search all documents by meaning and by keyword, returning ranked excerpts with their "
+			"wiki page ids. The excerpts are the text as imported from the PDF, without later wiki "
+			"edits, so read a hit with read_wiki_page before you quote it. Pass the project or "
+			"document the user is in to stay inside it."
 		),
 		parameters={
 			"type": "object",

@@ -5,6 +5,10 @@
 @tailwind utilities;
 
 @layer base {
+  [data-theme='dark'] {
+    color-scheme: dark;
+  }
+
   html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;

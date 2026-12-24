@@ -10,14 +10,13 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from wikify import categories
-from wikify.agent.context import Ctx, resolve_attachments
-from wikify.agent.loop import AgentRunner
-from wikify.agent.registry import build_registry_for_user
+from wikify.agent.context import describe_view
+from wikify.agent.registry import build_default_registry, is_allowed
+from wikify.agent.tools import documents as document_tools
+from wikify.agent.tools import filters as filter_tools
 from wikify.agent.tools import project as project_tools
-from wikify.agent.tools import tags as tag_tools
 from wikify.agent.tools import wiki as wiki_tools
 from wikify.api import activity as activity_api
-from wikify.api import agent as agent_api
 from wikify.api import categories as categories_api
 from wikify.api import graph as graph_api
 from wikify.api import home as home_api
@@ -47,12 +46,15 @@ def _make_role_user(prefix: str, *roles: str) -> str:
 	return user.name
 
 
+def refused_tools() -> set[str]:
+	return {tool.name for tool in build_default_registry().values() if not is_allowed(tool)}
+
+
 class TestWikifyRoles(IntegrationTestCase):
 	def setUp(self):
 		ensure_roles()
 		categories.seed_tags_filter()
 		self.addCleanup(frappe.set_user, "Administrator")
-		_cleanup.register_session_sweep(self)
 
 		self.admin_user = _make_role_user("wikify-admin", WIKIFY_ADMIN)
 		self.manager_user = _make_role_user("wikify-manager", WIKIFY_MANAGER)
@@ -123,12 +125,7 @@ class TestWikifyRoles(IntegrationTestCase):
 		self.tag_name, _ = categories.ensure_value(
 			categories.TAGS_FILTER, f"RoleTag {frappe.generate_hash(length=6)}"
 		)
-		self.addCleanup(self._drop_tag, self.tag_name)
-
-	def _drop_tag(self, name: str) -> None:
-		if frappe.db.exists("Wikify Category", name):
-			frappe.db.delete("Wikify Category Link", {"category": name})
-			frappe.db.delete("Wikify Category", {"name": name})
+		self.addCleanup(_cleanup.delete_filter_value, self.tag_name)
 
 	# --- Role setup ----------------------------------------------------------------------
 
@@ -152,7 +149,8 @@ class TestWikifyRoles(IntegrationTestCase):
 		self.assertTrue(permission_api.has_app_permission())
 
 		boot = www_wikify.get_boot()
-		self.assertTrue(all(boot["permissions"].values()))
+		denied = {name for name, allowed in boot["permissions"].items() if not allowed}
+		self.assertEqual(denied, {"can_open_assistant", "can_use_assistant"})
 
 		# Project create, read, update, delete
 		proj_name = projects_api.create_project("Admin Project", description="Created by admin")
@@ -202,18 +200,14 @@ class TestWikifyRoles(IntegrationTestCase):
 			self.page["Group A"],
 		)
 
-		# Agent registry has mutating tools and admin tag tools work
-		reg = build_registry_for_user(self.admin_user)
-		self.assertIn("edit_wiki_page", reg)
-		self.assertIn("create_tag", reg)
-		self.assertIn("save_project_rule", reg)
-
-		ctx = Ctx(session="admin-s", user=self.admin_user, project=self.project, source_document=self.sd.name)
+		self.assertEqual(refused_tools(), set())
 		new_tag_label = f"AdminAgentTag {frappe.generate_hash(length=5)}"
-		out = tag_tools._create_tag(ctx, {"label": new_tag_label})
-		self.assertIn("Created tag", out)
+		out = filter_tools._create_filter_values(
+			{"filter": categories.TAGS_FILTER, "values": [new_tag_label]}
+		)
+		self.assertIn("Created", out)
 		created_id = categories.find_value(categories.TAGS_FILTER, new_tag_label)
-		self.addCleanup(self._drop_tag, created_id)
+		self.addCleanup(_cleanup.delete_filter_value, created_id)
 
 	def test_wikify_admin_can_publish_and_delete_import(self):
 		frappe.set_user(self.admin_user)
@@ -221,13 +215,6 @@ class TestWikifyRoles(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Wikify Import", self.imp.name, "status"), "Published")
 		frappe.delete_doc("Wikify Import", self.imp.name)
 		self.assertFalse(frappe.db.exists("Wikify Import", self.imp.name))
-
-	def test_a_chat_outlives_its_project(self):
-		project = make_project("Chat Roles Test")
-		frappe.set_user(self.admin_user)
-		session = agent_api.new_session(scope="project", project=project)["session_id"]
-		frappe.delete_doc("Wikify Project", project)
-		self.assertIsNone(frappe.db.get_value("Wikify Agent Session", session, "project"))
 
 	# --- Wikify Manager ------------------------------------------------------------------
 
@@ -237,7 +224,16 @@ class TestWikifyRoles(IntegrationTestCase):
 
 		permissions = www_wikify.get_boot()["permissions"]
 		denied = {name for name, allowed in permissions.items() if not allowed}
-		self.assertEqual(denied, {"can_delete_project", "can_delete_import", "can_manage_model_key"})
+		self.assertEqual(
+			denied,
+			{
+				"can_delete_project",
+				"can_delete_import",
+				"can_manage_model_key",
+				"can_open_assistant",
+				"can_use_assistant",
+			},
+		)
 
 		project = projects_api.create_project("Manager Project")
 		self.addCleanup(_cleanup.delete_project, project)
@@ -251,6 +247,7 @@ class TestWikifyRoles(IntegrationTestCase):
 				"pdf": make_file("roles.pdf"),
 			}
 		).insert()
+		self.addCleanup(_cleanup.delete_import, document.name)
 		document.import_title = "Renamed by manager"
 		document.save()
 
@@ -299,12 +296,11 @@ class TestWikifyRoles(IntegrationTestCase):
 		categories_api.remove(self.tag_name)
 		self.assertFalse(frappe.db.exists("Wikify Category", self.tag_name))
 
-		registry = build_registry_for_user(self.manager_user)
-		self.assertEqual(set(registry), set(build_registry_for_user(self.admin_user)))
-		ctx = Ctx(session="s", user=self.manager_user, project=self.project, source_document=self.sd.name)
+		self.assertEqual(refused_tools(), set())
 		label = f"ManagerTag {frappe.generate_hash(length=5)}"
-		self.assertIn("Created tag", tag_tools._create_tag(ctx, {"label": label}))
-		self.addCleanup(self._drop_tag, categories.find_value(categories.TAGS_FILTER, label))
+		out = filter_tools._create_filter_values({"filter": categories.TAGS_FILTER, "values": [label]})
+		self.assertIn("Created", out)
+		self.addCleanup(_cleanup.delete_filter_value, categories.find_value(categories.TAGS_FILTER, label))
 
 	def test_wikify_manager_cannot_delete_projects_or_documents(self):
 		empty_project = make_project("Empty Roles Test")
@@ -357,26 +353,6 @@ class TestWikifyRoles(IntegrationTestCase):
 			self.assertFalse(frappe.has_permission(doctype, "write"), doctype)
 			self.assertFalse(frappe.has_permission(doctype, "create"), doctype)
 
-	def test_only_the_assistant_writes_chats(self):
-		"""A planted message would reach the model as the words of the chat's owner."""
-		with self.set_user(self.admin_user):
-			session = agent_api.new_session()["session_id"]
-		for user in (self.manager_user, self.readonly_user):
-			frappe.set_user(user)
-			for values in (
-				{"doctype": "Wikify Agent Message", "session": session, "role": "user", "content": "Planted"},
-				{"doctype": "Wikify Agent Session", "user": self.admin_user, "title": "Forged"},
-			):
-				with self.subTest(user=user, values=values), self.assertRaises(frappe.PermissionError):
-					frappe.get_doc(values).insert()
-
-	def test_wikify_manager_cannot_read_chats_of_other_users(self):
-		frappe.set_user(self.readonly_user)
-		session = agent_api.new_session()["session_id"]
-		frappe.set_user(self.manager_user)
-		with self.assertRaises(frappe.PermissionError):
-			agent_api.get_session(session)
-
 	# --- Wikify User (read-only) ---------------------------------------------------------
 
 	def test_wikify_user_can_read_and_query_everything(self):
@@ -416,14 +392,6 @@ class TestWikifyRoles(IntegrationTestCase):
 		self.assertIsInstance(wiki_api.get_space_tags(self.space), dict)
 		self.assertTrue(wiki_api.get_wiki_tree(self.space)["children"])
 		self.assertTrue(wiki_api.get_space_route(self.space))
-
-		# Can create and manage own agent chat sessions for querying
-		created = agent_api.new_session(scope="project", project=self.project)
-		sess_id = created["session_id"]
-		self.assertEqual(agent_api.get_session(sess_id)["session"]["name"], sess_id)
-		agent_api.rename_session(sess_id, "My Query")
-		agent_api.archive_session(sess_id)
-		self.assertTrue(agent_api.get_agent_models())
 
 	def test_wikify_user_cannot_create_update_curate_or_delete_records(self):
 		frappe.set_user(self.readonly_user)
@@ -492,37 +460,29 @@ class TestWikifyRoles(IntegrationTestCase):
 		with self.assertRaises(frappe.PermissionError):
 			rag_api.reindex(self.project)
 
-	def test_wikify_user_agent_is_strictly_read_only(self):
+	def test_the_tools_refuse_a_wikify_user_on_their_own(self):
+		"""Flow's callback refuses first. This is the check behind it."""
 		frappe.set_user(self.readonly_user)
-
-		reg = build_registry_for_user(self.readonly_user)
-		self.assertFalse(any(tool.mutates for tool in reg.values()))
-		self.assertIn("read_wiki_tree", reg)
-		self.assertIn("read_wiki_page", reg)
-		self.assertIn("semantic_search", reg)
-		self.assertIn("list_tags", reg)
-		self.assertNotIn("edit_wiki_page", reg)
-		self.assertNotIn("delete_wiki_page", reg)
-		self.assertNotIn("create_tag", reg)
-		self.assertNotIn("save_project_rule", reg)
-
-		sess_id = agent_api.new_session(scope="document", source_document=self.sd.name)["session_id"]
-		runner = AgentRunner(sess_id, self.readonly_user)
-		self.assertTrue(runner.read_only)
-
-		# Direct calls to mutating tool handlers still refuse cleanly.
-		ctx = Ctx(
-			session=sess_id, user=self.readonly_user, project=self.project, source_document=self.sd.name
-		)
+		mutating = {tool.name for tool in build_default_registry().values() if tool.mutates}
+		self.assertEqual(refused_tools(), mutating)
 		self.assertIn(
 			"cannot change",
 			wiki_tools._edit_wiki_page(
-				ctx, {"wiki_document": self.page["Overview"], "find": "ACME", "replace": "X"}
+				{"wiki_document": self.page["Overview"], "find": "ACME", "replace": "X"}
 			),
 		)
-		self.assertIn("Only a Wikify Admin", tag_tools._create_tag(ctx, {"label": "Nope"}))
+		with self.assertRaises(frappe.PermissionError):
+			filter_tools._create_filter_values({"filter": categories.TAGS_FILTER, "values": ["Nope"]})
+		with self.assertRaises(frappe.PermissionError):
+			document_tools._edit_document_values(
+				{"documents": [self.sd.name], "filter": "Department", "replace": []}
+			)
+		with self.assertRaises(frappe.PermissionError):
+			document_tools._edit_project_defaults(
+				{"project": self.project, "filter": "Department", "replace": []}
+			)
 		self.assertIn(
-			"permission", project_tools.save_project_rule(ctx, {"project": self.project, "rule": "Nope."})
+			"permission", project_tools.save_project_rule({"project": self.project, "rule": "Nope."})
 		)
 		# Nothing was modified.
 		self.assertIn("ACME", frappe.db.get_value("Wiki Document", self.page["Overview"], "content"))
@@ -537,13 +497,9 @@ class TestWikifyRoles(IntegrationTestCase):
 			wiki_api.render_wiki_page(self.page["Overview"])
 		with self.assertRaises(frappe.PermissionError):
 			wiki_api.get_wiki_tree(self.space)
-		ctx = Ctx(session="s", user=self.readonly_user, project=self.project, source_document=self.sd.name)
-		self.assertIn(
-			"not allowed", wiki_tools._read_wiki_page(ctx, {"wiki_document": self.page["Overview"]})
-		)
-		self.assertIn("not allowed", wiki_tools._read_wiki_tree(ctx, {}))
-		document = {"type": "document", "name": self.sd.name}
-		self.assertNotIn(self.page["Overview"], resolve_attachments([document]).block)
+		self.assertIn("not allowed", wiki_tools._read_wiki_page({"wiki_document": self.page["Overview"]}))
+		self.assertIn("not allowed", wiki_tools._read_wiki_tree({"source_document": self.sd.name}))
+		self.assertNotIn("ACME", describe_view(document=self.sd.name, wiki_page=self.page["Overview"]))
 		found = {
 			"title": "Broken table",
 			"reason": "Lint",
@@ -551,8 +507,7 @@ class TestWikifyRoles(IntegrationTestCase):
 			"target": {"wiki_document": self.page["Overview"]},
 		}
 		with patch("wikify.engine.review.queue.ReviewQueue.find", return_value=found):
-			block = resolve_attachments([document, {"type": "spot", "name": "lint:x"}]).block
-		self.assertNotIn("ACME", block)
+			self.assertNotIn("ACME", describe_view(document=self.sd.name, spot="lint:x"))
 
 		frappe.set_user(self.manager_user)
 		with self.assertRaises(frappe.PermissionError):
@@ -600,21 +555,3 @@ class TestWikifyRoles(IntegrationTestCase):
 			graph_api.get_project_graph(self.project)
 		with self.assertRaises(frappe.PermissionError):
 			graph_api.get_document_graph(self.sd.name)
-		with self.assertRaises(frappe.PermissionError):
-			agent_api.list_sessions()
-		with self.assertRaises(frappe.PermissionError):
-			agent_api.new_session()
-		with self.assertRaises(frappe.PermissionError):
-			agent_api.rename_session("any", "Title")
-		with self.assertRaises(frappe.PermissionError):
-			agent_api.archive_session("any")
-
-		# Also verify another user cannot read/cancel an existing session.
-		frappe.set_user(self.readonly_user)
-		user_sess = agent_api.new_session()["session_id"]
-		frappe.set_user(self.outsider_user)
-		with patch("wikify.api.agent.assert_app_permission"):
-			with self.assertRaises(frappe.PermissionError):
-				agent_api.get_session(user_sess)
-			with self.assertRaises(frappe.PermissionError):
-				agent_api.cancel(user_sess)

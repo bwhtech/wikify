@@ -2,56 +2,53 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
 
 import frappe
 
-from wikify.agent.context import Ctx
 from wikify.roles import can_manage_wikify
 
-MANAGER_ONLY_TOOLS = frozenset({"create_tag", "rename_tag", "merge_tags", "delete_tag"})
+MANAGER_ONLY_TOOLS = frozenset(
+	{
+		"create_filter",
+		"edit_filter",
+		"delete_filter",
+		"create_filter_values",
+		"rename_filter_value",
+		"merge_filter_values",
+		"delete_filter_value",
+	}
+)
+PROJECT_TOOLS = frozenset({"save_project_rule", "edit_project_defaults"})
 
 
 @dataclass
 class Tool:
 	name: str
-	side: Literal["server", "terminal"]
 	description: str
 	parameters: dict
-	handler: Callable[[Ctx, dict], str]
-	confirm: bool = False
+	handler: Callable[[dict], str]
+	confirm: bool | Callable[[dict], bool] = False
 	confirm_summary: Callable[[dict], str] | None = None
 	mutates: bool = False
+	# Flow stops waiting for a tool after two minutes unless it runs in the background.
+	background: bool | Callable[[dict], bool] = False
 
 
 def build_default_registry() -> dict[str, Tool]:
-	from wikify.agent.tools import converse, project, read, retrieve, tags, wiki
+	from wikify.agent.tools import documents, filters, project, read, retrieve, review, tags, wiki
 
 	registry: dict[str, Tool] = {}
-	for module in (read, retrieve, wiki, tags, project, converse):
+	for module in (read, retrieve, wiki, review, filters, documents, tags, project):
 		for tool in module.TOOLS:
 			registry[tool.name] = tool
 	return registry
 
 
-def build_registry_for_user(user: str | None = None) -> dict[str, Tool]:
-	"""Return only the tools the user is allowed to execute.
-
-	Admins and managers get every tool. Read-only users (such as Wikify User) receive only
-	non-mutating read/query tools so the assistant cannot attempt edits or deletions.
-	"""
-	registry = build_default_registry()
-	if can_manage_wikify(user):
-		return registry
-
-	can_write_document = frappe.has_permission("Wikify Import", "write", user=user)
-	can_write_project = frappe.has_permission("Wikify Project", "write", user=user)
-	return {
-		name: tool
-		for name, tool in registry.items()
-		if not tool.mutates
-		or (
-			name not in MANAGER_ONLY_TOOLS
-			and (can_write_project if name == "save_project_rule" else can_write_document)
-		)
-	}
+def is_allowed(tool: Tool) -> bool:
+	"""Whether the session user's role may run the tool. Anyone may run one that only reads."""
+	if not tool.mutates or can_manage_wikify():
+		return True
+	if tool.name in MANAGER_ONLY_TOOLS:
+		return False
+	doctype = "Wikify Project" if tool.name in PROJECT_TOOLS else "Wikify Import"
+	return bool(frappe.has_permission(doctype, "write"))

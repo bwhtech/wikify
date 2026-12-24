@@ -98,6 +98,8 @@ def log(
 	meta = {**(meta or {}), "event": event}
 	if frappe.flags.wikify_run:
 		meta["run"] = frappe.flags.wikify_run
+	if frappe.flags.wikify_chat:
+		meta["chat"] = frappe.flags.wikify_chat
 	seq = frappe.db.count("Import Log Entry", {"import": import_name})
 	entry = frappe.get_doc(
 		{
