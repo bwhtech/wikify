@@ -194,16 +194,13 @@ def _edit_page_tags(tool_args: dict) -> str:
 		if err:
 			return err
 
-	try:
-		res = categories_api.bulk_edit_page_tags(
-			filter=filter_name,
-			wiki_documents=wiki_docs,
-			add=add_ids if not has_replace else None,
-			remove=remove_ids if not has_replace else None,
-			replace=replace_ids,
-		)
-	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
-		return str(exc)
+	res = categories_api.bulk_edit_page_tags(
+		filter=filter_name,
+		wiki_documents=wiki_docs,
+		add=add_ids if not has_replace else None,
+		remove=remove_ids if not has_replace else None,
+		replace=replace_ids,
+	)
 
 	action_text = _format_tag_edit_summary(has_replace, replace_labels, add_labels, remove_labels)
 	skipped_note = (

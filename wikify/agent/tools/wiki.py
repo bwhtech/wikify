@@ -523,16 +523,13 @@ def _bulk_edit_wiki_pages(tool_args: dict) -> str:
 	if replace is None:
 		return _("Provide `replace` (may be empty to delete matched text).")
 	case_sensitive = tool_args.get("case_sensitive", True)
-	try:
-		res = wiki_api.bulk_find_replace(
-			wiki_documents=wiki_docs,
-			find=find,
-			replace=replace,
-			case_sensitive=bool(case_sensitive),
-			dry_run=False,
-		)
-	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
-		return str(exc)
+	res = wiki_api.bulk_find_replace(
+		wiki_documents=wiki_docs,
+		find=find,
+		replace=replace,
+		case_sensitive=bool(case_sensitive),
+		dry_run=False,
+	)
 	if not res["matched_pages"]:
 		return _("No occurrences of '{0}' found in the selected {1} page(s). Nothing changed.").format(
 			find, len(wiki_docs)
@@ -551,10 +548,7 @@ def _bulk_move_wiki_pages(tool_args: dict) -> str:
 	new_parent = tool_args.get("new_parent")
 	if not wiki_docs or not new_parent:
 		return _("Provide `wiki_documents` and `new_parent`.")
-	try:
-		res = wiki_api.bulk_move_pages(wiki_documents=wiki_docs, new_parent=new_parent)
-	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
-		return str(exc)
+	res = wiki_api.bulk_move_pages(wiki_documents=wiki_docs, new_parent=new_parent)
 	if wiki_api.is_top_level(new_parent):
 		return _("Moved {0} page(s) to the top level.").format(res["moved"])
 	return _("Moved {0} page(s) under '{1}'.").format(res["moved"], res["parent_title"])
@@ -567,10 +561,7 @@ def _bulk_delete_wiki_pages(tool_args: dict) -> str:
 	if not wiki_docs:
 		return _("Provide one or more wiki page ids in `wiki_documents`.")
 	links = links_to(wiki_docs)
-	try:
-		res = wiki_api.bulk_delete_pages(wiki_documents=wiki_docs)
-	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
-		return str(exc)
+	res = wiki_api.bulk_delete_pages(wiki_documents=wiki_docs)
 	return _("Deleted {0} page(s).").format(res["deleted"]) + links
 
 
