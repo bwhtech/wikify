@@ -155,6 +155,8 @@ function onListKeydown(event) {
 }
 
 function onWindowKeydown(event) {
+	// Flow's chat has its own use for this key.
+	if (event.defaultPrevented || event.target.closest?.("flow-launcher")) return;
 	if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && props.selectedId) {
 		event.preventDefault();
 		spotActions.value?.submit();

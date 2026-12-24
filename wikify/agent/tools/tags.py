@@ -142,16 +142,6 @@ def _resolve_tag_tokens(
 	return names, labels, None
 
 
-def _find_existing_tokens(filter_name: str, tokens: list[str]) -> tuple[list[str], list[str]]:
-	names: list[str] = []
-	labels: list[str] = []
-	for token in tokens:
-		if found := match_value(filter_name, token):
-			names.append(found.name)
-			labels.append(found.label)
-	return names, labels
-
-
 def _format_tag_edit_summary(
 	has_replace: bool,
 	replace_labels: list[str],
@@ -181,10 +171,14 @@ def _edit_page_tags(tool_args: dict) -> str:
 		return _("Provide at least one of `add`, `remove`, or `replace`.")
 
 	create_missing = bool(tool_args.get("create_missing", True))
+	if has_replace:
+		raw_add = raw_remove = []
+	remove_ids, remove_labels, err = _resolve_tag_tokens(filter_name, raw_remove, create_missing=False)
+	if err:
+		return err
 	add_ids, add_labels, err = _resolve_tag_tokens(filter_name, raw_add, create_missing=create_missing)
 	if err:
 		return err
-	remove_ids, remove_labels = _find_existing_tokens(filter_name, raw_remove)
 	replace_ids: list[str] | None = None
 	replace_labels: list[str] = []
 	if has_replace:
@@ -194,16 +188,13 @@ def _edit_page_tags(tool_args: dict) -> str:
 		if err:
 			return err
 
-	try:
-		res = categories_api.bulk_edit_page_tags(
-			filter=filter_name,
-			wiki_documents=wiki_docs,
-			add=add_ids if not has_replace else None,
-			remove=remove_ids if not has_replace else None,
-			replace=replace_ids,
-		)
-	except (frappe.PermissionError, frappe.ValidationError, frappe.DoesNotExistError) as exc:
-		return str(exc)
+	res = categories_api.bulk_edit_page_tags(
+		filter=filter_name,
+		wiki_documents=wiki_docs,
+		add=add_ids if not has_replace else None,
+		remove=remove_ids if not has_replace else None,
+		replace=replace_ids,
+	)
 
 	action_text = _format_tag_edit_summary(has_replace, replace_labels, add_labels, remove_labels)
 	skipped_note = (

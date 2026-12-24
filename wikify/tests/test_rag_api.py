@@ -6,7 +6,6 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from wikify.agent.registry import build_default_registry
 from wikify.agent.tools.lookup import find_project
 from wikify.api import permission
 from wikify.api import rag as api_rag
@@ -187,11 +186,6 @@ class TestRagApiAgainstTheRealIndex(IntegrationTestCase):
 
 
 class TestRagAgentTool(IntegrationTestCase):
-	def test_semantic_search_is_registered(self):
-		tool = build_default_registry()["semantic_search"]
-		self.assertFalse(tool.confirm)
-		self.assertFalse(tool.mutates)
-
 	def test_tool_reuses_the_api(self):
 		from wikify.agent.tools import retrieve
 

@@ -118,7 +118,8 @@ The assistant can do the work you would otherwise do by hand.
   project gives its new documents. It sets tags on wiki pages.
 - **Remember a rule.** It saves a rule to the project, and every later AI step follows it.
 - **Ask you first.** A delete, a merge, a project rule or a step that costs money shows a
-  card. Nothing runs until you approve.
+  card. Nothing runs until you approve. If you set the chat to **Auto-approve**, no card
+  shows and every step runs at once.
 
 A text edit goes to the review's **Done** list, and you can undo it there.
 

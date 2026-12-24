@@ -25,11 +25,21 @@ const savedDefaults = useCall({
 	params: { doctype: "Wikify Project", name: props.name },
 });
 
-// Save sends the whole form, so a stale copy would undo what the assistant changed.
-useAgentChanges(() => {
-	if (open.value) return;
+function reload() {
 	project.reload();
 	savedDefaults.reload();
+}
+
+// A reload while the dialog is open would drop what the user typed.
+let changedWhileOpen = false;
+useAgentChanges(() => {
+	if (open.value) changedWhileOpen = true;
+	else reload();
+});
+watch(open, (isOpen) => {
+	if (isOpen || !changedWhileOpen) return;
+	changedWhileOpen = false;
+	reload();
 });
 
 // Local editable copy, seeded once the doc arrives (and re-seeded after a save reload).
@@ -41,7 +51,7 @@ function formValues(doc) {
 		project_name: doc.project_name || "",
 		description: doc.description || "",
 		context_prompt: doc.context_prompt || "",
-		archived: doc.status === "Archived",
+		status: doc.status === "Archived" ? "Archived" : "Active",
 	};
 }
 
@@ -65,8 +75,7 @@ const save = useCall({
 	method: "POST",
 	immediate: false,
 	onSuccess() {
-		project.reload();
-		savedDefaults.reload();
+		reload();
 		open.value = false;
 		emit("saved");
 		toast.success("Project settings saved");
@@ -94,20 +103,17 @@ function confirmDelete() {
 
 function submit() {
 	if (!form.value.project_name.trim()) return;
-	const changed = changedDefaults();
-	const sameForm = JSON.stringify(form.value) === JSON.stringify(formValues(project.doc));
-	if (sameForm && !Object.keys(changed).length) {
+	const saved = formValues(project.doc);
+	// Only what the user changed, so Save keeps what the assistant changed meanwhile.
+	const changed = Object.fromEntries(
+		Object.entries(form.value).filter(([field, value]) => value !== saved[field])
+	);
+	const changedValues = changedDefaults();
+	if (!Object.keys(changed).length && !Object.keys(changedValues).length) {
 		open.value = false;
 		return;
 	}
-	save.submit({
-		name: props.name,
-		project_name: form.value.project_name,
-		description: form.value.description,
-		context_prompt: form.value.context_prompt,
-		status: form.value.archived ? "Archived" : "Active",
-		defaults: changed,
-	});
+	save.submit({ name: props.name, ...changed, defaults: changedValues });
 }
 </script>
 
@@ -160,9 +166,10 @@ function submit() {
 					class="flex items-center justify-between gap-3 border-t border-outline-gray-1 pt-5"
 				>
 					<FormControl
-						v-model="form.archived"
+						:model-value="form.status === 'Archived'"
 						label="Archive this project"
 						type="checkbox"
+						@update:model-value="form.status = $event ? 'Archived' : 'Active'"
 					/>
 					<Button
 						v-if="canDelete"

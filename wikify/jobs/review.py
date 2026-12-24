@@ -119,8 +119,11 @@ def fix_one(imp, issue_id: str) -> bool:
 def fix_with(imp, queue, found: dict, suggestion: str) -> dict:
 	"""Apply one suggestion and record it, re-reading the page first when that is the suggestion."""
 	from wikify.engine.review import ReviewQueue, actions
+	from wikify.engine.review.suggestions import alternative
 
 	if suggestion == "reparse":
+		if not any(s["id"] == suggestion for s in queue.suggestions(found)):
+			raise ValueError("Reading the page again is not offered for this spot.")
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
 			raise ValueError("The source PDF of this import is missing.")
@@ -135,7 +138,10 @@ def fix_with(imp, queue, found: dict, suggestion: str) -> dict:
 		queue = ReviewQueue(imp.source_document, imp.name)
 		found = queue.find(found["id"])
 		suggestion = "use_candidate"
-		if not any(s["id"] == suggestion for s in queue.suggestions(found)):
+		# When the new reading changes nothing, the version on offer is an older one.
+		version = alternative(queue.row(found))
+		offered = any(s["id"] == suggestion for s in queue.suggestions(found))
+		if not (offered and version["source"] == "preview"):
 			raise ValueError("The new reading did not give a version to use.")
 	return actions.apply_and_record(queue, found, suggestion)
 

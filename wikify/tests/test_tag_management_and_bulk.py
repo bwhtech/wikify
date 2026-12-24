@@ -2,6 +2,8 @@
 # For license information, please see license.txt
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import frappe
 from frappe.share import add as share
 from frappe.tests import IntegrationTestCase
@@ -210,6 +212,18 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 				wiki_documents=[self.page["Fees"]],
 				add=[t_hostel],
 			)
+
+	def test_a_bulk_replace_that_fails_commits_no_page(self):
+		targets = [self.page["Hostel Rules"], self.page["Library Policy"]]
+		saves = ["Univ", frappe.ValidationError("locked")]
+		with (
+			patch("wikify.engine.store.set_wiki_content", side_effect=saves) as save,
+			patch.object(frappe.db, "commit") as commit,
+			self.assertRaises(frappe.ValidationError),
+		):
+			wiki_api.bulk_find_replace(targets, find="ACME", replace="Univ")
+		self.assertEqual(save.call_count, 2)
+		commit.assert_not_called()
 
 	def test_bulk_find_replace_preview_apply_and_undo(self):
 		targets = [self.page["Hostel Rules"], self.page["Library Policy"], self.page["Fees"]]

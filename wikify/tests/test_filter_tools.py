@@ -176,6 +176,11 @@ class TestValueTools(FilterToolTestCase):
 		self.ok("merge_filter_values", args)
 		self.assertEqual(self.held(section, tags, SECTION), ["Leave"])
 
+	def test_a_tag_edit_that_fails_is_an_error(self):
+		topic = self.make_filter("Topic", [], level=categories.PAGE_LEVEL)
+		args = {"filter": topic, "wiki_documents": [self.page], "replace": ["Leave", "Holiday"]}
+		self.assertIn("one value", self.error("edit_page_tags", args))
+
 
 class TestDocumentValues(FilterToolTestCase):
 	def test_set_change_and_clear_a_documents_values(self):

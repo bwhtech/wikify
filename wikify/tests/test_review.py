@@ -8,7 +8,7 @@ from frappe.tests import IntegrationTestCase
 from wikify.api import review as review_api
 from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
-from wikify.engine.review import preview, rules
+from wikify.engine.review import ReviewQueue, preview, rules
 from wikify.engine.review.suggestions import alternative
 from wikify.jobs import review as review_job
 from wikify.tests import _cleanup
@@ -543,6 +543,23 @@ class TestFixAll(ReviewFixture):
 			self.run_fix_all()
 
 		self.assertIn("Read again.", self.wiki_content())
+
+	def test_a_reread_that_changes_nothing_does_not_use_another_stored_version(self):
+		in_use = frappe.db.get_value("Source Page", self.low, "canonical_markdown")
+		before = self.wiki_content()
+
+		def reread(*args, **kwargs):
+			frappe.db.set_value("Source Page", self.low, {"preview_markdown": in_use})
+
+		queue = ReviewQueue(self.sd.name, self.imp.name)
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.store.get_import_pdf_path", return_value="/tmp/r.pdf"),
+			patch.object(review_job, "reparse_page", side_effect=reread),
+			self.assertRaises(ValueError),
+		):
+			review_job.fix_with(self.imp, queue, queue.find(self.issue_id), "reparse")
+		self.assertEqual(self.wiki_content(), before)
 
 	def test_fix_all_skips_passing_baseline_only_pages_and_avoids_noop_use_candidate(self):
 		passing = frappe.db.get_value("Source Page", {"source_document": self.sd.name, "page_no": 1})

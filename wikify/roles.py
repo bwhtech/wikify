@@ -5,8 +5,8 @@
 Three product roles govern access to Wikify:
 
 - ``Wikify Admin``: full CRUD, curation, review, publishing, filters, and settings.
-- ``Wikify Manager``: everything an admin can do, except delete projects and documents, read
-  other people's chats, or see and change the OpenRouter key.
+- ``Wikify Manager``: everything an admin can do, except delete projects and documents, or see
+  and change the OpenRouter key.
 - ``Wikify User``: read-only access to projects, documents, wiki pages, search, and
   read-only assistant queries.
 

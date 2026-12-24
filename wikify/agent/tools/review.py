@@ -14,7 +14,11 @@ from wikify.jobs.review import fix_with
 
 LIST_LIMIT = 100
 RE_READ = "reparse"
-RE_READ_DETAIL = "Reads the PDF page again and writes the new reading to the wiki page. Slow, costs money, and asks the user first."
+RETRY_VISION = "retry_vision"
+PAID_FIX_DETAILS = {
+	RE_READ: "Reads the PDF page again and writes the new reading to the wiki page. Slow, costs money, and asks the user first.",
+	RETRY_VISION: "Reads every failed page again in the background. The wiki does not change. Costs money, and asks the user first.",
+}
 
 
 def describe_spot(queue: ReviewQueue, found: dict) -> str:
@@ -27,7 +31,7 @@ def describe_spot(queue: ReviewQueue, found: dict) -> str:
 	lines += ["Fixes on offer:"] if fixes else [_("No fix is on offer. Edit the wiki page instead.")]
 	for fix in fixes:
 		suggested = " (suggested)" if fix["recommended"] else ""
-		detail = RE_READ_DETAIL if fix["id"] == RE_READ else fix["detail"]
+		detail = PAID_FIX_DETAILS.get(fix["id"], fix["detail"])
 		lines.append(f"- `{fix['id']}`{suggested}: {fix['label']}. {detail}")
 	return "\n".join(lines)
 
@@ -113,7 +117,16 @@ def _re_reads(call: dict) -> bool:
 	return call.get("suggestion") == RE_READ
 
 
-def _re_read_summary(call: dict) -> str:
+def _costs_money(call: dict) -> bool:
+	return call.get("suggestion") in PAID_FIX_DETAILS
+
+
+def _paid_fix_summary(call: dict) -> str:
+	if call.get("suggestion") == RETRY_VISION:
+		return _(
+			"Read again, with the vision model, every PDF page where the vision pass failed. Runs in "
+			"the background and costs money for each page. The wiki does not change."
+		)
 	found = _queue(call).find(call.get("spot"))
 	if not (found and found["target"].get("wiki_document")):
 		return _("Read the PDF page again with the vision model. Takes 10 to 30 seconds and costs money.")
@@ -161,7 +174,8 @@ TOOLS = [
 		name="fix_review_spot",
 		description=(  # nosemgrep
 			"Apply one of the fixes on offer for a review spot, the same as Apply fix in the tray. "
-			"`reparse` reads the PDF page again with the vision model first: slow, and costs money."
+			"`reparse` reads the PDF page again with the vision model first: slow, and costs money. "
+			"`retry_vision` reads every failed page again, and costs money too."
 		),
 		parameters={
 			"type": "object",
@@ -173,8 +187,8 @@ TOOLS = [
 			"required": ["source_document", "spot", "suggestion"],
 		},
 		handler=_fix_review_spot,
-		confirm=_re_reads,
-		confirm_summary=_re_read_summary,
+		confirm=_costs_money,
+		confirm_summary=_paid_fix_summary,
 		background=_re_reads,
 		mutates=True,
 	),
