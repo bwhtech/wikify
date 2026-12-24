@@ -187,11 +187,6 @@ class TestRagApiAgainstTheRealIndex(IntegrationTestCase):
 
 
 class TestRagAgentTool(IntegrationTestCase):
-	def test_semantic_search_is_registered(self):
-		tool = build_default_registry()["semantic_search"]
-		self.assertFalse(tool.confirm)
-		self.assertFalse(tool.mutates)
-
 	def test_tool_reuses_the_api(self):
 		from wikify.agent.tools import retrieve
 

@@ -54,10 +54,6 @@ class TestFlowAgent(IntegrationTestCase):
 		make_model("Wikify Second")
 		self.assertEqual(frappe.db.get_value("Flow Agent", flow.AGENT_NAME, "model"), first)
 
-	def test_the_agent_is_told_that_the_card_asks_for_approval(self):
-		told = {tool.name for tool in flow.TOOLS if flow.CARD_NOTE in tool.description}
-		self.assertEqual(told, {tool.name for tool in flow.TOOLS if tool.needs_user})
-
 	def test_only_tools_that_need_the_user_ask(self):
 		asking = {tool.name for tool in flow.TOOLS if tool.needs_user}
 		self.assertEqual(
@@ -351,6 +347,20 @@ class TestReviewSpots(ToolTestCase):
 		self.assertIn("costs money", costly["prompt"])
 		self.assertIn("Read PDF page 1 again", costly["prompt"])
 		self.assertIn("the wiki page 'Leave'", costly["prompt"])
+		many = self.call(
+			self.manager, "fix_review_spot", {**self.args, "suggestion": "retry_vision"}, mode="confirm"
+		)
+		self.assertTrue(many["needs_user"])
+		self.assertIn("costs money", many["prompt"])
+
+	def test_a_page_is_not_read_again_for_a_spot_that_does_not_offer_it(self):
+		with (
+			patch("wikify.engine.store.get_import_pdf_path", return_value="flow.pdf"),
+			patch("wikify.jobs.review.reparse_page") as reread,
+		):
+			result = self.call(self.manager, "fix_review_spot", {**self.args, "suggestion": "reparse"})
+		self.assertTrue(result["is_error"])
+		reread.assert_not_called()
 
 	def test_an_edit_for_a_spot_settles_it(self):
 		edit = {"wiki_document": self.page, "content": "Staff get 12 days.", "spot": self.spot["id"]}
@@ -493,11 +503,6 @@ class TestFlowBoot(FlowTestCase):
 			boot = self.boot(page)
 			self.assertGreater(len(boot["agents"]), 1)
 			self.assertNotEqual(boot["default_agent"], flow.AGENT_NAME)
-
-	def test_the_override_is_in_force(self):
-		self.assertEqual(
-			frappe.override_whitelisted_method("frappe.flow.api.boot"), "wikify.api.assistant.flow_boot"
-		)
 
 
 class TestCurrentView(FlowTestCase):

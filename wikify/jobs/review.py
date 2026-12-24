@@ -121,6 +121,8 @@ def fix_with(imp, queue, found: dict, suggestion: str) -> dict:
 	from wikify.engine.review import ReviewQueue, actions
 
 	if suggestion == "reparse":
+		if not any(s["id"] == suggestion for s in queue.suggestions(found)):
+			raise ValueError("Reading the page again is not offered for this spot.")
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
 			raise ValueError("The source PDF of this import is missing.")

@@ -4,7 +4,6 @@ import frappe
 from frappe import _
 from frappe.utils.background_jobs import is_job_enqueued
 
-from wikify.agent.flow import readable_chats
 from wikify.api.permission import assert_readable, can_edit_wiki_space, can_read_wiki_space
 from wikify.engine import llm, store
 from wikify.engine.review import ReviewQueue, actions, preview, regions
@@ -45,6 +44,9 @@ def get_issue(import_name: str, issue_id: str) -> dict:
 
 
 def _hide_private_chats(decisions: list[dict]) -> None:
+	# The agent's review tools import this module.
+	from wikify.agent.flow import readable_chats
+
 	readable = readable_chats({row["chat"] for row in decisions if row["chat"]})
 	for row in decisions:
 		if row["chat"] not in readable:
