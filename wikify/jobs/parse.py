@@ -24,6 +24,7 @@ from wikify.jobs._util import (
 	log_remediated_page,
 	project_context,
 	publish_progress,
+	save_failure,
 	start_run,
 )
 from wikify.jobs.generate import build_draft
@@ -52,14 +53,13 @@ def run(import_name: str) -> None:
 			return
 		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
 		status = "In Review" if wiki_space else "Failed"
-		imp.db_set("error", str(error) if is_stop else frappe.get_traceback())
-		frappe.db.commit()  # nosemgrep
+		message = save_failure(imp, error)
 		log(
 			import_name,
 			"error",
 			"parse",
 			"Parse failed, see error on the import",
-			meta={"error": str(error) or type(error).__name__},
+			meta={"error": message},
 			event="import.error",
 		)
 		progress = frappe.db.get_value("Wikify Import", import_name, "stage_progress")

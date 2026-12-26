@@ -6,7 +6,7 @@ import frappe
 
 from wikify.engine import generate_wiki
 from wikify.engine.loader.wiki import slugify
-from wikify.jobs._util import log, publish_progress, start_run
+from wikify.jobs._util import log, publish_progress, save_failure, start_run
 
 
 def free_space_route(title: str) -> str:
@@ -49,17 +49,17 @@ def run(import_name: str) -> None:
 	try:
 		publish_progress(import_name, 100, "Building wiki", status="Processing")
 		build_draft(imp, stage_cb=lambda label: publish_progress(import_name, 100, label))
-		imp.db_set("error", None)
+		imp.db_set({"error": None, "traceback": None})
 		publish_progress(import_name, 100, "Ready for review", status="In Review")
 	except Exception as error:
-		imp.db_set("error", frappe.get_traceback())
+		message = save_failure(imp, error)
 		frappe.db.commit()
 		log(
 			import_name,
 			"error",
 			"generate",
 			"Building the wiki failed. See the error on the import.",
-			meta={"error": str(error) or type(error).__name__},
+			meta={"error": message},
 			event="build.error",
 		)
 		status = "In Review" if imp.wiki_space else "Failed"

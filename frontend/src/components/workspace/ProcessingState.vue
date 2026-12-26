@@ -27,11 +27,7 @@ const currentStep = computed(() =>
 				STEPS.findIndex((step) => step.match.test(props.imp.stage_label || ""))
 		  )
 );
-// A plain message is shown as is; a traceback is left for Show details.
-const failure = computed(() => {
-	const error = props.imp.error || "";
-	return error && !error.startsWith("Traceback") ? error : "No wiki was built.";
-});
+const failure = computed(() => props.imp.error || "No wiki was built.");
 </script>
 
 <template>

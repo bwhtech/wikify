@@ -47,7 +47,8 @@ The run/lifecycle record. One per PDF. This is the list-view subject.
 | `page_count` | Int, ro | Filled after render. |
 | `mean_score` | Float, ro | Canonical mean composite. |
 | `model_config` | Small Text (JSON), ro | Snapshot of model ids + thresholds used (provenance). |
-| `error` | Long Text, ro | Stack/summary on `Failed`. |
+| `error` | Long Text, ro | Plain message on `Failed`, for every reader. |
+| `traceback` | Long Text, ro, permlevel 1 | The traceback, for admins and managers. |
 | `wiki_space` | Link → Wiki Space, ro | Set at the generation step. |
 | `started_at` / `completed_at` | Datetime, ro | |
 
