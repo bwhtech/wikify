@@ -2,7 +2,10 @@
 
 Two channels (see 03-backend-plan):
 - `wikify_import_progress` — coarse percent + stage label (drives <Progress>).
-- `wikify_import_log` — one Import Log Entry per line (streams the Activity tab).
+- `wikify_import_log` — tells the Activity tab that the import has a new Import Log Entry.
+
+Both go to the room of the import, because Frappe lets every reader of a DocType into the room of
+the DocType, also when they may not read that document.
 """
 
 from __future__ import annotations
@@ -10,8 +13,10 @@ from __future__ import annotations
 import json
 
 import frappe
-from frappe.realtime import get_doctype_room
+from frappe.realtime import get_doc_room
 from redis.exceptions import ConnectionError as RedisConnectionError
+
+from wikify.errors import reader_message
 
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
 LOG_SEQ_TTL = 24 * 60 * 60
@@ -82,7 +87,22 @@ def publish_progress(
 	payload = {"import": import_name, "percent": percent, "stage_label": label}
 	if status:
 		payload["status"] = status
-	frappe.publish_realtime("wikify_import_progress", payload, room=get_doctype_room("Wikify Import"))
+	frappe.publish_realtime(
+		"wikify_import_progress", payload, room=get_doc_room("Wikify Import", import_name)
+	)
+	project = status and frappe.db.get_value("Wikify Import", import_name, "project")
+	if project:
+		# Empty, because a reader of the project may not read every import in it.
+		frappe.publish_realtime(
+			"wikify_project_imports_changed", room=get_doc_room("Wikify Project", project)
+		)
+
+
+def save_failure(imp, error: Exception) -> str:
+	"""Keep the traceback for admins and managers, and a plain message for every reader."""
+	message = reader_message(error)
+	imp.db_set({"error": message, "traceback": frappe.get_traceback()})
+	return message
 
 
 def start_run() -> str:
@@ -144,16 +164,8 @@ def log(
 	# nosemgrep
 	frappe.publish_realtime(
 		"wikify_import_log",
-		{
-			"import": import_name,
-			"idx_seq": seq,
-			"creation": str(entry.creation),
-			"level": level,
-			"stage": stage,
-			"message": message,
-			"details": meta,
-		},
-		room=get_doctype_room("Wikify Import"),
+		{"import": import_name},
+		room=get_doc_room("Wikify Import", import_name),
 	)
 
 

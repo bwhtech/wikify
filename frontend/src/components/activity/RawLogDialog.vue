@@ -4,7 +4,7 @@ import { Button, Dialog, LoadingIndicator, dayjsLocal, toast, useCall } from "fr
 
 const props = defineProps({
 	importName: { type: String, required: true },
-	// The import's traceback, when it failed.
+	// The traceback of a failed import, or its plain error for a user who may not see that.
 	error: { type: String, default: null },
 });
 const open = defineModel("open", { type: Boolean, default: false });

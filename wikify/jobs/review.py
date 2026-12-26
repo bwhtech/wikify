@@ -12,6 +12,7 @@ from frappe.utils.background_jobs import is_job_enqueued
 from wikify.engine import store
 from wikify.engine.remediate import is_target, remediate_pdf
 from wikify.engine.reparse import reparse_page
+from wikify.errors import ReadableError, reader_message
 from wikify.jobs._util import log, log_remediated_page, project_context, start_run
 
 PREVIEW_TIMEOUT = 10 * 60
@@ -27,7 +28,7 @@ def preview(import_name: str, page_no: int, instruction: str = "") -> None:
 	try:
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
-			raise ValueError("The source PDF of this import is missing.")
+			raise ReadableError("The source PDF of this import is missing.")
 		result = reparse_page(
 			imp.source_document,
 			pdf_path,
@@ -41,7 +42,7 @@ def preview(import_name: str, page_no: int, instruction: str = "") -> None:
 	except Exception as error:
 		frappe.db.rollback()
 		frappe.log_error(f"Review preview failed for page {page_no} of {import_name}")
-		payload.update(ok=False, error=str(error) or type(error).__name__)
+		payload.update(ok=False, error=reader_message(error))
 	# After commit, so the SPA's reload reads the stored candidate.
 	frappe.publish_realtime("wikify_review_preview", payload, user=frappe.session.user, after_commit=True)
 
@@ -79,12 +80,13 @@ def fix_all(import_name: str, chat: str | None = None) -> None:
 		except Exception as error:
 			frappe.db.rollback()
 			frappe.log_error(f"Fix all failed on {issue_id} of {import_name}")
+			message = reader_message(error)
 			log(
 				import_name,
 				"error",
 				"review",
-				f"Could not fix {issue_id}: {error}",
-				meta={"issue_id": issue_id, "error": str(error) or type(error).__name__},
+				f"Could not fix {issue_id}: {message}",
+				meta={"issue_id": issue_id, "error": message},
 				event="review.error",
 			)
 		# Keeps this fix when a later spot fails and rolls back.
@@ -123,10 +125,10 @@ def fix_with(imp, queue, found: dict, suggestion: str) -> dict:
 
 	if suggestion == "reparse":
 		if not any(s["id"] == suggestion for s in queue.suggestions(found)):
-			raise ValueError("Reading the page again is not offered for this spot.")
+			raise ReadableError("Reading the page again is not offered for this spot.")
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
-			raise ValueError("The source PDF of this import is missing.")
+			raise ReadableError("The source PDF of this import is missing.")
 		reparse_page(
 			imp.source_document,
 			pdf_path,
@@ -142,7 +144,7 @@ def fix_with(imp, queue, found: dict, suggestion: str) -> dict:
 		version = alternative(queue.row(found))
 		offered = any(s["id"] == suggestion for s in queue.suggestions(found))
 		if not (offered and version["source"] == "preview"):
-			raise ValueError("The new reading did not give a version to use.")
+			raise ReadableError("The new reading did not give a version to use.")
 	return actions.apply_and_record(queue, found, suggestion)
 
 
@@ -173,7 +175,7 @@ def retry_vision(import_name: str) -> None:
 	try:
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
-			raise ValueError("The source PDF of this import is missing.")
+			raise ReadableError("The source PDF of this import is missing.")
 		total = sum(is_target(page, "failed") for page in store.get_page_states(imp.source_document))
 		log(
 			import_name,
@@ -207,7 +209,7 @@ def retry_vision(import_name: str) -> None:
 			"error",
 			"remediate",
 			"Reading the pages again failed, see error logs",
-			meta={"error": str(error) or type(error).__name__},
+			meta={"error": reader_message(error)},
 			event="vision.error",
 		)
 		frappe.publish_realtime(

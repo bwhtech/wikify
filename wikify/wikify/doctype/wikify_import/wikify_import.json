@@ -22,6 +22,7 @@
   "started_at",
   "completed_at",
   "error",
+  "traceback",
   "categories_section",
   "categories"
  ],
@@ -133,6 +134,13 @@
    "read_only": 1
   },
   {
+   "fieldname": "traceback",
+   "fieldtype": "Long Text",
+   "label": "Traceback",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "categories_section",
    "fieldtype": "Section Break",
    "label": "Categories"
@@ -146,7 +154,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-26 08:00:00.000000",
+ "modified": "2026-12-26 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Import",
@@ -192,6 +200,21 @@
    "read": 1,
    "role": "Wikify User",
    "select": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Wikify Admin"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Wikify Manager"
   }
  ],
  "search_fields": "import_title,project_name",

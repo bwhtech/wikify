@@ -23,6 +23,7 @@ from wikify.jobs._util import (
 	log_remediated_page,
 	project_context,
 	publish_progress,
+	save_failure,
 	start_run,
 )
 from wikify.jobs.generate import build_draft
@@ -44,17 +45,18 @@ def run(import_name: str) -> None:
 		except SupersededRunError:
 			return
 		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
-		imp.db_set("status", "In Review" if wiki_space else "Failed")
-		imp.db_set("error", frappe.get_traceback())
-		frappe.db.commit()  # nosemgrep
+		status = "In Review" if wiki_space else "Failed"
+		message = save_failure(imp, error)
 		log(
 			import_name,
 			"error",
 			"parse",
 			"Parse failed, see error on the import",
-			meta={"error": str(error) or type(error).__name__},
+			meta={"error": message},
 			event="import.error",
 		)
+		progress = frappe.db.get_value("Wikify Import", import_name, "stage_progress")
+		publish_progress(import_name, progress, "Parsing failed", status=status)
 		raise
 
 

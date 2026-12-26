@@ -112,7 +112,8 @@ On exception: `status=Failed`, write `error`, log an `error` line.
 > (Frappe Float is NOT NULL → row keeps `0.0`).
 
 **Realtime channels**: `wikify_import_progress` `{import, percent, stage_label,
-status}`; `wikify_import_log` `{import, level, stage, message, meta}`.
+status}` and `wikify_import_log` `{import}` go to the room of the Wikify Import document.
+`wikify_project_imports_changed` (empty) goes to the room of the Wikify Project when a status changes.
 
 Acceptance: from the list, New Import → progress bar animates, logs stream, lands in
 `Review` with pages + an initial section tree.

@@ -6,6 +6,7 @@ import time
 import requests
 
 from wikify.engine import claude_cli, settings
+from wikify.errors import ReadableError
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 RETRIES = 3
@@ -54,7 +55,7 @@ def chat_completion(
 
 	key = api_key or settings.openrouter_key()
 	if not key:
-		raise RuntimeError("OPENROUTER key not set; cloud features unavailable.")
+		raise ReadableError("OPENROUTER key not set; cloud features unavailable.")
 
 	body: dict = {
 		"model": model,

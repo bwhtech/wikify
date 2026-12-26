@@ -3,6 +3,7 @@
 from unittest.mock import patch
 
 import frappe
+import requests
 from frappe.tests import IntegrationTestCase
 
 from wikify.api import review as review_api
@@ -10,6 +11,7 @@ from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.review import ReviewQueue, preview, rules
 from wikify.engine.review.suggestions import alternative
+from wikify.errors import ReadableError
 from wikify.jobs import review as review_job
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project, make_user
@@ -466,7 +468,9 @@ class TestReviewApi(ReviewFixture):
 		):
 			with patch.object(review_job, "reparse_page", return_value={"composite": 0.88}):
 				review_job.preview(self.imp.name, 2)
-			with patch.object(review_job, "reparse_page", side_effect=RuntimeError("402 Payment Required")):
+			with patch.object(
+				review_job, "reparse_page", side_effect=requests.HTTPError("402 Payment Required")
+			):
 				review_job.preview(self.imp.name, 2)
 		self.assertEqual(
 			events,
@@ -512,7 +516,7 @@ class TestFixAll(ReviewFixture):
 
 	def test_a_spot_whose_fix_fails_stays_open_and_is_logged(self):
 		with (
-			patch("wikify.engine.review.actions.apply", side_effect=ValueError("model down")),
+			patch("wikify.engine.review.actions.apply", side_effect=ReadableError("model down")),
 			patch("frappe.log_error"),
 		):
 			events = self.run_fix_all()
@@ -556,7 +560,7 @@ class TestFixAll(ReviewFixture):
 			patch("wikify.engine.llm.has_openrouter", return_value=True),
 			patch("wikify.engine.store.get_import_pdf_path", return_value="/tmp/r.pdf"),
 			patch.object(review_job, "reparse_page", side_effect=reread),
-			self.assertRaises(ValueError),
+			self.assertRaises(ReadableError),
 		):
 			review_job.fix_with(self.imp, queue, queue.find(self.issue_id), "reparse")
 		self.assertEqual(self.wiki_content(), before)

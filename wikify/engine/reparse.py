@@ -6,12 +6,13 @@ from wikify.engine import diagrams, images, llm, pdf_utils, regions, remediate, 
 from wikify.engine.loader.cleanup_llm import clean_markdown
 from wikify.engine.parsers import vlm
 from wikify.engine.verify import score_page
+from wikify.errors import ReadableError
 
 
 def _page_row(source_document: str, page_no: int) -> dict:
 	page = store.get_page(source_document, page_no)
 	if not page:
-		raise ValueError(f"Page {page_no} of {source_document} not found.")
+		raise ReadableError(f"Page {page_no} of {source_document} not found.")
 	return page
 
 
@@ -27,7 +28,7 @@ def reparse_page(
 	"""Re-read one page. With `adopt=False` the result is kept apart as a preview, so a
 	person sees it before it replaces the canonical text."""
 	if not llm.has_openrouter():
-		raise RuntimeError("OpenRouter key not set — re-parsing needs cloud models.")
+		raise ReadableError("OpenRouter key not set — re-parsing needs cloud models.")
 
 	page = _page_row(source_document, page_no)
 	judge_all = bool(settings.get("judge_all_pages"))

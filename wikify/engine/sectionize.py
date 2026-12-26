@@ -29,6 +29,7 @@ from wikify.engine.loader.page_plan import plan_pages
 from wikify.engine.loader.sectionizer import _HEADING_RE, _clean_title, sectionize
 from wikify.engine.loader.toc import toc_level_map
 from wikify.engine.tagging import partition_sections, tag_document
+from wikify.errors import reader_message
 
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
@@ -118,7 +119,7 @@ def tag_document_sections(
 		if type(error).__name__ == "SupersededRunError":
 			raise
 		frappe.log_error(title="Wikify section tagging failed")
-		emit("tags.error", {"error": str(error) or type(error).__name__})
+		emit("tags.error", {"error": reader_message(error)})
 		return
 	emit("tags.done", result)
 
