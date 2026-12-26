@@ -165,6 +165,13 @@ class TestErrorExposure(IntegrationTestCase):
 				for path in (SERVER_PATH, get_bench_path()):
 					self.assertNotIn(path, str(raised.exception))
 
+	def test_a_background_change_shows_no_unexpected_error_of_its_card(self):
+		card = Mock(side_effect=OSError(RAW_ERROR))
+		change = registry.Tool("change", "", {}, Mock(), mutates=True, card=card, background=True)
+		with patch.object(frappe, "log_error"), self.assertRaises(ReadableError) as raised:
+			flow.as_flow_tool(change).background({})
+		self.assertNotIn(SERVER_PATH, str(raised.exception))
+
 	def test_the_upgrade_hides_errors_that_are_already_stored(self):
 		old_traceback = f"Traceback (most recent call last):\n  File {SERVER_PATH}\n"
 		stalled = self.make_import()

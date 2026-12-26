@@ -116,7 +116,8 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 	def in_background(call: dict) -> bool:
 		"""A call that cannot run must not wait for a worker to say so."""
 		wanted = tool.background(call) if callable(tool.background) else tool.background
-		return bool(wanted) and asks(call)
+		with readable_errors():
+			return bool(wanted) and asks(call)
 
 	return Tool(
 		name=tool.name,
