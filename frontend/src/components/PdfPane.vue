@@ -10,7 +10,8 @@ const props = defineProps({
 	flagged: { type: Map, default: () => new Map() },
 	// Boxes to outline, as { page, label, box: [x0, y0, x1, y1] } in fractions of the page.
 	regions: { type: Array, default: () => [] },
-	collapsible: { type: Boolean, default: false },
+	// The pane covers the wiki instead of sitting beside it.
+	sheet: { type: Boolean, default: false },
 });
 const emit = defineEmits(["collapse", "flag"]);
 const current = defineModel("page", { type: Number, default: 1 });
@@ -99,13 +100,16 @@ function rememberPlace() {
 	const page = pageElement(shown);
 	// A resize not handled yet: the pages have their new size but the offset is still the old one.
 	const resizing = scroller.value.clientWidth !== paneWidth;
-	if (page && !resizing) place = { page, share: scrolledPast(page) / page.offsetHeight };
+	if (page && paneWidth && !resizing)
+		place = { page, share: scrolledPast(page) / page.offsetHeight };
 }
 
 useResizeObserver(scroller, () => {
 	const resized = scroller.value.clientWidth !== paneWidth;
 	paneWidth = scroller.value.clientWidth;
-	if (!resized || !place?.page.isConnected) return;
+	if (!resized || !paneWidth) return;
+	if (!place) return scrollTo(shown);
+	if (!place.page.isConnected) return;
 	scroller.value.scrollTop += place.share * place.page.offsetHeight - scrolledPast(place.page);
 });
 
@@ -121,7 +125,15 @@ function scrollTo(pageNo, behavior = "auto") {
 	const target = pageElement(pageNo);
 	if (!target) return;
 	shown = pageNo;
+	if (!scroller.value.clientWidth) {
+		// A hidden pane cannot scroll, so it turns to the page when it shows again.
+		place = null;
+		return;
+	}
 	target.scrollIntoView({ behavior, block: "start" });
+	// A page as wide as the sheet can be taller than the screen, with the spot below the fold.
+	if (props.sheet && behavior === "auto")
+		target.querySelector(".region")?.scrollIntoView({ block: "nearest" });
 }
 
 function step(delta) {
@@ -172,7 +184,10 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 </script>
 
 <template>
-	<section class="flex h-full min-h-0 min-w-0 flex-col bg-surface-gray-1">
+	<section
+		aria-label="Source PDF"
+		class="flex h-full min-h-0 min-w-0 flex-col bg-surface-gray-1"
+	>
 		<div
 			class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-3"
 		>
@@ -203,7 +218,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 							:max="count"
 							aria-label="Go to page"
 							@keydown.enter="jump"
-							@keydown.esc="jumping = false"
+							@keydown.esc.stop="jumping = false"
 							@blur="jumping = false"
 						/>
 					</div>
@@ -225,7 +240,15 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 					/>
 				</template>
 				<Button
-					v-if="collapsible"
+					v-if="sheet"
+					variant="ghost"
+					size="sm"
+					icon-left="lucide-book-open"
+					label="Show wiki"
+					@click="emit('collapse')"
+				/>
+				<Button
+					v-else
 					variant="ghost"
 					size="sm"
 					icon="lucide-panel-right-close"
@@ -280,7 +303,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				<div
 					v-for="region in regionsOn(page.page_no)"
 					:key="region.box.join()"
-					class="region pointer-events-none absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
+					class="region pointer-events-none scroll-my-4 absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
 					:style="regionStyle(region)"
 					:title="region.label"
 				/>
