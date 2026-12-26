@@ -35,6 +35,26 @@ after_migrate = ["wikify.rag.warm.warm_models", "wikify.install.add_wiki_title_c
 flow_agents = ["wikify.agent.flow.agents"]
 override_whitelisted_methods = {"frappe.flow.api.boot": "wikify.api.assistant.flow_boot"}
 
+permission_query_conditions = {
+	"Wikify Import": "wikify.api.permission.project_query_conditions",
+	"Source Document": "wikify.api.permission.project_query_conditions",
+	"Source Page": "wikify.api.permission.project_query_conditions",
+	"Source Section": "wikify.api.permission.project_query_conditions",
+	"Section Reference": "wikify.api.permission.project_query_conditions",
+	"Import Log Entry": "wikify.api.permission.project_query_conditions",
+	"Wikify Review Decision": "wikify.api.permission.project_query_conditions",
+}
+
+has_permission = {
+	"Wikify Import": "wikify.api.permission.has_project_permission",
+	"Source Document": "wikify.api.permission.has_project_permission",
+	"Source Page": "wikify.api.permission.has_project_permission",
+	"Source Section": "wikify.api.permission.has_project_permission",
+	"Section Reference": "wikify.api.permission.has_project_permission",
+	"Import Log Entry": "wikify.api.permission.has_project_permission",
+	"Wikify Review Decision": "wikify.api.permission.has_project_permission",
+}
+
 # Only the ORM writes to Source Section reach these. The writes that go through
 # `engine.store` use `frappe.db.set_value`, which fires no doc_event, so that path
 # invalidates explicitly — see `rag.events.section_content_changed`.

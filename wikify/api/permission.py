@@ -4,7 +4,47 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from frappe.database.query import Engine
+from frappe.model.document import Document
+from frappe.query_builder.functions import IfNull
+from pypika.terms import Criterion
 from wiki.permissions import can_read_space, can_write_space
+
+# The link that gives each record its project. User Permissions reach only direct links to one.
+PROJECT_LINKS = {
+	"Wikify Import": ("project", "Wikify Project"),
+	"Source Document": ("project", "Wikify Project"),
+	"Import Log Entry": ("import", "Wikify Import"),
+	"Source Page": ("source_document", "Source Document"),
+	"Source Section": ("source_document", "Source Document"),
+	"Section Reference": ("source_document", "Source Document"),
+	"Wikify Review Decision": ("source_document", "Source Document"),
+}
+
+
+def project_query_conditions(user: str, doctype: str) -> Criterion | None:
+	"""The `permission_query_conditions` hook: a record is listed when the one it links to is."""
+	fieldname, parent = PROJECT_LINKS[doctype]
+	link = frappe.qb.DocType(doctype)[fieldname]
+	unlinked = IfNull(link, "") == ""
+	if not frappe.has_permission(parent, "read", user=user):
+		return unlinked
+	engine = Engine()
+	engine.get_query(parent, user=user)
+	readable = engine.get_permission_conditions(parent, engine.table)
+	if not readable:
+		return None
+	return unlinked | link.isin(frappe.qb.from_(engine.table).select(engine.table.name).where(readable))
+
+
+def has_project_permission(doc: Document, ptype: str, user: str) -> bool:
+	"""The `has_permission` hook: a record is open when the one it links to is readable."""
+	fieldname, parent = PROJECT_LINKS[doc.doctype]
+	names = {doc.get(fieldname)}
+	if ptype == "write":
+		# Frappe checks a save after it applies the new values, so check the stored link too.
+		names.add(frappe.db.get_value(doc.doctype, {"name": doc.name}, fieldname))
+	return all(frappe.has_permission(parent, "read", doc=name, user=user) for name in names if name)
 
 
 def can_read_wiki_space(wiki_space: str) -> bool:
