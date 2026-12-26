@@ -154,14 +154,16 @@ class TestErrorExposure(IntegrationTestCase):
 		for error, message in (
 			(pymupdf.FileNotFoundError(RAW_ERROR), "The PDF is missing on the server"),
 			(OSError(RAW_ERROR), "Unexpected error (OSError)"),
-			(frappe.ValidationError("Handbook is locked"), "Handbook is locked"),
+			(frappe.ValidationError("<td> is not on the page"), "<td> is not on the page"),
+			(frappe.ValidationError(f"Cannot access {get_bench_path()}/x"), "error (ValidationError)"),
 		):
 			tool = flow.as_flow_tool(registry.Tool("read", "", schema, Mock(side_effect=error)))
 			with self.subTest(error=type(error).__name__), patch.object(frappe, "log_error"):
 				with self.assertRaises((ReadableError, frappe.ValidationError)) as raised:
 					tool(ctx=context)
 				self.assertIn(message, str(raised.exception))
-				self.assertNotIn(SERVER_PATH, str(raised.exception))
+				for path in (SERVER_PATH, get_bench_path()):
+					self.assertNotIn(path, str(raised.exception))
 
 	def test_the_upgrade_hides_errors_that_are_already_stored(self):
 		old_traceback = f"Traceback (most recent call last):\n  File {SERVER_PATH}\n"

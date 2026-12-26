@@ -179,7 +179,7 @@ function actions(row) {
 		</div>
 
 		<div
-			v-else-if="!imports.loading && (imports.data?.length ?? 0) === 0"
+			v-else-if="!imports.data?.length"
 			class="flex flex-col items-center justify-center gap-3 py-16 text-center"
 		>
 			<div class="rounded-full bg-surface-gray-2 p-3 text-ink-gray-5">

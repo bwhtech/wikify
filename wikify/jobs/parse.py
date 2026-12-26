@@ -47,8 +47,6 @@ def run(import_name: str) -> None:
 		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
 		status = "In Review" if wiki_space else "Failed"
 		message = save_failure(imp, error)
-		progress = frappe.db.get_value("Wikify Import", import_name, "stage_progress")
-		publish_progress(import_name, progress, "Parsing failed", status=status)
 		log(
 			import_name,
 			"error",
@@ -57,6 +55,8 @@ def run(import_name: str) -> None:
 			meta={"error": message},
 			event="import.error",
 		)
+		progress = frappe.db.get_value("Wikify Import", import_name, "stage_progress")
+		publish_progress(import_name, progress, "Parsing failed", status=status)
 		raise
 
 

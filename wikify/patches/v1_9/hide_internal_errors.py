@@ -58,7 +58,7 @@ def clean_page_notes() -> None:
 
 
 def clean_note(notes: str) -> str:
-	return "; ".join(map(clean_part, notes.split("; ")))
+	return "; ".join(clean_part(part) for part in notes.split("; "))
 
 
 def clean_part(part: str) -> str:
