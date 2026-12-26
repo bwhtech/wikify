@@ -51,7 +51,7 @@ def run(import_name: str) -> None:
 		except SupersededRunError:
 			return
 		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
-		imp.db_set("status", "In Review" if wiki_space else "Failed")
+		status = "In Review" if wiki_space else "Failed"
 		imp.db_set("error", str(error) if is_stop else frappe.get_traceback())
 		frappe.db.commit()  # nosemgrep
 		log(
@@ -62,6 +62,8 @@ def run(import_name: str) -> None:
 			meta={"error": str(error) or type(error).__name__},
 			event="import.error",
 		)
+		progress = frappe.db.get_value("Wikify Import", import_name, "stage_progress")
+		publish_progress(import_name, progress, "Parsing failed", status=status)
 		if not is_stop:
 			raise
 

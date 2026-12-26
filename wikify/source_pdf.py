@@ -47,7 +47,8 @@ def assert_within_limits(file: File, page_sizes: bool = False) -> None:
 		with pymupdf.open(file.get_full_path()) as document:
 			reason = find_refusal(document, file.file_name)
 			if page_sizes and not reason:
-				reason = find_large_page(document, file.file_name)
+				# Loading a page can make MuPDF repair the file, and then the page count can change.
+				reason = find_large_page(document, file.file_name) or find_refusal(document, file.file_name)
 	except pymupdf.FileNotFoundError:
 		raise
 	except Exception:

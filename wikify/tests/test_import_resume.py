@@ -271,8 +271,10 @@ class TestImportResume(IntegrationTestCase):
 			(patch.object(source_pdf, "MAX_PAGE_AREA", 1000), "Page 1 of "),
 		):
 			imp_name = self._make_import("Over a limit")
-			with self.subTest(message), limit:
+			with self.subTest(message), limit, patch.object(frappe, "publish_realtime") as publish:
 				parse_job.run(imp_name)
+				progress = [call.args[1] for call in publish.call_args_list if "progress" in call.args[0]]
+				self.assertEqual(progress[-1]["status"], "Failed")
 				status, error = frappe.db.get_value("Wikify Import", imp_name, ["status", "error"])
 				self.assertEqual(status, "Failed")
 				self.assertIn(message, error)
