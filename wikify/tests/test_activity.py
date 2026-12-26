@@ -7,7 +7,7 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.api import activity as activity_api
 from wikify.engine.activity import Context, fold
-from wikify.jobs._util import log, start_run
+from wikify.jobs._util import log, next_log_seq, start_run
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project, make_user
 from wikify.tests.test_palette import make_import
@@ -385,6 +385,16 @@ class TestActivityApi(IntegrationTestCase):
 		)
 		runs = activity_api.get_activity(self.imp)["runs"]
 		self.assertEqual([found["title"] for found in runs], ["Imported the PDF", "Published the wiki"])
+
+	def test_a_sequence_is_not_given_twice_before_its_line_is_saved(self):
+		first = next_log_seq(self.imp)
+		self.assertEqual(next_log_seq(self.imp), first + 1)
+
+	def test_the_sequence_continues_when_the_cache_is_cleared(self):
+		log(self.imp, "info", "parse", "First line")
+		log(self.imp, "info", "parse", "Second line")
+		frappe.cache.delete_value(f"wikify_import_log_seq:{self.imp}")
+		self.assertEqual(next_log_seq(self.imp), 2)
 
 	def test_a_user_without_access_cannot_read_the_activity(self):
 		frappe.set_user(make_user("activity-other@example.com"))

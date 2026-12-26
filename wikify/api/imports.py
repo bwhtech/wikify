@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import cint, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import (
@@ -11,6 +11,7 @@ from wikify.api.permission import (
 	can_edit_wiki_space,
 	wiki_space_readers,
 )
+from wikify.engine import pdf_utils, settings
 from wikify.engine.generate import count_wiki_pages, publish_wiki
 from wikify.engine.review import ReviewQueue
 from wikify.jobs import stalled
@@ -23,6 +24,22 @@ from wikify.jobs._util import (
 )
 
 MAX_BATCH = 25
+
+
+def assert_page_limit(file_name: str) -> None:
+	limit = cint(settings.get("max_pdf_pages")) or settings.DEFAULTS["max_pdf_pages"]
+	file = frappe.get_doc("File", file_name)
+	try:
+		pages = pdf_utils.page_count(file.get_full_path())
+	except Exception:
+		# A broken PDF still imports; the parse job reports it properly.
+		return
+	if pages > limit:
+		frappe.throw(
+			_("{0} has {1} pages. The limit is {2} pages per PDF. Split it into smaller PDFs.").format(
+				file.file_name, pages, limit
+			)
+		)
 
 
 def _create_import(pdf_file_url: str, title: str, project: str) -> str:
@@ -50,7 +67,7 @@ def _enqueue_parse(import_name: str) -> None:
 @frappe.whitelist(methods=["POST"])
 def start_import(pdf_file_url: str, title: str, project: str) -> str:
 	frappe.has_permission("Wikify Import", "create", throw=True)
-	assert_readable_file(pdf_file_url)
+	assert_page_limit(assert_readable_file(pdf_file_url))
 	return _create_import(pdf_file_url, title, project)
 
 
@@ -64,11 +81,11 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 	if len(files) > MAX_BATCH:
 		frappe.throw(f"Import at most {MAX_BATCH} PDFs at a time (got {len(files)}).")
 
-	if any(not f.get("file_url") for f in files):
+	if any(not f.get("file_url") or not isinstance(f["file_url"], str) for f in files):
 		frappe.throw(_("Every file needs a file_url."))
 
 	for uploaded_file in files:
-		assert_readable_file(uploaded_file["file_url"])
+		assert_page_limit(assert_readable_file(uploaded_file["file_url"]))
 
 	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
 

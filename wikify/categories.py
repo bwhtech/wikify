@@ -307,6 +307,16 @@ def remove_value(category: str) -> dict:
 
 
 def bulk_edit_values(
+	names: list[str], filter_name: str, doctype: str, **edits: list[str] | None
+) -> dict[str, list[str]]:
+	"""Make the edits of `changed_values`, and return them."""
+	changed = changed_values(names, filter_name, doctype, **edits)
+	for name, values in changed.items():
+		set_values(name, filter_name, values, doctype)
+	return changed
+
+
+def changed_values(
 	names: list[str],
 	filter_name: str,
 	doctype: str,
@@ -315,8 +325,8 @@ def bulk_edit_values(
 	remove: list[str] | None = None,
 	replace: list[str] | None = None,
 ) -> dict[str, list[str]]:
-	"""Add, remove or replace one filter's values on many holders of one doctype. Returns the new
-	values of each holder that changed."""
+	"""The new values of each holder that would change, when one filter's values are added,
+	removed or replaced on many holders of one doctype."""
 	names = list(dict.fromkeys(names))
 	if not names:
 		return {}
@@ -326,10 +336,10 @@ def bulk_edit_values(
 	allow_multiple = bool(frappe.db.get_value("Wikify Filter", filter_name, "allow_multiple"))
 
 	existing = get_values(names, doctype)
-	updated: dict[str, list[str]] = {}
+	changed: dict[str, list[str]] = {}
 	for name in names:
 		current = existing.get(name, {}).get(filter_name, [])
-		values = _next_values(
+		values = next_values(
 			current,
 			allow_multiple=allow_multiple,
 			add_list=add_list,
@@ -337,12 +347,11 @@ def bulk_edit_values(
 			replace_list=replace_list,
 		)
 		if values != current:
-			set_values(name, filter_name, values, doctype)
-			updated[name] = values
-	return updated
+			changed[name] = values
+	return changed
 
 
-def _next_values(
+def next_values(
 	current: list[str],
 	*,
 	allow_multiple: bool,
@@ -350,6 +359,7 @@ def _next_values(
 	remove_set: set[str],
 	replace_list: list[str] | None,
 ) -> list[str]:
+	"""One holder's values after an edit."""
 	if replace_list is not None:
 		return list(replace_list)
 	next_vals = [val for val in current if val not in remove_set]

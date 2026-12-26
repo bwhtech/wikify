@@ -19,6 +19,7 @@ import { useCurrentView } from "@/data/currentView";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
 import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
+import { sanitizeHtml } from "@/utils/sanitizeHtml";
 
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
@@ -27,6 +28,7 @@ const props = defineProps({
 	// Open review spots; a page holding one gets a dot in the tree.
 	issues: { type: Array, default: () => [] },
 	pdfOpen: { type: Boolean, default: true },
+	hasPdf: { type: Boolean, default: false },
 	// Room to leave under the article for the floating tray, in pixels.
 	bottomSpace: { type: Number, default: 0 },
 	// A fix shown on its page before it is applied: { wiki_document, title, html } from preview_fix.
@@ -190,7 +192,7 @@ const selected = computed(
 );
 useCurrentView(() => ({ wiki_page: selected.value }));
 function select(name) {
-	router.replace({ query: { ...route.query, page: name } });
+	router.replace({ query: { ...route.query, page: name, pdf: undefined } });
 }
 function back() {
 	const query = { ...route.query };
@@ -266,6 +268,7 @@ const fixPreview = computed(() =>
 	props.preview?.wiki_document === current.value ? props.preview : null
 );
 const shown = computed(() => fixPreview.value || currentLoaded.value);
+const shownHtml = computed(() => sanitizeHtml(shown.value?.html));
 const body = ref(null);
 const article = ref(null);
 const reducedMotion = usePreferredReducedMotion();
@@ -300,8 +303,8 @@ watch(
 	}
 );
 
-// The top row of the article holds Show PDF while the PDF is closed, and the way back to
-// the page list on a narrow screen.
+// The top row of the article holds Show PDF while the PDF is closed, and on a narrow screen
+// also the way back to the page list.
 const articleBar = computed(() => (isNarrow.value ? Boolean(selected.value) : !props.pdfOpen));
 
 const pageRange = computed(() => {
@@ -450,6 +453,14 @@ function readTreeOpen() {
 						:tooltip="`Hide tree (${treeShortcut})`"
 						@click="treeOpen = false"
 					/>
+					<Button
+						v-else-if="hasPdf"
+						variant="ghost"
+						size="sm"
+						icon-left="lucide-file-text"
+						label="Show PDF"
+						@click="emit('show-pdf')"
+					/>
 				</div>
 				<div ref="nav" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-10">
 					<div v-if="treeLoading" class="flex justify-center py-10">
@@ -539,7 +550,12 @@ function readTreeOpen() {
 				</Tooltip>
 			</div>
 
-			<article v-if="current" ref="article" class="min-w-0 flex-1 overflow-y-auto">
+			<!-- contain-layout and isolate keep position: fixed in a page's own HTML from covering the app. -->
+			<article
+				v-if="current"
+				ref="article"
+				class="min-w-0 flex-1 overflow-y-auto contain-layout"
+			>
 				<div
 					v-if="articleBar"
 					class="sticky top-0 z-10 flex h-10 items-center bg-surface-base px-3"
@@ -553,11 +569,11 @@ function readTreeOpen() {
 						@click="back"
 					/>
 					<Button
-						v-else
+						v-if="!isNarrow || hasPdf"
 						class="ml-auto"
 						variant="ghost"
 						size="sm"
-						icon-left="lucide-panel-right-open"
+						:icon-left="isNarrow ? 'lucide-file-text' : 'lucide-panel-right-open'"
 						label="Show PDF"
 						@click="emit('show-pdf')"
 					/>
@@ -617,9 +633,9 @@ function readTreeOpen() {
 						</div>
 						<div
 							ref="body"
-							class="wiki-page-body prose prose-sm max-w-none dark:prose-invert"
+							class="wiki-page-body isolate prose prose-sm max-w-none dark:prose-invert"
 							@click="onBodyClick"
-							v-html="shown.html"
+							v-html="shownHtml"
 						/>
 					</template>
 				</div>

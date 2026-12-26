@@ -97,6 +97,27 @@ class TestImportsApi(IntegrationTestCase):
 			0,
 		)
 
+	def test_a_pdf_over_the_page_limit_is_rejected_before_any_import_is_made(self):
+		short, long = make_file("short.pdf"), make_file("long.pdf", pages=3)
+		with (
+			self.change_settings("Wikify Settings", max_pdf_pages=2),
+			patch.object(frappe, "enqueue") as enqueue,
+		):
+			with self.assertRaisesRegex(frappe.ValidationError, "has 3 pages. The limit is 2 pages"):
+				imports_api.start_imports([{"file_url": short}, {"file_url": long}], self.project.name)
+			with self.assertRaises(frappe.ValidationError):
+				imports_api.start_import(long, "Long", project=self.project.name)
+			enqueue.assert_not_called()
+		self.assertEqual(frappe.db.count("Wikify Import", {"project": self.project.name}), 0)
+
+	def test_a_page_limit_of_zero_means_the_default(self):
+		with (
+			self.change_settings("Wikify Settings", max_pdf_pages=0),
+			patch.object(frappe, "enqueue"),
+		):
+			name = imports_api.start_import(make_file("three.pdf", pages=3), "Three", self.project.name)
+		self.assertTrue(frappe.db.exists("Wikify Import", name))
+
 	def test_single_import_still_works(self):
 		with patch.object(frappe, "enqueue") as enqueue:
 			name = imports_api.start_import(make_file("one.pdf"), "One", project=self.project.name)
@@ -105,12 +126,11 @@ class TestImportsApi(IntegrationTestCase):
 		self.assertEqual(enqueue.call_count, 1)
 
 	def test_file_without_a_url_is_rejected(self):
+		ok = {"file_url": make_file("ok.pdf"), "title": "Ok"}
 		with patch.object(frappe, "enqueue") as enqueue:
-			with self.assertRaises(frappe.ValidationError):
-				imports_api.start_imports(
-					[{"file_url": make_file("ok.pdf"), "title": "Ok"}, {"title": "No URL"}],
-					project=self.project.name,
-				)
+			for bad in ({"title": "No URL"}, {"file_url": ["like", "%"], "title": "A filter"}):
+				with self.assertRaisesRegex(frappe.ValidationError, "Every file needs a file_url"):
+					imports_api.start_imports([ok, bad], project=self.project.name)
 			enqueue.assert_not_called()
 		self.assertEqual(frappe.db.count("Wikify Import", {"project": self.project.name}), 0)
 

@@ -3,7 +3,7 @@ import {
 	hasAssistant,
 	openAssistant,
 	sendPrompt,
-	waitForTurn,
+	finishTurn,
 } from "../helpers/assistant";
 import { env, PREFIX } from "../helpers/env";
 import { writePdfs } from "../helpers/pdf";
@@ -176,7 +176,7 @@ test.describe("smoke", () => {
 			for (let attempt = 1; attempt <= 2; attempt++) {
 				const text = attempt === 1 ? prompt : `${prompt} (retry)`;
 				await sendPrompt(page, text);
-				const turn = await waitForTurn(api, text, TURN_TIMEOUT);
+				const turn = await finishTurn(page, api, text, TURN_TIMEOUT);
 				if ((await api.getValue("Wiki Document", run.page, "title")) === newTitle) break;
 				console.warn(`assistant turn ${attempt}: ${turn.status} ${turn.output || turn.error}`);
 			}

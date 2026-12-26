@@ -5,7 +5,7 @@ import {
 	hasAssistant,
 	openAssistant,
 	sendPrompt,
-	waitForTurn,
+	finishTurn,
 } from "../helpers/assistant";
 import { PREFIX } from "../helpers/env";
 import { expect, test } from "../helpers/test";
@@ -29,7 +29,7 @@ async function ask(
 	for (let attempt = 1; attempt <= 2; attempt++) {
 		const text = attempt === 1 ? prompt : `${prompt} (retry)`;
 		await sendPrompt(page, text);
-		run = await waitForTurn(api, text, TURN_TIMEOUT);
+		run = await finishTurn(page, api, text, TURN_TIMEOUT);
 		createdSessions.add(run.session);
 		if (await done()) break;
 	}

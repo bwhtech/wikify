@@ -268,16 +268,16 @@ test.describe("review", () => {
 			await expect(pdfAt(otherStart)).toBeVisible();
 
 			await row.hover();
-			await expect(current).toHaveText(target.title);
+			await expect(current).toContainText(target.title);
 			await expect(heading).toHaveText(target.title);
 			await expect(pdfAt(issue.first_page)).toBeVisible();
 			await page.getByRole("separator", { name: "Resize wiki and PDF" }).hover();
-			await expect(current).toHaveText(other.title);
+			await expect(current).toContainText(other.title);
 			await expect(heading).toHaveText(other.title);
 			await expect(pdfAt(otherStart)).toBeVisible();
 
 			await row.click();
-			await expect(current).toHaveText(target.title);
+			await expect(current).toContainText(target.title);
 			await expect(pdfAt(issue.first_page)).toBeVisible();
 			await tree.getByText(other.title, { exact: true }).click();
 			await expect(heading).toHaveText(other.title);
@@ -286,6 +286,89 @@ test.describe("review", () => {
 			await expect(pdfAt(issue.first_page)).toBeVisible();
 		},
 	);
+
+	test.describe("narrow", () => {
+		test.use({ viewport: { width: 390, height: 844 } });
+
+		test(
+			"R-12 at phone width Show PDF covers the wiki with the PDF at the spot's page and highlight, and Show wiki or Back returns to the same place",
+			{ tag: ["@functional", "@review", "@mobile"] },
+			async ({ page, api }) => {
+				const target = (await leafPages(api)).at(-1);
+				const spot = await breakTable(api, target);
+				const issue = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
+				expect(issue.first_page).toBeGreaterThan(1);
+				// Only a spot about a table or a figure has a region, and not every parse leaves one.
+				await page.route("**/wikify.api.review.get_issue*", async (route) => {
+					const response = await route.fetch();
+					const body = await response.json();
+					body.data.regions = [{ label: "Table", box: [0.1, 0.8, 0.9, 0.95] }];
+					await route.fulfill({ response, json: body });
+				});
+				const sourcePageCalls: string[] = [];
+				page.on("request", (request) => {
+					if (decodeURIComponent(request.url()).includes("Source Page")) sourcePageCalls.push(request.url());
+				});
+
+				const pdf = page.getByRole("region", { name: "Source PDF" });
+				const article = page.locator("article");
+				const scrolled = () => article.evaluate((el) => el.scrollTop);
+				const pdfAt = (pageNo: number) => pdf.getByRole("button", { name: new RegExp(`^${pageNo} of \\d+$`) });
+
+				// Shorter than a PDF page, so the region starts below the fold.
+				await page.setViewportSize({ width: 390, height: 660 });
+				await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}&spot=${spot}`);
+				await expect(article.getByRole("heading", { level: 1 })).toHaveText(target.title);
+				await expect(page.getByRole("group", { name: "Selected spot" }).getByRole("heading")).toBeVisible();
+				await expect(page.locator(".wikify-change").first()).toBeVisible();
+				await article.evaluate((el) => (el.scrollTop = 120));
+				const place = await scrolled();
+				expect(place).toBeGreaterThan(0);
+				expect(sourcePageCalls).toHaveLength(0);
+
+				await page.getByRole("button", { name: "Show PDF" }).click();
+				await expect(pdfAt(issue.first_page)).toBeVisible();
+				await expect(pdf.getByTitle("Table", { exact: true })).toBeInViewport({ ratio: 1 });
+				await pdf.getByRole("button", { name: "Previous page" }).click();
+				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
+				await expect(pdf.getByAltText(`PDF page ${issue.first_page - 1}`)).toBeInViewport({ ratio: 0.7 });
+				await expect(page).toHaveURL(new RegExp(`pdf=${issue.first_page - 1}`));
+
+				await pdf.getByRole("button", { name: "Show wiki" }).click();
+				await expect(pdf).toBeHidden();
+				await expect(page).not.toHaveURL(/pdf=/);
+				expect(await scrolled()).toBe(place);
+
+				await page.getByRole("button", { name: "Show PDF" }).click();
+				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
+				await page.goBack();
+				await expect(pdf).toBeHidden();
+				expect(await scrolled()).toBe(place);
+				expect(sourcePageCalls).toHaveLength(1);
+			},
+		);
+
+		test(
+			"R-13 the PDF stays open on its page when a tablet turns",
+			{ tag: ["@functional", "@review", "@mobile"] },
+			async ({ page }) => {
+				await page.setViewportSize({ width: 768, height: 1024 });
+				await page.goto(`/wikify/import/${run.import}/wiki?pdf=2`);
+				const pdf = page.getByRole("region", { name: "Source PDF" });
+				const separator = page.getByRole("separator", { name: "Resize wiki and PDF" });
+				await pdf.getByRole("button", { name: "Next page" }).click();
+				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
+				await expect(pdf.getByAltText("PDF page 3")).toBeInViewport({ ratio: 0.9 });
+				await expect(separator).toHaveCount(0);
+
+				await page.setViewportSize({ width: 1024, height: 768 });
+				await expect(separator).toBeVisible();
+				await expect(pdf).toHaveCount(1);
+				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
+				await expect(pdf.getByAltText("PDF page 3")).toBeInViewport({ ratio: 0.9 });
+			},
+		);
+	});
 
 	test(
 		"R-04 publish stops when its check fails, then names the space and blocking spots, and the queue turns read-only",
@@ -327,7 +410,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-05 old overview, review, pdf and tree links land on the Pages tab",
+		"R-05 old review, pdf and tree links land on the Pages tab",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const [issue] = (await review(api)).issues;
@@ -335,12 +418,56 @@ test.describe("review", () => {
 			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki\\?spot=`));
 			expect(new URL(page.url()).searchParams.get("spot")).toBe(issue.id);
 
-			await page.goto(`/wikify/import/${run.import}/overview`);
-			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
 			await page.goto(`/wikify/import/${run.import}/pdf`);
 			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
 			await page.goto(`/wikify/import/${run.import}/tree`);
 			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
+		},
+	);
+
+	test(
+		"R-11 a wiki page cannot run a script or cover the app, and an embed in it stays",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const [target] = await leafPages(api);
+			const html = `<img src="missing" onerror="window.scriptRan = true">
+				<details open ontoggle="window.scriptRan = true">Notes</details>
+				<iframe src="https://embed.example/video" sandbox></iframe>
+				<iframe srcdoc="<script>parent.scriptRan = true</script>"></iframe>
+				<a href="javascript:window.scriptRan = true">Open</a>
+				<a href="https://example.com" target="_blank">Site</a>
+				<p>https://example.com/${"long".repeat(200)}</p>
+				<button popovertarget="popup">Popup</button><button commandfor="modal" command="show-modal">Modal</button>
+				<div id="popup" popover>Fake login</div><dialog id="modal">Fake login</dialog>
+				<div style="position: fixed; inset: 0; pointer-events: none">Cover</div>`;
+			await page.route("https://embed.example/**", (route) => route.fulfill({ body: "Video" }));
+			// Wiki 3.7 and up sanitizes on the server, so the page is answered here as Wiki 3.0 to 3.6 render it.
+			await page.route(/wikify\.api\.wiki\.render_wiki_page/, async (route) => {
+				const response = await route.fetch();
+				const { data } = await response.json();
+				await route.fulfill({ response, json: { data: { ...data, html } } });
+			});
+
+			await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}`);
+			const body = page.locator(".wiki-page-body");
+			const embed = body.locator("iframe").first();
+			await expect(embed).toHaveAttribute("src", "https://embed.example/video");
+			await expect(embed).toHaveAttribute("sandbox");
+			const article = page.locator("article");
+			expect(await article.evaluate((pane) => pane.scrollWidth > pane.clientWidth)).toBe(true);
+			const pane = await article.boundingBox();
+			const cover = await body.getByText("Cover").boundingBox();
+			expect(cover.x).toBeGreaterThanOrEqual(pane.x);
+			expect(cover.y).toBeGreaterThanOrEqual(pane.y);
+			expect(cover.x + cover.width).toBeLessThanOrEqual(pane.x + pane.width);
+			expect(cover.y + cover.height).toBeLessThanOrEqual(pane.y + pane.height);
+			await body.getByRole("button", { name: "Popup" }).click();
+			await body.getByRole("button", { name: "Modal" }).click();
+			await expect(page.locator(":popover-open, dialog:modal")).toHaveCount(0);
+			await body.getByText("Open", { exact: true }).click();
+			expect(await page.evaluate(() => "scriptRan" in window)).toBe(false);
+			await expect(body.getByRole("link", { name: "Site" })).toHaveAttribute("rel", /noopener/);
+			await expect(body.locator("[onerror], [ontoggle], [srcdoc], [href^=javascript]")).toHaveCount(0);
 		},
 	);
 
