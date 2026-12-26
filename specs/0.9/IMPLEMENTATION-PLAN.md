@@ -23,7 +23,7 @@ applied. 44 finishes the phone layout and the tests.
 
 ## Verification
 
-Same protocol as 0.8 on **`wikify.localhost`** (Administrator / admin). `bench start`
+Same protocol as 0.8 on **`wikify.localhost`** (log in as `Administrator`). `bench start`
 must run for slices 42 and 43 (jobs and realtime).
 `bench --site wikify.localhost run-tests --app wikify` and
 `npm --prefix frontend test` stay green throughout.

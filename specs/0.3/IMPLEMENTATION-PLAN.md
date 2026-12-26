@@ -33,7 +33,7 @@ it didn't make. 18–19 extend the same fix forward and backward along the layer
 ## Verification
 
 Same protocol as 0.1/0.2: verify each slice against **`pdf.localhost`**
-(Administrator / admin) before starting the next; `bench` from the bench root. The
+(log in as `Administrator`) before starting the next; `bench` from the bench root. The
 standing acceptance replay for every slice is the **`AGT-2026-00167` scenario**: a
 document whose REVISION HISTORY section contains ToC bleed + a broken markdown table,
 user says "fix it", and the fix must be *visible in the wiki preview* (and, after 19,

@@ -530,6 +530,15 @@ class TestWikifyRoles(IntegrationTestCase):
 		self.assertFalse(review_api.get_review(self.imp.name)["read_only"])
 		wiki_api.bulk_find_replace([self.page["Overview"]], find="ACME", replace="X")
 
+	def get_context_for_dev(self):
+		with patch.dict(frappe.conf, {"developer_mode": 1}):
+			return www_wikify.get_context_for_dev()
+
+	def test_every_wikify_role_gets_the_dev_server_boot_values(self):
+		for user in (self.admin_user, self.manager_user, self.readonly_user):
+			frappe.set_user(user)
+			self.assertEqual(self.get_context_for_dev().site_name, frappe.local.site)
+
 	# --- Unprivileged user ---------------------------------------------------------------
 
 	def test_user_without_wikify_roles_is_blocked_from_app_and_apis(self):
@@ -538,6 +547,11 @@ class TestWikifyRoles(IntegrationTestCase):
 
 		with self.assertRaises(frappe.PermissionError):
 			www_wikify.get_context(frappe._dict())
+		for user in ("Guest", self.outsider_user):
+			frappe.set_user(user)
+			with self.assertRaises(frappe.PermissionError):
+				self.get_context_for_dev()
+		frappe.set_user(self.outsider_user)
 		with self.assertRaises(frappe.PermissionError):
 			projects_api.list_projects()
 		with self.assertRaises(frappe.PermissionError):

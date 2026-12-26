@@ -7,8 +7,8 @@ heuristics) stay in `engine.config`.
 
 The OpenRouter key resolves in priority order: the `Wikify Settings` password →
 `site_config.json` (`openrouter_key`) → process env (`OPENROUTER_KEY` /
-`OPENROUTER_API_KEY`) → the app's `.env` file. The Settings password is the intended
-home; the rest are dev conveniences so a key in `apps/wikify/.env` still works.
+`OPENROUTER_API_KEY`) → the app's `.env` file, in developer mode only. The Settings
+password is the intended home.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def _dotenv_key() -> str:
 
 
 def openrouter_key() -> str:
-	"""Resolve the OpenRouter API key (Settings → site config → env → .env)."""
+	"""Resolve the OpenRouter API key (Settings → site config → env → .env in developer mode)."""
 	try:
 		key = get_settings().get_password("openrouter_api_key")
 	except Exception:
@@ -77,6 +77,6 @@ def openrouter_key() -> str:
 		or frappe.conf.get("openrouter_key")
 		or os.environ.get("OPENROUTER_KEY")
 		or os.environ.get("OPENROUTER_API_KEY")
-		or _dotenv_key()
+		or (frappe.conf.developer_mode and _dotenv_key())
 	)
 	return (key or "").strip()
