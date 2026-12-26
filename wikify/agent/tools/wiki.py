@@ -13,7 +13,7 @@ from frappe.utils.nestedset import get_descendants_of
 from wikify import categories
 from wikify.agent import cards
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import as_document_text, as_texts, find_document
+from wikify.agent.tools.lookup import as_document_text, as_texts, find_document, page_bullets, page_label
 from wikify.api import wiki as wiki_api
 from wikify.api.permission import (
 	can_edit_wiki_space,
@@ -628,7 +628,7 @@ def _edit_card(tool_args: dict) -> str:
 		raise Refused(_("Nothing changed: the page already reads like that."))
 	return "\n\n".join(
 		[
-			_("Change the wiki page {0}:").format(_page(name)),
+			_("Change the wiki page {0}:").format(page_label(name)),
 			cards.diff(before, new),
 			_settles(imp, tool_args) + _("You can undo it from Done."),
 		]
@@ -640,7 +640,7 @@ def _image_card(tool_args: dict) -> str:
 	return "\n\n".join(
 		[
 			_("Add a picture of PDF page {0} at the end of the wiki page {1}.").format(
-				page_no, _page(tool_args["wiki_document"])
+				page_no, page_label(tool_args["wiki_document"])
 			),
 			_settles(imp, tool_args) + _("You can undo it from Done."),
 		]
@@ -653,7 +653,7 @@ def _rewrite_card(tool_args: dict) -> str:
 	told = " ".join((tool_args.get("instruction") or "").split())
 	lines = [
 		_("Read PDF {0} again with the vision model and replace the wiki page {1} with the result.").format(
-			page_range(section), _page(name)
+			page_range(section), page_label(name)
 		),
 		_("The model is told: {0}").format(cards.quote(told)) if told else "",
 		_settles(imp, tool_args)
@@ -672,18 +672,20 @@ def _settles(imp, tool_args: dict) -> str:
 def _rename_card(tool_args: dict) -> str:
 	_imp, title = _new_title(tool_args)
 	return _("Rename the wiki page {0} to {1}. {2}").format(
-		_page(tool_args["wiki_document"]), cards.quote(title), _no_undo()
+		page_label(tool_args["wiki_document"]), cards.quote(title), _no_undo()
 	)
 
 
 def _move_card(tool_args: dict) -> str:
 	_imp, _siblings, index = _new_place(tool_args)
 	name, parent = tool_args["wiki_document"], tool_args["new_parent"]
-	return _("Move the wiki page {0} from {1} to {2}, at position {3}. {4}").format(
-		_page(name),
+	# With no index, an earlier move into the same group would change the number on this card.
+	where = _("at the end") if tool_args.get("index") is None else _("at position {0}").format(index + 1)
+	return _("Move the wiki page {0} from {1} to {2}, {3}. {4}").format(
+		page_label(name),
 		_place(frappe.db.get_value("Wiki Document", name, "parent_wiki_document")),
 		_place(parent),
-		index + 1,
+		where,
 		_no_undo(),
 	)
 
@@ -702,7 +704,9 @@ def _create_card(tool_args: dict) -> str:
 
 def _delete_card(tool_args: dict) -> str:
 	_import_of_empty_page(tool_args.get("wiki_document"))
-	return _("Delete the wiki page {0}. This cannot be undone.").format(_page(tool_args["wiki_document"]))
+	return _("Delete the wiki page {0}. This cannot be undone.").format(
+		page_label(tool_args["wiki_document"])
+	)
 
 
 def _bulk_edit_card(tool_args: dict) -> str:
@@ -718,7 +722,7 @@ def _bulk_edit_card(tool_args: dict) -> str:
 		[
 			what.format(found["total_matches"], found["matched_pages"], any_case),
 			"\n".join(change),
-			cards.bullets([f"{cards.quote(page['title'])}: {page['matches']}" for page in found["pages"]]),
+			page_bullets([(page["name"], f": {page['matches']}") for page in found["pages"]]),
 			_("You can undo each page from Done."),
 		]
 	)
@@ -730,7 +734,7 @@ def _bulk_move_card(tool_args: dict) -> str:
 	return "\n\n".join(
 		[
 			_("Move {0} wiki page(s) to {1}:").format(len(names), _place(parent)),
-			cards.bullets([_page(name) for name in names]),
+			page_bullets([(name, "") for name in names]),
 			_no_undo(),
 		]
 	)
@@ -742,17 +746,14 @@ def _bulk_delete_card(tool_args: dict) -> str:
 	return "\n\n".join(
 		[
 			_("Delete {0} wiki page(s). This cannot be undone.").format(len(names)),
-			cards.bullets([_page(name) for name in names]),
+			page_bullets([(name, "") for name in names]),
 		]
 	)
 
 
-def _page(name: str) -> str:
-	return cards.quote(frappe.db.get_value("Wiki Document", name, "title"))
-
-
 def _place(parent: str) -> str:
-	return _("the top level") if wiki_api.is_top_level(parent) else _("the group {0}").format(_page(parent))
+	what = _("the top level of {0}") if wiki_api.is_top_level(parent) else _("the group {0}")
+	return what.format(page_label(parent))
 
 
 def _no_undo() -> str:

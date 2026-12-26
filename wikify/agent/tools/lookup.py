@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 
 from wikify import categories
+from wikify.agent import cards
 from wikify.api.permission import assert_readable
 
 SHOWN_VALUES = 30
@@ -92,6 +93,62 @@ def as_document_text(text: str) -> str:
 	"""Marks where text from a document starts and ends, so the model can tell it from Wikify's own."""
 	inner = re.sub(r"<(\s*/\s*document_text)", r"< \1", text, flags=re.IGNORECASE)
 	return f"<document_text>\n{inner}\n</document_text>"
+
+
+def page_label(name: str) -> str:
+	"""A wiki page as a card names it: with its groups and its document, because many pages can have
+	the same title, such as the Overview of each group."""
+	return " in ".join(page_paths([name])[name])
+
+
+def page_bullets(rows: list[tuple[str, str]]) -> str:
+	"""A line for each wiki page with its note, under the group and the document that hold it."""
+	paths = page_paths([page for page, _note in rows])
+	places: dict[str, list[str]] = {}
+	for page, note in rows:
+		title, *place = paths[page]
+		places.setdefault(" in ".join(place), []).append(title + note)
+	return "\n\n".join(
+		_("In {0}:").format(place) + "\n" + cards.bullets(lines) for place, lines in places.items()
+	)
+
+
+def page_paths(names: list[str]) -> dict[str, list[str]]:
+	"""The quoted title of each page, of the groups it is in, and of its document."""
+	pages: dict[str, frappe._dict] = {}
+	wanted = set(names)
+	while wanted:
+		rows = frappe.get_all(
+			"Wiki Document",
+			filters={"name": ("in", list(wanted))},
+			fields=["name", "title", "parent_wiki_document"],
+		)
+		pages.update({row.name: row for row in rows})
+		wanted = {row.parent_wiki_document for row in rows if row.parent_wiki_document} - pages.keys()
+	documents = _documents_by_top_level(list(pages))
+
+	def path(name: str) -> list[str]:
+		if name in documents:
+			return [cards.quote(documents[name])]
+		page = pages[name]
+		above = path(page.parent_wiki_document) if page.parent_wiki_document in pages else []
+		return [cards.quote(page.title), *above]
+
+	return {name: path(name) for name in names if name in pages}
+
+
+def _documents_by_top_level(names: list[str]) -> dict[str, str]:
+	spaces = frappe.get_all(
+		"Wiki Space",
+		filters={"root_group": ("in", names or [""])},
+		fields=["root_group", "name"],
+		as_list=True,
+	)
+	titles = {
+		top: frappe.db.get_value(categories.IMPORT, {"wiki_space": space}, "import_title")
+		for top, space in spaces
+	}
+	return {top: title for top, title in titles.items() if title}
 
 
 def quoted(labels: list[str]) -> str:

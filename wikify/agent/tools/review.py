@@ -8,7 +8,7 @@ from frappe import _
 
 from wikify.agent import cards
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import find_document
+from wikify.agent.tools.lookup import find_document, page_bullets, page_label
 from wikify.api import review as review_api
 from wikify.engine.review import ReviewQueue
 from wikify.engine.review.actions import where
@@ -130,7 +130,8 @@ def _re_reads(call: dict) -> bool:
 
 def _fix_card(tool_args: dict) -> str:
 	_imp, queue, found, fix = _offered_fix(tool_args)
-	page = _place(found)
+	target = found["target"].get("wiki_document")
+	page = page_label(target) if target else cards.quote(where(found))
 	if fix["id"] == RETRY_VISION:
 		return _(
 			"Read again, with the vision model, every PDF page where the vision pass failed. Runs in "
@@ -156,10 +157,14 @@ def _fix_card(tool_args: dict) -> str:
 	)
 
 
-def _place(found: dict) -> str:
-	"""The wiki page by its title there, which can differ from its section's after a rename."""
-	page = found["target"].get("wiki_document")
-	return cards.quote((page and frappe.db.get_value("Wiki Document", page, "title")) or where(found))
+def _fix_list(fixes: list[tuple[dict, dict]]) -> str:
+	on_pages, elsewhere = [], []
+	for found, fix in fixes:
+		if page := found["target"].get("wiki_document"):
+			on_pages.append((page, f": {fix['label']}"))
+		else:
+			elsewhere.append(f"{cards.quote(where(found))}: {fix['label']}")
+	return "\n\n".join(part for part in (page_bullets(on_pages), cards.bullets(elsewhere)) if part)
 
 
 def _auto_fix_card(tool_args: dict) -> str:
@@ -168,10 +173,10 @@ def _auto_fix_card(tool_args: dict) -> str:
 	spots = queue.fixable()
 	if not spots:
 		frappe.throw(_("No open spot has a fix to run."))
-	fixes = [(_place(found), queue.recommended(found)) for found in spots]
-	paid = sum(fix["id"] in PAID_FIX_DETAILS for _page, fix in fixes)
+	fixes = [(found, queue.recommended(found)) for found in spots]
+	paid = sum(fix["id"] in PAID_FIX_DETAILS for _found, fix in fixes)
 	cost = _("{0} of them use the vision model, which costs money.").format(paid) + " " if paid else ""
-	replaced = sum(fix["id"] in REPLACES_PAGE for _page, fix in fixes)
+	replaced = sum(fix["id"] in REPLACES_PAGE for _found, fix in fixes)
 	lost = (
 		_("{0} of them replace the whole page, so earlier edits to it are lost.").format(replaced) + " "
 		if replaced
@@ -180,7 +185,7 @@ def _auto_fix_card(tool_args: dict) -> str:
 	return "\n\n".join(
 		[
 			_("Apply the suggested fix to {0} open spot(s):").format(len(spots)),
-			cards.bullets([f"{place}: {fix['label']}" for place, fix in fixes]),
+			_fix_list(fixes),
 			cost + lost + _("You can undo each change to the wiki from Done."),
 		]
 	)

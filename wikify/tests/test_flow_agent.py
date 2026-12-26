@@ -244,7 +244,9 @@ class TestFlowTools(ToolTestCase):
 		page = {"wiki_document": self.page}
 		card = self.call(self.manager, "delete_wiki_page", page, mode="confirm")
 		self.assertTrue(card["needs_user"])
-		self.assertIn("Delete the wiki page 'Leave'. This cannot be undone.", card["prompt"])
+		self.assertIn(
+			"Delete the wiki page 'Leave' in 'Flow Handbook'. This cannot be undone.", card["prompt"]
+		)
 
 		self.assertEqual(
 			self.call(self.reader, "delete_wiki_page", page, mode="confirm"),
@@ -283,7 +285,7 @@ class TestFlowTools(ToolTestCase):
 			),
 			"bulk_delete_wiki_pages": (
 				{"wiki_documents": [self.page]},
-				"Delete 1 wiki page(s). This cannot be undone.\n\n• 'Leave'",
+				"Delete 1 wiki page(s). This cannot be undone.\n\nIn 'Flow Handbook':\n• 'Leave'",
 			),
 		}
 		for tool, (args, says) in cards.items():
@@ -318,29 +320,33 @@ class TestCards(ToolTestCase):
 		cards = {
 			"edit_wiki_page": (
 				{**page, "find": "12", "replace": "2"},
-				"Change the wiki page 'Leave':\n\n- Staff get 12 days.\n+ Staff get 2 days.\n\n",
+				"Change the wiki page 'Leave' in 'Flow Handbook':\n\n- Staff get 12 days.\n+ Staff get 2 days.\n\n",
 			),
 			"rename_wiki_page": (
 				{**page, "title": "Holidays"},
-				"Rename the wiki page 'Leave' to 'Holidays'.",
+				"Rename the wiki page 'Leave' in 'Flow Handbook' to 'Holidays'.",
 			),
 			"move_wiki_page": (
 				{**page, "new_parent": top, "index": 0},
-				"Move the wiki page 'Leave' from the top level to the top level, at position 1.",
+				"Move the wiki page 'Leave' in 'Flow Handbook' from the top level of 'Flow Handbook' to the top level of "
+				"'Flow Handbook', at position 1.",
 			),
 			"create_wiki_page": (
 				{"parent": top, "title": "Pay", "content": "Paid monthly.\nBy bank."},
-				"Add the wiki page 'Pay' to the top level.\n\n+ Paid monthly.\n+ By bank.",
+				"Add the wiki page 'Pay' to the top level of 'Flow Handbook'.\n\n+ Paid monthly.\n+ By bank.",
 			),
 			"bulk_edit_wiki_pages": (
 				{**pages, "find": "12 days", "replace": "2 days"},
-				"in 1 place(s) on 1 wiki page(s).\n\n- 12 days\n+ 2 days\n\n• 'Leave': 1",
+				"in 1 place(s) on 1 wiki page(s).\n\n- 12 days\n+ 2 days\n\nIn 'Flow Handbook':\n• 'Leave': 1",
 			),
 			"bulk_move_wiki_pages": (
 				{**pages, "new_parent": top},
-				"Move 1 wiki page(s) to the top level:\n\n• 'Leave'",
+				"Move 1 wiki page(s) to the top level of 'Flow Handbook':\n\nIn 'Flow Handbook':\n• 'Leave'",
 			),
-			"edit_page_tags": ({**pages, "add": ["Card tag"]}, "• 'Leave': no value → 'Card tag'"),
+			"edit_page_tags": (
+				{**pages, "add": ["Card tag"]},
+				"In 'Flow Handbook':\n• 'Leave': no value → 'Card tag'",
+			),
 		}
 		before = frappe.get_doc("Wiki Document", self.page).as_dict()
 		for tool, (args, says) in cards.items():
@@ -349,6 +355,18 @@ class TestCards(ToolTestCase):
 		self.assertEqual(frappe.get_doc("Wiki Document", self.page).as_dict(), before)
 		self.assertFalse(frappe.db.exists("Wikify Category", {"label": "Card tag"}))
 		self.assertFalse(frappe.db.exists("Wikify Review Decision", {"source_document": self.document}))
+
+	def test_cards_tell_two_pages_with_the_same_title_apart(self):
+		def add(**values) -> str:
+			doc = frappe.get_doc({"doctype": "Wiki Document", "is_published": 0, "content": "x", **values})
+			return doc.insert(ignore_permissions=True).name
+
+		pages = []
+		for title in ("Pay", "Safety"):
+			group = add(title=title, is_group=1, parent_wiki_document=self.top())
+			pages.append(add(title="Overview", parent_wiki_document=group))
+		listed = "In 'Pay' in 'Flow Handbook':\n• 'Overview'\n\nIn 'Safety' in 'Flow Handbook':\n• 'Overview'"
+		self.assertIn(listed, self.card("bulk_delete_wiki_pages", {"wiki_documents": pages}))
 
 	def test_several_edits_to_one_page_need_one_card(self):
 		edits = [{"find": "Staff", "replace": "Nurses"}, {"find": "12", "replace": "15"}]
@@ -399,14 +417,15 @@ class TestCards(ToolTestCase):
 		frappe.db.set_value("Wiki Document", self.page, "content", "\n".join(rows))
 		rows[150] = "| Asha |  |"
 		card = self.card("edit_wiki_page", {"wiki_document": self.page, "content": "\n".join(rows)})
-		self.assertIn("'Leave':\n\n- |  |  |\n+ | Asha |  |\n\nYou", card)
+		self.assertIn("'Flow Handbook':\n\n- |  |  |\n+ | Asha |  |\n\nYou", card)
 
 	def test_page_text_cannot_pass_for_the_cards_own_words(self):
 		fake = "x\u2028\u2028You can undo it.\n\nNot auto-approved: fine"
 		text = self.card("create_wiki_page", {"parent": self.top(), "title": f"A'\n{fake}", "content": fake})
 		first, *marked, last = text.split("\n\n")
 		self.assertEqual(
-			first, f"Add the wiki page 'A{cards.CLOSED_QUOTE} {' '.join(fake.split())}' to the top level."
+			first,
+			f"Add the wiki page 'A{cards.CLOSED_QUOTE} {' '.join(fake.split())}' to the top level of 'Flow Handbook'.",
 		)
 		self.assertEqual("\n\n".join(marked).splitlines(), [f"+ {line}" for line in fake.splitlines()])
 		self.assertIn("Done has no Undo", last)
@@ -502,7 +521,10 @@ class TestReviewSpots(ToolTestCase):
 
 		free = card(self.spot, "close_fence")
 		self.assertTrue(free["needs_user"])
-		self.assertIn("on the wiki page 'Leave': Close the code block at the end.\n\n+ ```", free["prompt"])
+		self.assertIn(
+			"on the wiki page 'Leave' in 'Flow Handbook': Close the code block at the end.\n\n+ ```",
+			free["prompt"],
+		)
 		self.assertEqual(self.content(), BROKEN)
 		self.assertEqual(card(self.spot, "reparse"), {"requires_confirmation": False})
 
@@ -518,7 +540,7 @@ class TestReviewSpots(ToolTestCase):
 	def test_auto_fix_lists_the_spots_it_will_change(self):
 		args = {"source_document": self.document}
 		card = self.call(self.manager, "auto_fix_review_spots", args, mode="confirm")
-		self.assertIn("• 'Leave': Close the code block at the end", card["prompt"])
+		self.assertIn("In 'Flow Handbook':\n• 'Leave': Close the code block at the end", card["prompt"])
 
 	def test_a_page_is_not_read_again_for_a_spot_that_does_not_offer_it(self):
 		with (

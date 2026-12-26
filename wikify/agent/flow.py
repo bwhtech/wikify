@@ -23,7 +23,7 @@ DESCRIPTION = "Answers questions about the wikis Wikify builds from PDFs, and fi
 CHANGE_EVENT = "wikify_agent_mutation"
 VIEW_EVENT = "wikify_current_view"
 VIEW_TIMEOUT = 20
-CARD_LIFETIME = 7 * 24 * 60 * 60
+CARD_LIFETIME = 24 * 60 * 60
 
 
 def agents() -> list[Agent]:

@@ -9,7 +9,14 @@ from frappe import _
 from wikify import categories
 from wikify.agent import cards
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import as_texts, find_document, find_filter, find_values, match_value
+from wikify.agent.tools.lookup import (
+	as_texts,
+	find_document,
+	find_filter,
+	find_values,
+	match_value,
+	page_bullets,
+)
 from wikify.api import categories as categories_api
 from wikify.roles import can_manage_wikify
 
@@ -197,28 +204,20 @@ def _tags_card(tool_args: dict) -> str:
 	return "\n\n".join(
 		[
 			_("Change {0} on {1} wiki page(s):").format(cards.quote(filter_name), len(changes)),
-			cards.bullets(changes),
+			page_bullets(changes),
 			(_("New in {0}: {1}.").format(filter_name, cards.quote_all(new)) + " " if new else "")
 			+ _("Done has no Undo for this."),
 		]
 	)
 
 
-def _tag_changes(filter_name: str, sections: dict, labels: dict, known: dict[str, str]) -> list[str]:
-	"""A line with the tags before and after, for each page that changes."""
+def _tag_changes(filter_name: str, sections: dict, labels: dict, known: dict[str, str]) -> list[tuple]:
+	"""The tags before and after, for each page that changes."""
 	allow_multiple = bool(find_filter(filter_name).allow_multiple)
 	if not allow_multiple and len(labels.get("replace", labels.get("add", []))) > 1:
 		frappe.throw(_("{0} takes one value.").format(filter_name))
 	held = categories.get_values(list(sections.values()), categories.SECTION)
-	titles = dict(
-		frappe.get_all(
-			"Wiki Document",
-			filters={"name": ("in", list(sections) or [""])},
-			fields=["name", "title"],
-			as_list=True,
-		)
-	)
-	lines = []
+	changes = []
 	for page, section in sections.items():
 		before = [known[tag] for tag in held.get(section, {}).get(filter_name, [])]
 		after = categories.next_values(
@@ -230,8 +229,8 @@ def _tag_changes(filter_name: str, sections: dict, labels: dict, known: dict[str
 		)
 		if after != before:
 			shown = [cards.quote_all(tags) or _("no value") for tags in (before, after)]
-			lines.append(f"{cards.quote(titles[page])}: {shown[0]} → {shown[1]}")
-	return lines
+			changes.append((page, f": {shown[0]} → {shown[1]}"))
+	return changes
 
 
 def _log_tag_edit(sections: list[str], message: str) -> None:

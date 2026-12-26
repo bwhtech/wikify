@@ -289,11 +289,12 @@ def _merge_plan(tool_args: dict) -> tuple[str, list[frappe._dict], frappe._dict]
 
 def _merge_card(tool_args: dict) -> str:
 	filter_name, sources, target = _merge_plan(tool_args)
-	new = "" if target.name else " " + _("'{0}' is new.").format(target.label)
+	into = cards.quote(target.label)
+	new = "" if target.name else " " + _("{0} is new.").format(into)
 	return _(
-		"Merge {0} into '{1}' in {2}.{3} Documents, pages and project defaults move to '{1}', and the "
+		"Merge {0} into {1} in {2}.{3} Documents, pages and project defaults move to {1}, and the "
 		"merged values are deleted. This cannot be undone."
-	).format(_with_usage(sources), target.label, filter_name, new)
+	).format(_with_usage(sources), into, filter_name, new)
 
 
 def _delete_filter_value(tool_args: dict) -> str:
