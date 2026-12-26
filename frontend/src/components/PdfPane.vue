@@ -107,7 +107,9 @@ function rememberPlace() {
 useResizeObserver(scroller, () => {
 	const resized = scroller.value.clientWidth !== paneWidth;
 	paneWidth = scroller.value.clientWidth;
-	if (!resized || !place?.page.isConnected) return;
+	if (!resized || !paneWidth) return;
+	if (!place) return scrollTo(shown);
+	if (!place.page.isConnected) return;
 	scroller.value.scrollTop += place.share * place.page.offsetHeight - scrolledPast(place.page);
 });
 
@@ -123,9 +125,15 @@ function scrollTo(pageNo, behavior = "auto") {
 	const target = pageElement(pageNo);
 	if (!target) return;
 	shown = pageNo;
-	// A hidden pane cannot scroll, so it takes this place when it shows again.
-	if (!scroller.value.clientWidth) place = { page: target, share: 0 };
+	if (!scroller.value.clientWidth) {
+		// A hidden pane cannot scroll, so it turns to the page when it shows again.
+		place = null;
+		return;
+	}
 	target.scrollIntoView({ behavior, block: "start" });
+	// A page as wide as the sheet can be taller than the screen, with the spot below the fold.
+	if (props.sheet && behavior === "auto")
+		target.querySelector(".region")?.scrollIntoView({ block: "nearest" });
 }
 
 function step(delta) {
@@ -295,7 +303,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				<div
 					v-for="region in regionsOn(page.page_no)"
 					:key="region.box.join()"
-					class="region pointer-events-none absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
+					class="region pointer-events-none scroll-my-4 absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
 					:style="regionStyle(region)"
 					:title="region.label"
 				/>
