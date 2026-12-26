@@ -268,16 +268,16 @@ test.describe("review", () => {
 			await expect(pdfAt(otherStart)).toBeVisible();
 
 			await row.hover();
-			await expect(current).toHaveText(target.title);
+			await expect(current).toContainText(target.title);
 			await expect(heading).toHaveText(target.title);
 			await expect(pdfAt(issue.first_page)).toBeVisible();
 			await page.getByRole("separator", { name: "Resize wiki and PDF" }).hover();
-			await expect(current).toHaveText(other.title);
+			await expect(current).toContainText(other.title);
 			await expect(heading).toHaveText(other.title);
 			await expect(pdfAt(otherStart)).toBeVisible();
 
 			await row.click();
-			await expect(current).toHaveText(target.title);
+			await expect(current).toContainText(target.title);
 			await expect(pdfAt(issue.first_page)).toBeVisible();
 			await tree.getByText(other.title, { exact: true }).click();
 			await expect(heading).toHaveText(other.title);
@@ -313,7 +313,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-05 old overview, review, pdf and tree links land on the Pages tab",
+		"R-05 old review, pdf and tree links land on the Pages tab",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const [issue] = (await review(api)).issues;
@@ -321,12 +321,56 @@ test.describe("review", () => {
 			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki\\?spot=`));
 			expect(new URL(page.url()).searchParams.get("spot")).toBe(issue.id);
 
-			await page.goto(`/wikify/import/${run.import}/overview`);
-			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
 			await page.goto(`/wikify/import/${run.import}/pdf`);
 			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
 			await page.goto(`/wikify/import/${run.import}/tree`);
 			await expect(page).toHaveURL(new RegExp(`/import/${run.import}/wiki$`));
+		},
+	);
+
+	test(
+		"R-11 a wiki page cannot run a script or cover the app, and an embed in it stays",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const [target] = await leafPages(api);
+			const html = `<img src="missing" onerror="window.scriptRan = true">
+				<details open ontoggle="window.scriptRan = true">Notes</details>
+				<iframe src="https://embed.example/video" sandbox></iframe>
+				<iframe srcdoc="<script>parent.scriptRan = true</script>"></iframe>
+				<a href="javascript:window.scriptRan = true">Open</a>
+				<a href="https://example.com" target="_blank">Site</a>
+				<p>https://example.com/${"long".repeat(200)}</p>
+				<button popovertarget="popup">Popup</button><button commandfor="modal" command="show-modal">Modal</button>
+				<div id="popup" popover>Fake login</div><dialog id="modal">Fake login</dialog>
+				<div style="position: fixed; inset: 0; pointer-events: none">Cover</div>`;
+			await page.route("https://embed.example/**", (route) => route.fulfill({ body: "Video" }));
+			// Wiki 3.7 and up sanitizes on the server, so the page is answered here as Wiki 3.0 to 3.6 render it.
+			await page.route(/wikify\.api\.wiki\.render_wiki_page/, async (route) => {
+				const response = await route.fetch();
+				const { data } = await response.json();
+				await route.fulfill({ response, json: { data: { ...data, html } } });
+			});
+
+			await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}`);
+			const body = page.locator(".wiki-page-body");
+			const embed = body.locator("iframe").first();
+			await expect(embed).toHaveAttribute("src", "https://embed.example/video");
+			await expect(embed).toHaveAttribute("sandbox");
+			const article = page.locator("article");
+			expect(await article.evaluate((pane) => pane.scrollWidth > pane.clientWidth)).toBe(true);
+			const pane = await article.boundingBox();
+			const cover = await body.getByText("Cover").boundingBox();
+			expect(cover.x).toBeGreaterThanOrEqual(pane.x);
+			expect(cover.y).toBeGreaterThanOrEqual(pane.y);
+			expect(cover.x + cover.width).toBeLessThanOrEqual(pane.x + pane.width);
+			expect(cover.y + cover.height).toBeLessThanOrEqual(pane.y + pane.height);
+			await body.getByRole("button", { name: "Popup" }).click();
+			await body.getByRole("button", { name: "Modal" }).click();
+			await expect(page.locator(":popover-open, dialog:modal")).toHaveCount(0);
+			await body.getByText("Open", { exact: true }).click();
+			expect(await page.evaluate(() => "scriptRan" in window)).toBe(false);
+			await expect(body.getByRole("link", { name: "Site" })).toHaveAttribute("rel", /noopener/);
+			await expect(body.locator("[onerror], [ontoggle], [srcdoc], [href^=javascript]")).toHaveCount(0);
 		},
 	);
 

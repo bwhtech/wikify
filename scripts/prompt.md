@@ -43,7 +43,7 @@ headlights.
 
 Explore first — the DocTypes, the `engine/` and `agent/` packages, `wikify/jobs/`,
 `wikify/api/`, and the `frontend/src/**` components named in the slice and its area spec.
-**Reuse before writing new code** (the pipeline, the tree APIs, `MarkdownPreview.vue`, the
+**Reuse before writing new code** (the pipeline, the tree APIs, the
 existing realtime/job plumbing). Port logic from `scratch/pdf_lab/` unchanged where a
 slice references the POC.
 
