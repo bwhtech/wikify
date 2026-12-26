@@ -32,6 +32,17 @@ def make_user(email: str) -> str:
 	return user.name
 
 
+def make_role_user(prefix: str, *roles: str) -> str:
+	# The same users serve every test, because Frappe throttles user creation to 60 an hour.
+	user = frappe.get_doc("User", make_user(f"{prefix}-tests@example.com"))
+	# make_user grants a Wiki role, which would hide what the Wikify roles give on their own.
+	user.set("roles", [])
+	user.save(ignore_permissions=True)
+	if roles:
+		user.add_roles(*roles)
+	return user.name
+
+
 def make_file(file_name: str) -> str:
 	document = pymupdf.open()
 	document.new_page().insert_text((72, 90), file_name, fontsize=12)
