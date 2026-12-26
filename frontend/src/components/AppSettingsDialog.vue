@@ -311,6 +311,7 @@ const PANELS = [
 								class="w-24"
 								type="number"
 								min="0"
+								step="any"
 								placeholder="50"
 							/>
 						</SettingRow>

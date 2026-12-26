@@ -52,7 +52,8 @@ def add(cost: float) -> None:
 
 
 def spent_today() -> float:
-	return float(frappe.cache.get(today_key()) or 0)
+	# get_value cannot read a counter, and make_key adds the site.
+	return float(frappe.cache.get(today_key()) or 0)  # nosemgrep
 
 
 def today_key() -> bytes:
