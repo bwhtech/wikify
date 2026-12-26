@@ -131,7 +131,7 @@ class _ImportRunner:
 	def _cached_parse_count(self) -> int:
 		if not self.source_document:
 			return 0
-		pages = store.get_pages(self.source_document)
+		pages = store.get_page_states(self.source_document)
 		return len({p["page_no"] for p in pages if 1 <= p["page_no"] <= self.pdf_total and is_page_parsed(p)})
 
 	def _is_parse_complete(self, cached_pages: int) -> bool:
@@ -209,7 +209,7 @@ class _ImportRunner:
 
 	def _improve_pages(self) -> None:
 		self._check_owner()
-		pages = store.get_pages(self.source_document)
+		pages = store.get_page_states(self.source_document)
 		page_count = len(pages)
 		pending = [p for p in pages if is_target(p, "pending")]
 		adopted_count = sum(1 for p in pages if (p.get("canonical_source") or "baseline") != "baseline")
@@ -235,7 +235,7 @@ class _ImportRunner:
 			remediate_pdf(self.source_document, self.pdf_path, scope="pending", sectionize=False)
 			adopted_count = sum(
 				1
-				for p in store.get_pages(self.source_document)
+				for p in store.get_page_states(self.source_document)
 				if (p.get("canonical_source") or "baseline") != "baseline"
 			)
 			self._event("remediate.cached", {"pages": page_count, "adopted": adopted_count})

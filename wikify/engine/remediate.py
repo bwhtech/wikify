@@ -1,9 +1,8 @@
 from __future__ import annotations
 
 import re
-from collections import deque
 from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 import fitz
 import frappe
@@ -117,16 +116,22 @@ def outcome(read):
 	return read
 
 
-def in_order(jobs: Iterable[tuple], depth: int) -> Iterator[tuple]:
-	"""Yield `(context, future.result())` in submission order, keeping `depth` jobs in flight."""
-	pending: deque = deque()
-	for job in jobs:
-		pending.append(job)
-		if len(pending) > depth:
-			context, future = pending.popleft()
-			yield context, future.result()
-	for context, future in pending:
-		yield context, future.result()
+def as_completed_within(jobs: Iterable[tuple[tuple, Future]], depth: int) -> Iterator[tuple]:
+	"""Yield `(context, future.result())` as jobs finish, keeping `depth` jobs in flight."""
+	contexts: dict[Future, tuple] = {}
+	for context, future in jobs:
+		contexts[future] = context
+		if len(contexts) > depth:
+			yield pop_finished(contexts)
+	while contexts:
+		yield pop_finished(contexts)
+
+
+def pop_finished(contexts: dict[Future, tuple]) -> tuple:
+	"""The earliest submitted of the finished jobs, so pages stay close to reading order."""
+	finished, _ = wait(contexts, return_when=FIRST_COMPLETED)
+	future = next(future for future in contexts if future in finished)
+	return contexts.pop(future), future.result()
 
 
 def _needs_canonical_sync(page: dict) -> bool:
@@ -243,7 +248,7 @@ def remediate_pdf(  # noqa: C901
 					for i, (
 						(p, gt, data_url, figures, base_md, base_notes),
 						(reads, read_metrics),
-					) in enumerate(in_order((start(p) for p in targets), workers)):
+					) in enumerate(as_completed_within((start(p) for p in targets), workers)):
 						kind = p["kind"]
 						page_image = p["image"] or ""
 						use_judge = judge_all or kind == "visual"

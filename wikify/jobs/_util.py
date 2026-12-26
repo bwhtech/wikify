@@ -11,8 +11,14 @@ import json
 
 import frappe
 from frappe.realtime import get_doctype_room
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
+LOG_SEQ_TTL = 24 * 60 * 60
+# A script, because a counter that is lost between two commands would restart at 1.
+NEXT_IF_COUNTING = """
+if redis.call("EXPIRE", KEYS[1], ARGV[1]) == 1 then return redis.call("INCR", KEYS[1]) end
+"""
 
 
 class SupersededRunError(Exception):
@@ -85,6 +91,26 @@ def start_run() -> str:
 	return frappe.flags.wikify_run
 
 
+def next_log_seq(import_name: str) -> int:
+	key = frappe.cache.make_key(f"wikify_import_log_seq:{import_name}")
+	try:
+		seq = frappe.cache.eval(NEXT_IF_COUNTING, 1, key, LOG_SEQ_TTL)
+		if seq is not None:
+			return seq
+		last = last_log_seq(import_name)
+		with frappe.cache.pipeline(transaction=True) as pipe:
+			return pipe.set(key, last, nx=True).expire(key, LOG_SEQ_TTL).incr(key).execute()[-1]
+	except RedisConnectionError:
+		return last_log_seq(import_name) + 1
+
+
+def last_log_seq(import_name: str) -> int:
+	last = frappe.db.get_value(
+		"Import Log Entry", {"import": import_name}, "idx_seq", order_by="idx_seq desc"
+	)
+	return -1 if last is None else last
+
+
 def log(
 	import_name: str,
 	level: str,
@@ -100,7 +126,7 @@ def log(
 		meta["run"] = frappe.flags.wikify_run
 	if frappe.flags.wikify_chat:
 		meta["chat"] = frappe.flags.wikify_chat
-	seq = frappe.db.count("Import Log Entry", {"import": import_name})
+	seq = next_log_seq(import_name)
 	entry = frappe.get_doc(
 		{
 			"doctype": "Import Log Entry",

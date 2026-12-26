@@ -38,9 +38,11 @@ class TestImportResume(IntegrationTestCase):
 		from wikify.engine import settings as engine_settings
 
 		real_get = engine_settings.get
+		# One worker reads the pages in order, so a run stopped after one page always stops after page 1.
+		pinned = {"judge_all_pages": 0, "remediation_workers": 1}
 		settings_patch = patch(
 			"wikify.engine.settings.get",
-			side_effect=lambda field: 0 if field == "judge_all_pages" else real_get(field),
+			side_effect=lambda field: pinned[field] if field in pinned else real_get(field),
 		)
 		settings_patch.start()
 		self.addCleanup(settings_patch.stop)

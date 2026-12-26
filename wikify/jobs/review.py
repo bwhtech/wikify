@@ -174,7 +174,7 @@ def retry_vision(import_name: str) -> None:
 		pdf_path = store.get_import_pdf_path(imp.source_document)
 		if not pdf_path:
 			raise ValueError("The source PDF of this import is missing.")
-		total = sum(is_target(page, "failed") for page in store.get_pages(imp.source_document))
+		total = sum(is_target(page, "failed") for page in store.get_page_states(imp.source_document))
 		log(
 			import_name,
 			"info",
@@ -191,7 +191,7 @@ def retry_vision(import_name: str) -> None:
 			page_cb=partial(log_remediated_page, import_name),
 			adopt=False,
 		)
-		failed = sum(is_target(page, "failed") for page in store.get_pages(imp.source_document))
+		failed = sum(is_target(page, "failed") for page in store.get_page_states(imp.source_document))
 		log(
 			import_name,
 			"info",

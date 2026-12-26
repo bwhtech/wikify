@@ -189,7 +189,7 @@ def _parse_single_page(
 
 def _load_complete_pages(source_document: str, total: int) -> dict[int, dict]:
 	complete: dict[int, dict] = {}
-	for row in store.get_pages(source_document):
+	for row in store.get_page_states(source_document):
 		page_no = row["page_no"]
 		if 1 <= page_no <= total and is_page_parsed(row) and page_no not in complete:
 			complete[page_no] = row

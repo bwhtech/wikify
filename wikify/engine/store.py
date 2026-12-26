@@ -107,6 +107,25 @@ def add_document_cost(source_document: str, cost: float) -> None:
 	)
 
 
+def get_page_states(source_document: str) -> list[dict]:
+	"""Every page's status fields without its text, for counting and picking pages."""
+	return frappe.get_all(
+		"Source Page",
+		filters={"source_document": source_document},
+		fields=[
+			"name",
+			"page_no",
+			"image",
+			"verdict",
+			"composite",
+			"canonical_source",
+			"remediation_method",
+			"remediation_notes",
+		],
+		order_by="page_no asc",
+	)
+
+
 def get_pages(source_document: str) -> list[dict]:
 	return frappe.get_all(
 		"Source Page",
