@@ -41,8 +41,8 @@ def ask_about_spot(import_name: str, issue_id: str, message: str) -> dict[str, s
 	if not found:
 		frappe.throw(_("This item changed. Reload to see the latest."))
 	session = new_session(AGENT_NAME, title=found["title"])
-	# The ids let the agent work on this spot even after the user opens another page.
-	where = f"Spot: {found['id']}\nDocument: {imp.import_title} ({imp.source_document})"
+	# Ids only: the agent obeys this message, and a title comes from the name of the uploaded file.
+	where = f"Spot: {found['id']}\nDocument: {imp.source_document}"
 	session.chat(f"{message}\n\n{where}")
 	return {"session": session.name}
 

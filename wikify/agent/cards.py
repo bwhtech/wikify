@@ -8,6 +8,7 @@ from difflib import SequenceMatcher
 from frappe import _
 
 CONTEXT = 40
+MAX_COMPARED = 500_000
 CLOSED_QUOTE = "\N{RIGHT SINGLE QUOTATION MARK}"
 
 
@@ -32,16 +33,24 @@ def diff(before: str, after: str) -> str:
 	"""Every line that goes (-) and comes (+). Lines that stay are left out."""
 	old, new = _without_shared_ends(before.splitlines(), after.splitlines())
 	lines = []
-	matcher = SequenceMatcher(None, old, new, autojunk=False)
-	for kind, old_from, old_to, new_from, new_to in matcher.get_opcodes():
-		if kind == "equal":
-			continue
-		removed, added = old[old_from:old_to], new[new_from:new_to]
+	for removed, added in _changed_blocks(old, new):
 		if len(removed) == len(added):
-			pairs = [_near_change(*pair) for pair in zip(removed, added, strict=True)]
+			pairs = [_near_change(*pair) for pair in zip(removed, added, strict=True) if pair[0] != pair[1]]
 			removed, added = [pair[0] for pair in pairs], [pair[1] for pair in pairs]
 		lines += [f"- {line}" for line in removed] + [f"+ {line}" for line in added]
 	return "\n".join(lines) or _("Only line breaks change.")
+
+
+def _changed_blocks(old: list[str], new: list[str]) -> list[tuple[list[str], list[str]]]:
+	if len(old) * len(new) > MAX_COMPARED:
+		# SequenceMatcher needs minutes for a long page with many equal lines, and the card would be late.
+		return [(old, new)]
+	matches = SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+	return [
+		(old[old_from:old_to], new[new_from:new_to])
+		for kind, old_from, old_to, new_from, new_to in matches
+		if kind != "equal"
+	]
 
 
 def _without_shared_ends(old: list[str], new: list[str]) -> tuple[list[str], list[str]]:
