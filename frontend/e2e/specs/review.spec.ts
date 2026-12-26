@@ -329,6 +329,7 @@ test.describe("review", () => {
 				await expect(pdf.getByTitle("Table", { exact: true })).toBeInViewport();
 				await pdf.getByRole("button", { name: "Previous page" }).click();
 				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
+				await expect(pdf.getByAltText(`PDF page ${issue.first_page - 1}`)).toBeInViewport({ ratio: 0.9 });
 				await expect(page).toHaveURL(new RegExp(`pdf=${issue.first_page - 1}`));
 
 				await pdf.getByRole("button", { name: "Show wiki" }).click();
@@ -355,6 +356,7 @@ test.describe("review", () => {
 				const separator = page.getByRole("separator", { name: "Resize wiki and PDF" });
 				await pdf.getByRole("button", { name: "Next page" }).click();
 				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
+				await expect(pdf.getByAltText("PDF page 3")).toBeInViewport({ ratio: 0.9 });
 				await expect(separator).toHaveCount(0);
 
 				await page.setViewportSize({ width: 1024, height: 768 });
