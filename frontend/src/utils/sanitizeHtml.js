@@ -8,7 +8,7 @@ purifier.addHook("afterSanitizeAttributes", (node) => {
 
 const WIKI_EMBEDS = {
 	ADD_TAGS: ["iframe"],
-	ADD_ATTR: ["allow", "allowfullscreen", "target"],
+	ADD_ATTR: ["allow", "allowfullscreen", "referrerpolicy", "sandbox", "target"],
 	FORBID_TAGS: ["form", "style"],
 };
 

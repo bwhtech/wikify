@@ -335,9 +335,11 @@ test.describe("review", () => {
 			const [target] = await leafPages(api);
 			const html = `<img src="missing" onerror="window.scriptRan = true">
 				<details open ontoggle="window.scriptRan = true">Notes</details>
-				<iframe src="about:blank#embed" srcdoc="<script>parent.scriptRan = true</script>"></iframe>
+				<iframe src="https://embed.example/video" sandbox></iframe>
+				<iframe srcdoc="<script>parent.scriptRan = true</script>"></iframe>
 				<a href="javascript:window.scriptRan = true">Open</a>
 				<a href="https://example.com" target="_blank">Site</a>`;
+			await page.route("https://embed.example/**", (route) => route.fulfill({ body: "Video" }));
 			// Wiki 3.7 and up sanitizes on the server, so the page is answered here as Wiki 3.0 to 3.6 render it.
 			await page.route(/wikify\.api\.wiki\.render_wiki_page/, async (route) => {
 				const response = await route.fetch();
@@ -347,7 +349,9 @@ test.describe("review", () => {
 
 			await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}`);
 			const body = page.locator(".wiki-page-body");
-			await expect(body.locator("iframe")).toHaveCount(1);
+			const embed = body.locator("iframe").first();
+			await expect(embed).toHaveAttribute("src", "https://embed.example/video");
+			await expect(embed).toHaveAttribute("sandbox");
 			await body.getByText("Open", { exact: true }).click();
 			expect(await page.evaluate(() => "scriptRan" in window)).toBe(false);
 			await expect(body.getByRole("link", { name: "Site" })).toHaveAttribute("rel", /noopener/);
