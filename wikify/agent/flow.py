@@ -160,6 +160,8 @@ def approved_calls(rows: list[dict]) -> list[dict]:
 			cards[agent] = [c for c in cards.get(agent, []) if c["id"] != row["tool_call_id"]]
 		elif kind in ("user_message", "assistant_message"):
 			cards.pop(agent, None)
+			if agent is None:  # A sub-agent never outlives the call that started it, but a crash logs no end.
+				cards.clear()
 	return [calls[0] for agent, calls in cards.items() if calls and agent in answered]
 
 

@@ -429,6 +429,10 @@ class TestCards(ToolTestCase):
 		self.assertEqual(approved(card("a"), answer, result("a"), card("a"), answer), ["a"])
 		self.assertEqual(approved(card("a"), answer, message), [])
 		self.assertEqual(approved(card("a", subagent_id="child"), answer), [])
+		child = [card("a", subagent_id="child"), {**answer, "subagent_id": "child"}]
+		self.assertEqual(approved(*child), ["a"])
+		self.assertEqual(approved(*child, {**message, "subagent_id": "other"}), ["a"])
+		self.assertEqual(approved(*child, message), [])
 
 	def test_a_long_page_does_not_make_the_card_late(self):
 		rows = [text for number in range(500) for text in (f"row {number}", "")]
