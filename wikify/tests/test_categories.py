@@ -169,7 +169,7 @@ class TestProjectDefaults(CategoriesTestCase):
 			{
 				"doctype": "Wikify Import",
 				"import_title": "Handbook",
-				"pdf": "/files/handbook.pdf",
+				"pdf": make_file("handbook.pdf"),
 				"project": self.project,
 				"categories": [{"category": self.academic}],
 			}
@@ -214,7 +214,7 @@ class TestProjectDefaults(CategoriesTestCase):
 		update_permission_property("Wikify Import", role.name, 0, "create", 1)
 		user = make_user("categories-uploader@example.com")
 		frappe.get_doc("User", user).add_roles(role.name)
-		share(PROJECT, self.project, user, read=1)
+		share(PROJECT, self.project, user, read=1, write=1)
 		self.addCleanup(frappe.clear_cache, doctype="Wikify Import")
 		self.addCleanup(frappe.set_user, "Administrator")
 		frappe.set_user(user)

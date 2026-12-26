@@ -7,6 +7,7 @@ from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
 from wikify.engine.verify.harness import get_verdict
+from wikify.source_pdf import find_import_file
 
 
 def create_document(
@@ -220,11 +221,9 @@ def get_page_image(page_name: str) -> str | None:
 
 
 def get_import_pdf_path(source_document: str) -> str | None:
-	pdf_url = frappe.db.get_value("Wikify Import", {"source_document": source_document}, "pdf")
-	if not pdf_url:
-		return None
-	file_name = frappe.db.get_value("File", {"file_url": pdf_url}, "name")
-	return frappe.get_doc("File", file_name).get_full_path() if file_name else None
+	import_name = frappe.db.get_value("Wikify Import", {"source_document": source_document})
+	file = import_name and find_import_file(import_name)
+	return file.get_full_path() if file else None
 
 
 def get_page(source_document: str, page_no: int) -> dict | None:
