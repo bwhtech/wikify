@@ -50,8 +50,7 @@ slice references the POC.
 ## EXECUTION
 
 Implement the slice end-to-end through every layer it touches, following the slice's +
-area spec's detail. Run all `bench` commands **from the bench root**
-(`/Users/mdhussain/Frappe/benches/december-bench`); the dev site is **`pdf.localhost`**.
+area spec's detail. Run all `bench` commands **from the bench root**; the dev site is **`pdf.localhost`**.
 
 - After any DocType / schema / patch change: `bench --site pdf.localhost migrate`.
 - After touching anything under `frontend/src/**`: build it (`bench build --app wikify`,
@@ -72,7 +71,7 @@ Follow the plan's **Verification** section, in order:
    `bench --site pdf.localhost run-tests --app wikify` (scope to the new module where
    possible). When fixing a bug, temp-revert the fix first to confirm the test fails, then
    restore it.
-3. **UI walkthrough** — at `/wikify` as **Administrator / admin**, reproduce the slice's
+3. **UI walkthrough** — at `/wikify` as `Administrator`, reproduce the slice's
    demo and confirm realtime (progress/log/stream) where applicable. Use the
    **agent-browser** skill (or the `/verify` skill) against `pdf.localhost` — NEVER launch
    chromium directly. Capture a screenshot of the working slice.

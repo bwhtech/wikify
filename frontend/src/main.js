@@ -3,6 +3,7 @@ import { FrappeUI, frappeRequest, useCall } from "frappe-ui";
 import router from "./router";
 import App from "./App.vue";
 import { initSocket } from "./socket";
+import { session } from "./data/session";
 import "./index.css";
 
 const app = createApp(App);
@@ -20,6 +21,13 @@ if (import.meta.env.DEV) {
 				window[key] = values[key];
 			}
 			setupApp();
+		},
+		onError(error) {
+			if (session.isLoggedIn && error.type !== "SessionExpired") {
+				document.getElementById("app").textContent = error.message;
+			} else {
+				window.location.href = "/login?redirect-to=/wikify";
+			}
 		},
 	});
 } else {

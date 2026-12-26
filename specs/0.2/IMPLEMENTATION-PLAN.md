@@ -42,8 +42,7 @@ it (context, then write power) rather than adding disconnected layers.
 ## Verification
 
 Same protocol as v0.1: verify every slice against **`pdf.localhost`** (login
-**Administrator / admin**) before starting the next. Run `bench` from the bench root
-(`/Users/mdhussain/Frappe/benches/december-bench`).
+`Administrator`) before starting the next. Run `bench` from the bench root.
 
 ### Standing loop (per slice)
 

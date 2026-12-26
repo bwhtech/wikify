@@ -70,7 +70,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "OpenRouter API key. Falls back to site config / the app .env when blank.",
+   "description": "OpenRouter API key. Falls back to site config or the process environment when blank.",
    "fieldname": "openrouter_api_key",
    "fieldtype": "Password",
    "label": "OpenRouter API Key",
@@ -152,7 +152,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-26 10:00:00.000000",
+ "modified": "2026-12-26 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Settings",

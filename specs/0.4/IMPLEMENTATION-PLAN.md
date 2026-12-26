@@ -31,7 +31,7 @@ strip reads the field 22 creates.
 ## Verification
 
 Same protocol as 0.2/0.3: verify each slice against **`pdf.localhost`**
-(Administrator / admin) before starting the next; `bench` from the bench root;
+(log in as `Administrator`) before starting the next; `bench` from the bench root;
 worker + socketio up (`bench start`) for anything touching jobs or realtime.
 
 Test tiers per slice:

@@ -30,7 +30,7 @@ is composition on data 30 already computed.
 ## Verification
 
 Same protocol as 0.2–0.5: verify each slice against **`pdf.localhost`**
-(Administrator / admin) before starting the next; `bench` from the bench root;
+(log in as `Administrator`) before starting the next; `bench` from the bench root;
 `bench start` running for anything touching jobs/realtime; `run-tests --app wikify`
 stays green throughout.
 

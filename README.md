@@ -27,12 +27,14 @@ Pre-commit is configured to use the following tools for checking and formatting 
 - eslint
 - prettier
 - pyupgrade
+- gitleaks
+
 ### CI
 
 This app can use GitHub Actions for CI. The following workflows are configured:
 
 - CI: Installs this app and runs unit tests on every push to `develop` branch.
-- Linters: Runs [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) and [pip-audit](https://pypi.org/project/pip-audit/) on every pull request.
+- Linters: Runs [Frappe Semgrep Rules](https://github.com/frappe/semgrep-rules) on every pull request. Runs [pip-audit](https://pypi.org/project/pip-audit/) and [gitleaks](https://github.com/gitleaks/gitleaks) on every pull request, on every push to `main`, and once a week.
 
 
 ### License
