@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import frappe
 from frappe import _
-from frappe.utils import cint, now_datetime
+from frappe.utils import now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import (
@@ -12,7 +10,7 @@ from wikify.api.permission import (
 	can_edit_wiki_space,
 	wiki_space_readers,
 )
-from wikify.engine import pdf_utils, settings
+from wikify.engine import spend
 from wikify.engine.generate import count_wiki_pages, publish_wiki
 from wikify.engine.review import ReviewQueue
 from wikify.jobs import stalled
@@ -25,25 +23,7 @@ from wikify.jobs._util import (
 )
 from wikify.source_pdf import assert_importable
 
-if TYPE_CHECKING:
-	from frappe.core.doctype.file.file import File
-
 MAX_BATCH = 25
-
-
-def assert_page_limit(file: File) -> None:
-	limit = cint(settings.get("max_pdf_pages")) or settings.DEFAULTS["max_pdf_pages"]
-	try:
-		pages = pdf_utils.page_count(file.get_full_path())
-	except Exception:
-		# A broken PDF still imports; the parse job reports it properly.
-		return
-	if pages > limit:
-		frappe.throw(
-			_("{0} has {1} pages. The limit is {2} pages per PDF. Split it into smaller PDFs.").format(
-				file.file_name, pages, limit
-			)
-		)
 
 
 def _create_import(pdf_file_url: str, title: str, project: str) -> str:
@@ -71,7 +51,8 @@ def _enqueue_parse(import_name: str) -> None:
 @frappe.whitelist(methods=["POST"])
 def start_import(pdf_file_url: str, title: str, project: str) -> str:
 	frappe.has_permission("Wikify Import", "create", throw=True)
-	assert_page_limit(assert_importable(pdf_file_url))
+	spend.assert_allowed()
+	assert_importable(pdf_file_url)
 	return _create_import(pdf_file_url, title, project)
 
 
@@ -88,8 +69,9 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 	if any(not f.get("file_url") or not isinstance(f["file_url"], str) for f in files):
 		frappe.throw(_("Every file needs a file_url."))
 
+	spend.assert_allowed()
 	for uploaded_file in files:
-		assert_page_limit(assert_importable(uploaded_file["file_url"]))
+		assert_importable(uploaded_file["file_url"])
 
 	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
 
@@ -100,6 +82,7 @@ def retry(import_name: str) -> str:
 	imp.check_permission("write")
 	if imp.status != "Failed":
 		frappe.throw(_("Only a failed import can be retried."))
+	spend.assert_allowed()
 	job_id = import_job_id(import_name)
 	stalled.clear_dead_job(job_id)
 	if is_job_enqueued(job_id):

@@ -69,6 +69,9 @@ doc_events = {
 	},
 }
 
+# A cache clear must not reset the daily limit on AI spending.
+persistent_cache_keys = ["wikify_ai_spend"]
+
 scheduler_events = {
 	"cron": {
 		"*/10 * * * *": ["wikify.jobs.stalled.fail_stalled_imports"],

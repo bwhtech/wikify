@@ -12,7 +12,7 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from wikify import categories
-from wikify.engine import activity, is_page_parsed, llm, parse_pdf, remediate_pdf, store
+from wikify.engine import activity, is_page_parsed, llm, parse_pdf, remediate_pdf, spend, store
 from wikify.engine.remediate import is_target
 from wikify.engine.sectionize import sectionize_document, tag_document_sections
 from wikify.jobs._util import (
@@ -27,7 +27,9 @@ from wikify.jobs._util import (
 	start_run,
 )
 from wikify.jobs.generate import build_draft
-from wikify.source_pdf import find_import_file
+from wikify.source_pdf import PdfRefusedError, assert_within_limits, find_import_file
+
+STOPS = (spend.SpendingStoppedError, PdfRefusedError)
 
 
 def run(import_name: str) -> None:
@@ -40,14 +42,17 @@ def run(import_name: str) -> None:
 		frappe.db.rollback()
 		return
 	except Exception as error:
-		frappe.db.rollback()
+		is_stop = isinstance(error, STOPS)
+		# A stop comes between two pages, so the finished pages and their cost are kept.
+		if not is_stop:
+			frappe.db.rollback()
 		try:
 			assert_import_run_owner(import_name, run_id)
 		except SupersededRunError:
 			return
 		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
-		imp.db_set("status", "In Review" if wiki_space else "Failed")
-		imp.db_set("error", frappe.get_traceback())
+		status = "In Review" if wiki_space else "Failed"
+		imp.db_set("error", str(error) if is_stop else frappe.get_traceback())
 		frappe.db.commit()  # nosemgrep
 		log(
 			import_name,
@@ -57,7 +62,10 @@ def run(import_name: str) -> None:
 			meta={"error": str(error) or type(error).__name__},
 			event="import.error",
 		)
-		raise
+		progress = frappe.db.get_value("Wikify Import", import_name, "stage_progress")
+		publish_progress(import_name, progress, "Parsing failed", status=status)
+		if not is_stop:
+			raise
 
 
 class _ImportRunner:
@@ -77,11 +85,13 @@ class _ImportRunner:
 	def execute(self) -> None:
 		self._check_owner()
 		self.imp.db_set("started_at", now_datetime())
+		self.pdf_path = self._find_pdf()
+		if not self.imp.thumbnail:
+			self.imp.make_thumbnail()
 		publish_progress(self.import_name, 0, "Parsing", status="Processing")
 
 		self.source_document = self._resolve_source_document()
 		self.prior_events = _latest_stage_events(self.import_name, self.source_document)
-		self.pdf_path = self._find_pdf()
 		self.pdf_total = _pdf_page_count(self.pdf_path)
 
 		cached_pages = self._cached_parse_count()
@@ -108,6 +118,7 @@ class _ImportRunner:
 		file = find_import_file(self.import_name)
 		if not file:
 			frappe.throw(_("The PDF of this document is missing. Upload it again as a new document."))
+		assert_within_limits(file, page_sizes=True)
 		return file.get_full_path()
 
 	def _resolve_source_document(self) -> str | None:
@@ -347,15 +358,17 @@ class _ImportRunner:
 			return
 		if llm.has_openrouter():
 			llm.reset_metrics()
-			tag_document_sections(
-				self.source_document,
-				self.n_sections,
-				self._stage,
-				self.context,
-				self._event,
-				skip_tagged=self.sections_cached,
-			)
-			store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
+			try:
+				tag_document_sections(
+					self.source_document,
+					self.n_sections,
+					self._stage,
+					self.context,
+					self._event,
+					skip_tagged=self.sections_cached,
+				)
+			finally:
+				store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
 		else:
 			self._event("tags.skipped", {"reason": "no_model"})
 

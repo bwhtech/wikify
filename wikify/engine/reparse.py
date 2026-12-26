@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import fitz
 
-from wikify.engine import diagrams, images, llm, pdf_utils, regions, remediate, settings, store
+from wikify.engine import diagrams, images, llm, pdf_utils, regions, remediate, settings, spend, store
 from wikify.engine.loader.cleanup_llm import clean_markdown
 from wikify.engine.parsers import vlm
 from wikify.engine.verify import score_page
@@ -28,6 +28,7 @@ def reparse_page(
 	person sees it before it replaces the canonical text."""
 	if not llm.has_openrouter():
 		raise RuntimeError("OpenRouter key not set — re-parsing needs cloud models.")
+	spend.assert_allowed()
 
 	page = _page_row(source_document, page_no)
 	judge_all = bool(settings.get("judge_all_pages"))

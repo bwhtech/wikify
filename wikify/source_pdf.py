@@ -5,7 +5,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import frappe
+import pymupdf
 from frappe import _
+from frappe.utils import cint
+
+from wikify.engine import pdf_utils, settings
 
 if TYPE_CHECKING:
 	from frappe.core.doctype.file.file import File
@@ -13,6 +17,12 @@ if TYPE_CHECKING:
 PDF_HEADER = b"%PDF-"
 # PDF readers accept a file with some other bytes before the header.
 HEADER_SEARCH_BYTES = 1024
+# In square points, so also the pixels of the 72 dpi image that the page parser makes. A0 is 8 million.
+MAX_PAGE_AREA = 50_000_000
+
+
+class PdfRefusedError(frappe.ValidationError):
+	pass
 
 
 def assert_importable(file_url: str) -> File:
@@ -24,7 +34,51 @@ def assert_importable(file_url: str) -> File:
 		frappe.throw(_("{0} is a public file. Upload it as a private file.").format(file.file_name))
 	if not is_pdf(file):
 		frappe.throw(_("{0} is not a PDF.").format(file.file_name))
+	assert_within_limits(file)
 	return file
+
+
+def assert_within_limits(file: File, page_sizes: bool = False) -> None:
+	"""Refuse a PDF that Wikify cannot open or that is too large. The import job checks this too,
+	because a document can be older than the limits or inserted without them.
+
+	Only the job asks for `page_sizes`. That loads every page, and a crafted PDF can make it slow."""
+	try:
+		with pymupdf.open(file.get_full_path()) as document:
+			reason = find_refusal(document, file.file_name)
+			if page_sizes and not reason:
+				# Loading a page can make MuPDF repair the file, and then the page count can change.
+				reason = find_large_page(document, file.file_name) or find_refusal(document, file.file_name)
+	except pymupdf.FileNotFoundError:
+		raise
+	except Exception:
+		reason = _("{0} is damaged and cannot be opened.").format(file.file_name)
+	if reason:
+		frappe.throw(reason, PdfRefusedError)
+
+
+def find_refusal(document: pymupdf.Document, file_name: str) -> str | None:
+	if document.needs_pass:
+		return _("{0} is protected with a password. Remove the password, then upload it again.").format(
+			file_name
+		)
+	limit = cint(settings.get("max_pdf_pages")) or settings.DEFAULTS["max_pdf_pages"]
+	if document.page_count > limit:
+		return _("{0} has {1} pages. The limit is {2} pages per PDF. Split it into smaller PDFs.").format(
+			file_name, document.page_count, limit
+		)
+	if not document.page_count:
+		return _("{0} has no pages.").format(file_name)
+	return None
+
+
+def find_large_page(document: pymupdf.Document, file_name: str) -> str | None:
+	for page in document:
+		if pdf_utils.pixel_area(page.rect) > MAX_PAGE_AREA:
+			return _("Page {0} of {1} is too large. Save it with a smaller page size.").format(
+				page.number + 1, file_name
+			)
+	return None
 
 
 def attach_to_import(import_name: str) -> None:
