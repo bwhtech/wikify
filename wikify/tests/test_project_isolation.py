@@ -4,19 +4,24 @@
 
 from __future__ import annotations
 
+from unittest.mock import patch
+
 import frappe
 from frappe import client
 from frappe.permissions import (
 	add_user_permission,
 	clear_user_permissions_for_doctype,
 	get_role_permissions,
+	reset_perms,
+	update_permission_property,
 )
 from frappe.tests import IntegrationTestCase
 from frappe.utils.file_manager import save_file
 
+from wikify.api import imports as imports_api
 from wikify.api.permission import PROJECT_LINKS
 from wikify.roles import WIKIFY_MANAGER, WIKIFY_USER
-from wikify.tests._projects import make_project, make_role_user
+from wikify.tests._projects import make_file, make_project, make_role_user
 
 EVERY_ROW = {"limit_page_length": 0, "pluck": "name"}
 
@@ -89,6 +94,35 @@ class TestProjectIsolation(IntegrationTestCase):
 		frappe.set_user(self.user)
 		with self.assertRaises(frappe.PermissionError):
 			client.set_value("Wikify Import", self.hidden["Wikify Import"], "project", self.project)
+
+	def test_adding_or_moving_a_document_needs_write_access_to_the_project(self):
+		manager = make_role_user("wikify-manager", WIKIFY_MANAGER)
+		update_permission_property("Wikify Project", WIKIFY_MANAGER, 0, "write", 0)
+		self.addCleanup(reset_perms, "Wikify Project")
+		self.addCleanup(frappe.set_user, "Administrator")
+		read_only, writable, also_writable = (make_project() for _ in range(3))
+		for project in (writable, also_writable):
+			frappe.share.add("Wikify Project", project, manager, read=1, write=1)
+
+		def add(project: str) -> str:
+			values = {"import_title": "Added", "project": project, "pdf": make_file("added.pdf")}
+			return client.insert({"doctype": "Wikify Import", **values}).name
+
+		frappe.set_user(manager)
+		with patch.object(frappe, "enqueue") as enqueue, self.assertRaises(frappe.PermissionError):
+			imports_api.start_import(make_file("added.pdf"), "Added", read_only)
+		enqueue.assert_not_called()
+		with self.assertRaises(frappe.PermissionError):
+			add(read_only)
+		added = add(writable)
+		with self.assertRaises(frappe.PermissionError):
+			client.set_value("Wikify Import", added, "project", read_only)
+		client.set_value("Wikify Import", added, "project", also_writable)
+
+		frappe.db.set_value("Wikify Import", added, "project", read_only)
+		with self.assertRaises(frappe.PermissionError):
+			client.set_value("Wikify Import", added, "project", writable)
+		client.set_value("Wikify Import", added, "import_title", "Renamed")
 
 	def test_an_unrestricted_user_reads_every_project(self):
 		frappe.set_user(self.user)

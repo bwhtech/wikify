@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import frappe
 from frappe import _
 from frappe.utils import cint, now_datetime
@@ -7,7 +9,6 @@ from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import (
 	assert_readable,
-	assert_readable_file,
 	can_edit_wiki_space,
 	wiki_space_readers,
 )
@@ -22,13 +23,16 @@ from wikify.jobs._util import (
 	log,
 	publish_progress,
 )
+from wikify.source_pdf import assert_importable
+
+if TYPE_CHECKING:
+	from frappe.core.doctype.file.file import File
 
 MAX_BATCH = 25
 
 
-def assert_page_limit(file_name: str) -> None:
+def assert_page_limit(file: File) -> None:
 	limit = cint(settings.get("max_pdf_pages")) or settings.DEFAULTS["max_pdf_pages"]
-	file = frappe.get_doc("File", file_name)
 	try:
 		pages = pdf_utils.page_count(file.get_full_path())
 	except Exception:
@@ -67,7 +71,7 @@ def _enqueue_parse(import_name: str) -> None:
 @frappe.whitelist(methods=["POST"])
 def start_import(pdf_file_url: str, title: str, project: str) -> str:
 	frappe.has_permission("Wikify Import", "create", throw=True)
-	assert_page_limit(assert_readable_file(pdf_file_url))
+	assert_page_limit(assert_importable(pdf_file_url))
 	return _create_import(pdf_file_url, title, project)
 
 
@@ -85,7 +89,7 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 		frappe.throw(_("Every file needs a file_url."))
 
 	for uploaded_file in files:
-		assert_page_limit(assert_readable_file(uploaded_file["file_url"]))
+		assert_page_limit(assert_importable(uploaded_file["file_url"]))
 
 	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
 

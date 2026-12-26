@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import fitz
 import frappe
+from frappe import _
 from frappe.utils import now_datetime
 
 from wikify import categories
@@ -26,6 +27,7 @@ from wikify.jobs._util import (
 	start_run,
 )
 from wikify.jobs.generate import build_draft
+from wikify.source_pdf import find_import_file
 
 
 def run(import_name: str) -> None:
@@ -79,7 +81,7 @@ class _ImportRunner:
 
 		self.source_document = self._resolve_source_document()
 		self.prior_events = _latest_stage_events(self.import_name, self.source_document)
-		self.pdf_path = frappe.get_doc("File", {"file_url": self.imp.pdf}).get_full_path()
+		self.pdf_path = self._find_pdf()
 		self.pdf_total = _pdf_page_count(self.pdf_path)
 
 		cached_pages = self._cached_parse_count()
@@ -101,6 +103,12 @@ class _ImportRunner:
 
 	def _check_owner(self) -> None:
 		assert_import_run_owner(self.import_name, self.run_id)
+
+	def _find_pdf(self) -> str:
+		file = find_import_file(self.import_name)
+		if not file:
+			frappe.throw(_("The PDF of this document is missing. Upload it again as a new document."))
+		return file.get_full_path()
 
 	def _resolve_source_document(self) -> str | None:
 		sd = self.imp.source_document
