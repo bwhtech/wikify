@@ -9,7 +9,7 @@ from functools import partial
 import frappe
 from frappe.utils.background_jobs import is_job_enqueued
 
-from wikify.engine import store
+from wikify.engine import spend, store
 from wikify.engine.remediate import is_target, remediate_pdf
 from wikify.engine.reparse import reparse_page
 from wikify.errors import ReadableError, reader_message
@@ -156,6 +156,7 @@ def vision_job_id(import_name: str) -> str:
 
 
 def enqueue_vision(import_name: str) -> None:
+	spend.assert_allowed()
 	job_id = vision_job_id(import_name)
 	if not is_job_enqueued(job_id):
 		frappe.enqueue(

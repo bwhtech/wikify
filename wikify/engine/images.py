@@ -200,7 +200,8 @@ def find_figures(page, repeated: dict[bytes, int]) -> list[Figure]:
 
 def embedded_xref(figure_box: tuple, pieces: list[tuple[tuple, dict]], lines: list[tuple]) -> int:
 	"""The one embedded image a figure is, when its own bytes show what the page shows: a single upright
-	image, whole on the page, with no text drawn over it. Else 0, and the figure is cropped from the page."""
+	image, whole on the page, not too large to unpack, with no text drawn over it. Else 0, and the
+	figure is cropped from the page."""
 	inside = [(box, info) for box, info in pieces if regions.overlap_fraction(box, [figure_box]) > 0.99]
 	if len(inside) != 1:
 		return 0
@@ -208,8 +209,9 @@ def embedded_xref(figure_box: tuple, pieces: list[tuple[tuple, dict]], lines: li
 	scale_x, skew_y, skew_x, scale_y = info["transform"][:4]
 	upright = scale_x > 0 and scale_y > 0 and not skew_x and not skew_y
 	whole = box == tuple(float(value) for value in info["bbox"])
+	small = info["width"] * info["height"] <= pdf_utils.MAX_RENDER_PIXELS
 	covered = any(regions.overlap_fraction(line, [box]) >= 0.5 for line in lines)
-	return info["xref"] if upright and whole and not covered else 0
+	return info["xref"] if upright and whole and small and not covered else 0
 
 
 def text_line_boxes(page) -> list[tuple]:

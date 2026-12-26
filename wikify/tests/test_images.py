@@ -1,6 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 
+import io
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -8,12 +9,14 @@ from unittest.mock import patch
 import fitz
 import frappe
 from frappe.tests import IntegrationTestCase
+from PIL import Image
 
-from wikify.engine import images, parse_pdf, remediate_pdf
+from wikify.engine import images, parse_pdf, pdf_utils, remediate_pdf
 from wikify.engine import settings as engine_settings
 from wikify.engine.loader.cleanup import drop_transcribed_figures
 from wikify.tests import _cleanup
 from wikify.tests.test_remediate_pipeline import _fake_chat
+from wikify.wikify.doctype.wikify_import.wikify_import import render_thumbnail
 
 CHART_RECT = fitz.Rect(100, 300, 400, 500)
 TEXT_BEFORE = "Admissions rose steadily over the decade."
@@ -53,6 +56,34 @@ def chart_figure(**values) -> images.Figure:
 		url="/private/files/chart.png",
 		**values,
 	)
+
+
+def image_size(content: bytes) -> tuple[int, int]:
+	return Image.open(io.BytesIO(content)).size
+
+
+class TestRenderLimits(IntegrationTestCase):
+	def make_page(self, width: int, height: int) -> fitz.Page:
+		self.path = Path(tempfile.mkdtemp()) / "page.pdf"
+		fitz.open().new_page(width=width, height=height).parent.save(self.path)
+		return fitz.open(self.path)[0]
+
+	def test_a_huge_page_is_drawn_smaller_and_a_normal_page_is_not(self):
+		width, height = image_size(pdf_utils.render_png(self.make_page(100, 200_000), dpi=150))
+		self.assertLess(width * height, pdf_utils.MAX_RENDER_PIXELS * 1.01)
+		self.assertGreater(height, width * 1000)
+		self.assertEqual(image_size(pdf_utils.render_png(self.make_page(612, 792), dpi=150)), (1275, 1650))
+
+	def test_the_thumbnail_of_a_tall_page_shows_only_its_top(self):
+		self.make_page(100, 20_000)
+		self.assertEqual(image_size(render_thumbnail(self.path)), (480, 960))
+
+	def test_an_embedded_image_over_the_ceiling_is_cropped_from_the_page(self):
+		page = self.make_page(612, 792)
+		page.insert_image(CHART_RECT, pixmap=solid_pixmap(600, 400, (200, 60, 30)))
+		self.assertTrue(images.find_figures(page, {})[0].xref)
+		with patch.object(pdf_utils, "MAX_RENDER_PIXELS", 1000):
+			self.assertFalse(images.find_figures(page, {})[0].xref)
 
 
 class TestFigureDetection(IntegrationTestCase):

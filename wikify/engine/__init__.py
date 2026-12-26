@@ -16,7 +16,7 @@ from pathlib import Path
 import fitz  # PyMuPDF
 import frappe
 
-from wikify.engine import images, llm, pdf_utils, settings, store
+from wikify.engine import images, llm, pdf_utils, settings, spend, store
 from wikify.engine.finalize import finalize_document
 from wikify.engine.generate import generate_wiki
 from wikify.engine.parsers import pymupdf as baseline
@@ -159,6 +159,9 @@ def _parse_single_page(
 ):
 	png = pdf_utils.render_png(page, dpi=dpi)
 	kind = pdf_utils.classify_page(page, min_chars, min_drawings)
+	use_judge = judge_all or kind == "visual"
+	if use_judge:
+		spend.assert_allowed()
 	page_text = page.get_text("text")
 	markdown = baseline.parse_page(pdf_path, page_no, page_text)
 	page_name = store.add_page(sd, page_no, kind, png, markdown)
@@ -167,7 +170,6 @@ def _parse_single_page(
 		markdown = images.place_figures(markdown, figures, page_no)
 		store.set_baseline_markdown(page_name, markdown)
 
-	use_judge = judge_all or kind == "visual"
 	image_data_url = pdf_utils.png_to_data_url(png) if use_judge else None
 	llm.reset_metrics()
 	score = score_page(

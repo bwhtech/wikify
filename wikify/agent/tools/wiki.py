@@ -20,7 +20,7 @@ from wikify.api.permission import (
 	can_read_wiki_page,
 	can_read_wiki_space,
 )
-from wikify.engine import store
+from wikify.engine import spend, store
 from wikify.errors import note_failure
 
 BODY_LIMIT = 6000
@@ -418,7 +418,7 @@ def _rewrite_wiki_page_from_pdf(tool_args: dict) -> str:
 				adopt=False,
 			)
 			overrides[page_no] = result["markdown"]
-	except (ValueError, RuntimeError) as error:
+	except (ValueError, RuntimeError, spend.SpendingStoppedError) as error:
 		return _("Re-reading the PDF failed: {0}").format(note_failure(error))
 	return write_page(
 		imp,
@@ -476,7 +476,7 @@ def _move_wiki_page(tool_args: dict) -> str:
 	except Refused as error:
 		return str(error)
 	siblings.insert(index, name)
-	wiki_api.reorder_draft_wiki_document(name, parent, siblings)
+	wiki_api.move_draft_pages([name], parent, siblings)
 	title, parent_title = (frappe.db.get_value("Wiki Document", n, "title") for n in (name, parent))
 	if wiki_api.is_top_level(parent):
 		record(imp, f"Moved '{title}' to the top level", name)
@@ -651,6 +651,7 @@ def _image_card(tool_args: dict) -> str:
 def _rewrite_card(tool_args: dict) -> str:
 	name = tool_args.get("wiki_document")
 	imp, section, _pdf_path = _rebuildable(name)
+	spend.assert_allowed()
 	told = " ".join((tool_args.get("instruction") or "").split())
 	lines = [
 		_("Read PDF {0} again with the vision model and replace the wiki page {1} with the result.").format(
@@ -924,7 +925,7 @@ TOOLS = [
 				"wiki_documents": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "Wiki page ids to search and update.",
+					"description": f"Wiki page ids to search and update, at most {wiki_api.MAX_BULK_PAGES}.",
 				},
 				"find": {"type": "string", "description": "Text to find."},
 				"replace": {"type": "string", "description": "Replacement text (empty string to delete)."},
@@ -948,7 +949,7 @@ TOOLS = [
 				"wiki_documents": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "Wiki page ids to move.",
+					"description": f"Wiki page ids to move, at most {wiki_api.MAX_BULK_PAGES}.",
 				},
 				"new_parent": _wiki_page("The id of the group to move them into."),
 			},
@@ -967,7 +968,7 @@ TOOLS = [
 				"wiki_documents": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "Wiki page ids to delete.",
+					"description": f"Wiki page ids to delete, at most {wiki_api.MAX_BULK_PAGES}.",
 				},
 			},
 			"required": ["wiki_documents"],

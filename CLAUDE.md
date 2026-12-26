@@ -17,12 +17,12 @@ first-class DocTypes + a guided review UI.
 
 | | |
 |---|---|
-| Bench root | `/Users/mdhussain/Frappe/benches/december-bench` (run all `bench` commands here) |
+| Bench root | the folder that holds `apps/` and `sites/` (run all `bench` commands here) |
 | Dev site | **`pdf.localhost`** |
-| Login | **Administrator / admin** |
+| Login | `Administrator`, with the password you chose for your site |
 | Installed apps | `frappe`, `wiki`, `wikify` (`wiki` is the wiki-generation target — Slice 7) |
 | SPA mount | `/wikify` (once Slice 1a lands) |
-| LLM key | `OPENROUTER_KEY` in `apps/wikify/.env`; surfaced via `Wikify Settings` once it exists |
+| LLM key | `Wikify Settings`. In developer mode, `OPENROUTER_KEY` in `apps/wikify/.env` also works |
 
 Frappe is installed on the bench; `bench` may not be on `PATH` in a bare shell — invoke
 from the bench root.

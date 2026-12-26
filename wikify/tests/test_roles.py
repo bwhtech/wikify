@@ -245,7 +245,7 @@ class TestWikifyRoles(IntegrationTestCase):
 		imports_api.publish(self.imp.name)
 		self.assertEqual(frappe.db.get_value("Wikify Import", self.imp.name, "status"), "Published")
 
-	def test_only_admins_can_see_and_change_the_openrouter_key(self):
+	def test_only_admins_can_change_the_openrouter_key_and_the_spending_limit(self):
 		def save(**values):
 			settings = frappe.get_doc("Wikify Settings")
 			settings.update(values)
@@ -255,11 +255,18 @@ class TestWikifyRoles(IntegrationTestCase):
 			return frappe.get_doc("Wikify Settings").get_password("openrouter_api_key")
 
 		frappe.set_user(self.admin_user)
-		save(openrouter_api_key="admin-key")
+		save(openrouter_api_key="admin-key", daily_spend_limit=20, stop_paid_ai=1)
 		self.assertEqual(stored_key(), "admin-key")
 
 		frappe.set_user(self.manager_user)
-		save(openrouter_api_key="manager-key", judge_model="test/judge")
+		save(
+			openrouter_api_key="manager-key",
+			judge_model="test/judge",
+			daily_spend_limit=9000,
+			stop_paid_ai=0,
+		)
+		self.assertEqual(frappe.db.get_single_value("Wikify Settings", "daily_spend_limit"), 20)
+		self.assertEqual(frappe.db.get_single_value("Wikify Settings", "stop_paid_ai"), 1)
 		self.assertEqual(frappe.db.get_single_value("Wikify Settings", "judge_model"), "test/judge")
 		self.assertEqual(stored_key(), "admin-key")
 		save(openrouter_api_key="")
@@ -530,6 +537,15 @@ class TestWikifyRoles(IntegrationTestCase):
 		self.assertFalse(review_api.get_review(self.imp.name)["read_only"])
 		wiki_api.bulk_find_replace([self.page["Overview"]], find="ACME", replace="X")
 
+	def get_context_for_dev(self):
+		with patch.dict(frappe.conf, {"developer_mode": 1}):
+			return www_wikify.get_context_for_dev()
+
+	def test_every_wikify_role_gets_the_dev_server_boot_values(self):
+		for user in (self.admin_user, self.manager_user, self.readonly_user):
+			frappe.set_user(user)
+			self.assertEqual(self.get_context_for_dev().site_name, frappe.local.site)
+
 	# --- Unprivileged user ---------------------------------------------------------------
 
 	def test_user_without_wikify_roles_is_blocked_from_app_and_apis(self):
@@ -538,6 +554,11 @@ class TestWikifyRoles(IntegrationTestCase):
 
 		with self.assertRaises(frappe.PermissionError):
 			www_wikify.get_context(frappe._dict())
+		for user in ("Guest", self.outsider_user):
+			frappe.set_user(user)
+			with self.assertRaises(frappe.PermissionError):
+				self.get_context_for_dev()
+		frappe.set_user(self.outsider_user)
 		with self.assertRaises(frappe.PermissionError):
 			projects_api.list_projects()
 		with self.assertRaises(frappe.PermissionError):

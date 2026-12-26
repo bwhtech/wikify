@@ -12,11 +12,12 @@ from frappe.model.document import Document
 from frappe.utils.file_manager import save_file
 from PIL import Image
 
-from wikify.api.permission import assert_readable_file
 from wikify.categories import project_defaults
+from wikify.source_pdf import assert_importable, attach_to_import, find_import_file
 
 RUNNING_STATUSES = ("Processing",)
 THUMBNAIL_WIDTH = 480
+THUMBNAIL_MAX_HEIGHT = 960
 # The jobs trust these, and even delete the Source Document they point at.
 PIPELINE_FIELDS = ("pdf", "status", "source_document", "wiki_space")
 
@@ -27,10 +28,26 @@ class WikifyImport(Document):
 		self.extend("categories", [row for row in project_defaults(self.project) if row.filter not in own])
 
 	def validate(self) -> None:
-		if self.flags.ignore_permissions or "System Manager" in frappe.get_roles():
+		if self.flags.ignore_permissions:
 			return
-		if self.is_new():
-			assert_readable_file(self.pdf)
+		before = self.get_doc_before_save() or frappe._dict()
+		if self.project != before.project:
+			self.assert_project_access(before.project)
+		if self.pdf and self.pdf != before.pdf:
+			assert_importable(self.pdf)
+		if "System Manager" not in frappe.get_roles():
+			self.assert_pipeline_fields_kept()
+
+	def assert_project_access(self, old_project: str | None) -> None:
+		# The permission hook asks only for read access to the project.
+		for project in (self.project, old_project):
+			if project and not frappe.has_permission("Wikify Project", "write", doc=project):
+				frappe.throw(
+					_("You need write access to a project to add documents to it or to move them out of it."),
+					frappe.PermissionError,
+				)
+
+	def assert_pipeline_fields_kept(self) -> None:
 		before = self.get_doc_before_save() or frappe._dict(pdf=self.pdf, status="Processing")
 		if any((self.get(field) or None) != (before.get(field) or None) for field in PIPELINE_FIELDS):
 			frappe.throw(
@@ -39,13 +56,12 @@ class WikifyImport(Document):
 
 	def after_insert(self) -> None:
 		update_import_count(self.project)
-		self.make_thumbnail()
+		attach_to_import(self.name)
 
 	def make_thumbnail(self) -> None:
-		# A broken PDF still imports; the parse job reports it properly.
+		# An import without a thumbnail is fine; the list shows an icon.
 		try:
-			pdf_path = frappe.get_doc("File", {"file_url": self.pdf}).get_full_path()
-			webp = render_thumbnail(pdf_path)
+			webp = render_thumbnail(find_import_file(self.name).get_full_path())
 		except Exception:
 			frappe.log_error(f"Thumbnail failed for {self.name}")
 			return
@@ -81,7 +97,10 @@ def render_thumbnail(pdf_path: str) -> bytes:
 	with pymupdf.open(pdf_path) as document:
 		page = document[0]
 		scale = THUMBNAIL_WIDTH / page.rect.width
-		pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+		# The list shows only the top of a page, so the rest of a tall one is left out.
+		clip = page.rect
+		clip.y1 = min(clip.y1, clip.y0 + THUMBNAIL_MAX_HEIGHT / scale)
+		pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False)
 	image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
 	buffer = io.BytesIO()
 	image.save(buffer, "WEBP", quality=80)

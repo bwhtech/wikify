@@ -24,7 +24,7 @@ wiki. 40 removes the old paths.
 
 ## Verification
 
-Same protocol as 0.7 on **`wikify.localhost`** (Administrator / admin). `bench start`
+Same protocol as 0.7 on **`wikify.localhost`** (log in as `Administrator`). `bench start`
 must run for slices 37, 39 and 40 (jobs and realtime).
 `bench --site wikify.localhost run-tests --app wikify` and
 `npm --prefix frontend test` stay green throughout.

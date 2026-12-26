@@ -58,9 +58,8 @@ off **4** alongside **5**; **8** floats off **2**.
 ## Verification
 
 Every slice is verified against the dev site **`pdf.localhost`** (login
-**Administrator / admin**), which has `frappe`, `wiki`, `wikify` installed. Run all
-`bench` commands from the bench root
-(`/Users/mdhussain/Frappe/benches/december-bench`). See [`../../CLAUDE.md`](../../CLAUDE.md)
+`Administrator`), which has `frappe`, `wiki`, `wikify` installed. Run all
+`bench` commands from the bench root. See [`../../CLAUDE.md`](../../CLAUDE.md)
 for the environment.
 
 A slice is **done** only when both its **Acceptance criteria** check boxes pass *and*
@@ -216,7 +215,7 @@ verdicts shift on re-parse (no code change).
   `{label, model, seconds, prompt/completion tokens, cost}` per call via
   `reset_metrics()` / `get_metrics()`.
 - **`Wikify Settings` (Single)** holds model ids, thresholds, key, and the render/visual
-  tunables. Key resolves Settings → `site_config` → env → `apps/wikify/.env`. Composite
+  tunables. Key resolves Settings → `site_config` → env → `apps/wikify/.env` (developer mode only). Composite
   **weights** stay code-side in `engine/config.py` (spec 02-data-model).
 - **Judge scope:** visual pages are always judged (text GT is unreliable there); text
   pages only when `judge_all_pages` is on (default off, to bound cost). `verdict` reads

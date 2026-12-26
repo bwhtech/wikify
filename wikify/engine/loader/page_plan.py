@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 
 import frappe
 
-from wikify.engine import llm, settings
+from wikify.engine import llm, settings, spend
 from wikify.engine.loader.context import context_block
 from wikify.engine.loader.sectionizer import PREAMBLE_TITLE, Section, _section_number
 from wikify.engine.store import resolve_parent_indexes
@@ -385,6 +385,7 @@ def fold_sections(sections: list[Section], parents: list[int | None], pages: set
 def llm_pages(sections: list[Section], parents: list[int | None], project_context: str) -> set[int]:
 	chosen: set[int] = set()
 	for batch in outline_batches(parents):
+		spend.assert_allowed()
 		chosen |= ask_for_pages(sections, parents, batch, project_context)
 	return chosen
 

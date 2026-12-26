@@ -138,9 +138,11 @@ def log(
 	message: str,
 	meta: dict | None = None,
 	event: str | None = None,
+	commit: bool = True,
 ) -> None:
 	"""Append an Import Log Entry and stream it live. `event` is the stable key the
-	Activity tab folds on. The message is kept for the raw log."""
+	Activity tab folds on. The message is kept for the raw log. Pass `commit=False` when the
+	line belongs to a change that must not be saved in part."""
 	meta = {**(meta or {}), "event": event}
 	if frappe.flags.wikify_run:
 		meta["run"] = frappe.flags.wikify_run
@@ -159,13 +161,15 @@ def log(
 		}
 	)
 	entry.insert(ignore_permissions=True)
-	frappe.db.commit()
+	if commit:
+		frappe.db.commit()  # shows while the job runs; nosemgrep: frappe-manual-commit
 
 	# nosemgrep
 	frappe.publish_realtime(
 		"wikify_import_log",
 		{"import": import_name},
 		room=get_doc_room("Wikify Import", import_name),
+		after_commit=not commit,
 	)
 
 

@@ -37,11 +37,9 @@ const imports = useList({
 const socket = useSocket();
 function onProgress(payload) {
 	const row = imports.data?.find((r) => r.name === payload.import);
-	// The reload on wikify_project_imports_changed brings the fields that a finished job set.
+	// The reload on wikify_project_imports_changed brings the other fields that a job sets.
 	if (!row || (payload.status && !isActive(payload.status))) return;
 	row.stage_progress = payload.percent;
-	// The job stamps started_at before it sends progress, so the card stops saying Queued.
-	row.started_at ||= new Date().toISOString();
 	if (payload.status) row.status = payload.status;
 }
 const reload = () => imports.reload();
