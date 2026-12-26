@@ -31,19 +31,8 @@ from wikify.engine import generate_wiki, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.roles import WIKIFY_ADMIN, WIKIFY_MANAGER, WIKIFY_USER, ensure_roles, is_wikify_admin
 from wikify.tests import _cleanup
-from wikify.tests._projects import make_file, make_project, make_user
+from wikify.tests._projects import make_file, make_project, make_role_user
 from wikify.www import wikify as www_wikify
-
-
-def _make_role_user(prefix: str, *roles: str) -> str:
-	# The same users serve every test, because Frappe throttles user creation to 60 an hour.
-	user = frappe.get_doc("User", make_user(f"{prefix}-tests@example.com"))
-	# make_user grants a Wiki role, which would hide what the Wikify roles give on their own.
-	user.set("roles", [])
-	user.save(ignore_permissions=True)
-	if roles:
-		user.add_roles(*roles)
-	return user.name
 
 
 def refused_tools() -> set[str]:
@@ -56,10 +45,10 @@ class TestWikifyRoles(IntegrationTestCase):
 		categories.seed_tags_filter()
 		self.addCleanup(frappe.set_user, "Administrator")
 
-		self.admin_user = _make_role_user("wikify-admin", WIKIFY_ADMIN)
-		self.manager_user = _make_role_user("wikify-manager", WIKIFY_MANAGER)
-		self.readonly_user = _make_role_user("wikify-user", WIKIFY_USER)
-		self.outsider_user = _make_role_user("wikify-outsider")
+		self.admin_user = make_role_user("wikify-admin", WIKIFY_ADMIN)
+		self.manager_user = make_role_user("wikify-manager", WIKIFY_MANAGER)
+		self.readonly_user = make_role_user("wikify-user", WIKIFY_USER)
+		self.outsider_user = make_role_user("wikify-outsider")
 
 		self.project = make_project("Roles Test")
 		self.addCleanup(_cleanup.delete_project, self.project)

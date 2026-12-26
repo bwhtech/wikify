@@ -4,7 +4,37 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
+from frappe.desk.reportview import build_match_conditions
+from frappe.model.document import Document
 from wiki.permissions import can_read_space, can_write_space
+
+# The link that gives each record its project. User Permissions reach only direct links to one.
+PROJECT_LINKS = {
+	"Wikify Import": ("project", "Wikify Project"),
+	"Source Document": ("project", "Wikify Project"),
+	"Import Log Entry": ("import", "Wikify Import"),
+	"Source Page": ("source_document", "Source Document"),
+	"Source Section": ("source_document", "Source Document"),
+	"Section Reference": ("source_document", "Source Document"),
+	"Wikify Review Decision": ("source_document", "Source Document"),
+}
+
+
+def project_query_conditions(user: str, doctype: str) -> str:
+	"""The `permission_query_conditions` hook: a record is listed when the one it links to is."""
+	fieldname, parent = PROJECT_LINKS[doctype]
+	conditions = build_match_conditions(parent, user)
+	if not conditions:
+		return ""
+	link = f"`tab{doctype}`.`{fieldname}`"
+	return f"(ifnull({link}, '') = '' or {link} in (select name from `tab{parent}` where {conditions}))"
+
+
+def has_project_permission(doc: Document, user: str) -> bool:
+	"""The `has_permission` hook: a record is open when the one it links to is readable."""
+	fieldname, parent = PROJECT_LINKS[doc.doctype]
+	name = doc.get(fieldname)
+	return not name or frappe.has_permission(parent, "read", doc=name, user=user)
 
 
 def can_read_wiki_space(wiki_space: str) -> bool:
