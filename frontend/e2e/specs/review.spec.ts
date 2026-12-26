@@ -329,7 +329,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-11 a script in a wiki page never runs, and an embed in it stays",
+		"R-11 a wiki page cannot run a script or cover the app, and an embed in it stays",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
@@ -339,6 +339,9 @@ test.describe("review", () => {
 				<iframe srcdoc="<script>parent.scriptRan = true</script>"></iframe>
 				<a href="javascript:window.scriptRan = true">Open</a>
 				<a href="https://example.com" target="_blank">Site</a>
+				<p>https://example.com/${"long".repeat(200)}</p>
+				<button popovertarget="popup">Popup</button><button commandfor="modal" command="show-modal">Modal</button>
+				<div id="popup" popover>Fake login</div><dialog id="modal">Fake login</dialog>
 				<div style="position: fixed; inset: 0; pointer-events: none">Cover</div>`;
 			await page.route("https://embed.example/**", (route) => route.fulfill({ body: "Video" }));
 			// Wiki 3.7 and up sanitizes on the server, so the page is answered here as Wiki 3.0 to 3.6 render it.
@@ -353,10 +356,17 @@ test.describe("review", () => {
 			const embed = body.locator("iframe").first();
 			await expect(embed).toHaveAttribute("src", "https://embed.example/video");
 			await expect(embed).toHaveAttribute("sandbox");
-			const pane = await page.locator("article").boundingBox();
+			const article = page.locator("article");
+			expect(await article.evaluate((pane) => pane.scrollWidth > pane.clientWidth)).toBe(true);
+			const pane = await article.boundingBox();
 			const cover = await body.getByText("Cover").boundingBox();
-			expect(cover.x).toBeGreaterThan(pane.x);
-			expect(cover.y).toBeGreaterThan(pane.y);
+			expect(cover.x).toBeGreaterThanOrEqual(pane.x);
+			expect(cover.y).toBeGreaterThanOrEqual(pane.y);
+			expect(cover.x + cover.width).toBeLessThanOrEqual(pane.x + pane.width);
+			expect(cover.y + cover.height).toBeLessThanOrEqual(pane.y + pane.height);
+			await body.getByRole("button", { name: "Popup" }).click();
+			await body.getByRole("button", { name: "Modal" }).click();
+			await expect(page.locator(":popover-open, dialog:modal")).toHaveCount(0);
 			await body.getByText("Open", { exact: true }).click();
 			expect(await page.evaluate(() => "scriptRan" in window)).toBe(false);
 			await expect(body.getByRole("link", { name: "Site" })).toHaveAttribute("rel", /noopener/);

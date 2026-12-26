@@ -541,7 +541,12 @@ function readTreeOpen() {
 				</Tooltip>
 			</div>
 
-			<article v-if="current" ref="article" class="min-w-0 flex-1 overflow-y-auto">
+			<!-- contain-layout and isolate keep position: fixed in a page's own HTML from covering the app. -->
+			<article
+				v-if="current"
+				ref="article"
+				class="min-w-0 flex-1 overflow-y-auto contain-layout"
+			>
 				<div
 					v-if="articleBar"
 					class="sticky top-0 z-10 flex h-10 items-center bg-surface-base px-3"
@@ -619,7 +624,7 @@ function readTreeOpen() {
 						</div>
 						<div
 							ref="body"
-							class="wiki-page-body prose prose-sm max-w-none dark:prose-invert"
+							class="wiki-page-body isolate prose prose-sm max-w-none dark:prose-invert"
 							@click="onBodyClick"
 							v-html="shownHtml"
 						/>
@@ -631,10 +636,6 @@ function readTreeOpen() {
 </template>
 
 <style>
-/* Keeps position: fixed in a page's own HTML inside the page, so it cannot cover the app. */
-.wiki-page-body {
-	contain: layout;
-}
 /* Wide tables scroll on their own instead of widening the pane. */
 .wiki-page-body table {
 	display: block;
