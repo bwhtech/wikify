@@ -213,17 +213,47 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 				add=[t_hostel],
 			)
 
-	def test_a_bulk_replace_that_fails_commits_no_page(self):
-		targets = [self.page["Hostel Rules"], self.page["Library Policy"]]
-		saves = ["Univ", frappe.ValidationError("locked")]
-		with (
-			patch("wikify.engine.store.set_wiki_content", side_effect=saves) as save,
-			patch.object(frappe.db, "commit") as commit,
-			self.assertRaises(frappe.ValidationError),
+	def test_a_bulk_change_leaves_the_commit_to_its_caller(self):
+		pages = [self.page["Hostel Rules"], self.page["Library Policy"]]
+		changes = {
+			"replace": lambda: wiki_api.bulk_find_replace(pages, find="ACME", replace="Univ"),
+			"move": lambda: wiki_api.bulk_move_pages([self.page["Fees"]], self.page["Campus"]),
+			"delete": lambda: wiki_api.bulk_delete_pages(pages),
+		}
+		for name, change in changes.items():
+			with self.subTest(name), patch.object(frappe.db, "commit") as commit:
+				self.assertTrue(change())
+				commit.assert_not_called()
+
+	def test_a_bulk_change_over_the_limit_is_refused(self):
+		too_many = [f"page-{number}" for number in range(wiki_api.MAX_BULK_PAGES + 1)]
+		for change in (
+			lambda: wiki_api.bulk_find_replace(too_many, find="ACME", replace="Univ"),
+			lambda: wiki_api.bulk_move_pages(too_many, self.page["Campus"]),
+			lambda: wiki_api.bulk_delete_pages(too_many),
 		):
-			wiki_api.bulk_find_replace(targets, find="ACME", replace="Univ")
-		self.assertEqual(save.call_count, 2)
-		commit.assert_not_called()
+			with self.assertRaisesRegex(frappe.ValidationError, "at most 200 pages at a time, but 201"):
+				change()
+
+	def test_many_pages_move_in_one_step(self):
+		campus = self.page["Campus"]
+		inner = frappe.get_doc(
+			{"doctype": "Wiki Document", "title": "Inner", "is_group": 1, "parent_wiki_document": campus}
+		).insert(ignore_permissions=True)
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot move under itself"):
+			wiki_api.bulk_move_pages([self.page["Fees"], campus], inner.name)
+
+		space = frappe.db.get_value("Wikify Import", self.imp.name, "wiki_space")
+		revisions = frappe.db.count("Wiki Revision", {"wiki_space": space})
+		moving = [self.page["Fees"], self.page["Hostel Rules"]]
+		wiki_api.bulk_move_pages(moving, inner.name)
+		self.assertEqual(frappe.db.count("Wiki Revision", {"wiki_space": space}), revisions + 1)
+
+		in_tree_order = get_descendants_of("Wiki Document", inner.name, order_by="lft asc")
+		self.assertEqual(in_tree_order, moving)
+		self.assertCountEqual(
+			get_descendants_of("Wiki Document", campus), [self.page["Library Policy"], inner.name, *moving]
+		)
 
 	def test_bulk_find_replace_preview_apply_and_undo(self):
 		targets = [self.page["Hostel Rules"], self.page["Library Policy"], self.page["Fees"]]
