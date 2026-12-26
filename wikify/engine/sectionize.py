@@ -33,9 +33,6 @@ from wikify.engine.tagging import partition_sections, tag_document
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
 	"""Rebuild the Source Section tree from the doc's canonical pages. Returns the count."""
-	use_llm = llm.has_openrouter() and not frappe.flags.in_test
-	if use_llm:
-		spend.assert_allowed()
 	level_map = toc_level_map(str(pdf_path))
 	page_texts = images.text_layers(pdf_path)
 	pages = clean_pages(
@@ -44,7 +41,7 @@ def sectionize_document(source_document: str, pdf_path: str, project_context: st
 	sections = plan_pages(
 		sectionize(pages, level_map),
 		project_context,
-		use_llm=use_llm,
+		use_llm=llm.has_openrouter() and not frappe.flags.in_test,
 	)
 	# 0.6 auto-fix boundary: mechanical markdown repairs in the assembled section
 	# product, pre-review. Page canonical stays untouched — pages are evidence.

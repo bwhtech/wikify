@@ -14,13 +14,14 @@ from frappe.tests import IntegrationTestCase
 
 from wikify import categories
 from wikify.api.wiki import get_space_tags, render_wiki_page
-from wikify.engine import activity, spend, store
+from wikify.engine import activity, llm, spend, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.loader.tagger import build_prompt, clean_batch, tag_sections
 from wikify.engine.sectionize import _tag_sections
 from wikify.engine.tagging import tag_document
 from wikify.tests._projects import make_project, make_user
 from wikify.tests.test_categories import make_import
+from wikify.tests.test_spend import use_test_spending
 
 
 class TestTaggerPure(TestCase):
@@ -234,13 +235,18 @@ class TestTagDocument(IntegrationTestCase):
 		self.assertEqual(progress_calls, [(20, 25), (25, 25)])
 
 	def test_a_spending_stop_ends_tagging_and_keeps_the_finished_batches(self):
-		tags = {"choices": [{"message": {"content": json.dumps({"tags": {"1": ["Hostel"]}})}}]}
+		use_test_spending(self)
+
+		def one_dollar_call(model, _messages, label="", **_kwargs):
+			llm.record_metrics(label, model, 0, {"cost": 1})
+			return {"choices": [{"message": {"content": json.dumps({"tags": {"1": ["Hostel"]}})}}]}
+
 		with (
 			patch("wikify.engine.tagging.BATCH_SIZE", 1),
-			patch("wikify.engine.llm.has_openrouter", return_value=True),
-			patch("wikify.engine.llm.chat_completion", return_value=tags) as chat,
-			patch("wikify.engine.spend.stop_reason", side_effect=[None, "Limit reached"]),
-			self.assertRaisesRegex(spend.SpendingStoppedError, "Limit reached"),
+			patch("wikify.engine.settings.openrouter_key", return_value="test-key"),
+			patch("wikify.engine.llm.chat_completion", side_effect=one_dollar_call) as chat,
+			self.change_settings("Wikify Settings", daily_spend_limit=1),
+			self.assertRaisesRegex(spend.SpendingStoppedError, r"spending limit of \$1"),
 		):
 			_tag_sections(self.sd.name, 2, None, "", None)
 		self.assertEqual(chat.call_count, 1)

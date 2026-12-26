@@ -51,8 +51,8 @@ def _enqueue_parse(import_name: str) -> None:
 @frappe.whitelist(methods=["POST"])
 def start_import(pdf_file_url: str, title: str, project: str) -> str:
 	frappe.has_permission("Wikify Import", "create", throw=True)
-	assert_importable(pdf_file_url)
 	spend.assert_allowed()
+	assert_importable(pdf_file_url)
 	return _create_import(pdf_file_url, title, project)
 
 
@@ -69,9 +69,9 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 	if any(not f.get("file_url") or not isinstance(f["file_url"], str) for f in files):
 		frappe.throw(_("Every file needs a file_url."))
 
+	spend.assert_allowed()
 	for uploaded_file in files:
 		assert_importable(uploaded_file["file_url"])
-	spend.assert_allowed()
 
 	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
 

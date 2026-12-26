@@ -44,6 +44,8 @@ def assert_within_limits(file: File) -> None:
 	try:
 		with pymupdf.open(file.get_full_path()) as document:
 			reason = find_refusal(document, file.file_name)
+	except pymupdf.FileNotFoundError:
+		raise
 	except Exception:
 		reason = _("{0} is damaged and cannot be opened.").format(file.file_name)
 	if reason:
@@ -60,12 +62,21 @@ def find_refusal(document: pymupdf.Document, file_name: str) -> str | None:
 		return _("{0} has {1} pages. The limit is {2} pages per PDF. Split it into smaller PDFs.").format(
 			file_name, document.page_count, limit
 		)
-	for page in document:
-		if pdf_utils.pixel_area(page.rect) > MAX_PAGE_AREA:
+	if not document.page_count:
+		return _("{0} has no pages.").format(file_name)
+	for number in range(document.page_count):
+		if page_area(document, number) > MAX_PAGE_AREA:
 			return _("Page {0} of {1} is too large. Save it with a smaller page size.").format(
-				page.number + 1, file_name
+				number + 1, file_name
 			)
 	return None
+
+
+def page_area(document: pymupdf.Document, number: int) -> float:
+	"""Without loading the page, because that reads all its resources and a PDF can list many."""
+	kind, unit = document.xref_get_key(document.page_xref(number), "UserUnit")
+	scale = 1 if kind == "null" else float(unit)
+	return pdf_utils.pixel_area(document.page_cropbox(number)) * scale**2
 
 
 def attach_to_import(import_name: str) -> None:

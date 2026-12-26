@@ -3,7 +3,6 @@ from __future__ import annotations
 from textwrap import shorten
 
 import frappe
-from frappe.utils import getdate
 from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
@@ -103,18 +102,9 @@ def add_page_cost(page_name: str, metrics: list[dict]) -> float:
 def add_document_cost(source_document: str, cost: float) -> None:
 	if not cost:
 		return
-	fields = ["llm_cost", "llm_cost_today", "llm_cost_date"]
-	current = frappe.db.get_value("Source Document", source_document, fields, as_dict=True) or frappe._dict()
-	spent_today = (current.llm_cost_today or 0) if current.llm_cost_date == getdate() else 0
+	current = frappe.db.get_value("Source Document", source_document, "llm_cost") or 0
 	frappe.db.set_value(
-		"Source Document",
-		source_document,
-		{
-			"llm_cost": round((current.llm_cost or 0) + cost, 6),
-			"llm_cost_today": round(spent_today + cost, 6),
-			"llm_cost_date": getdate(),
-		},
-		update_modified=False,
+		"Source Document", source_document, "llm_cost", round(current + cost, 6), update_modified=False
 	)
 
 

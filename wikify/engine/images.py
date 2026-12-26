@@ -200,7 +200,8 @@ def find_figures(page, repeated: dict[bytes, int]) -> list[Figure]:
 
 def embedded_xref(figure_box: tuple, pieces: list[tuple[tuple, dict]], lines: list[tuple]) -> int:
 	"""The one embedded image a figure is, when its own bytes show what the page shows: a single upright
-	image, whole on the page, not too large to unpack, with no text drawn over it. Else 0, and the figure is cropped from the page."""
+	image, whole on the page, not too large to unpack, with no text drawn over it. Else 0, and the
+	figure is cropped from the page."""
 	inside = [(box, info) for box, info in pieces if regions.overlap_fraction(box, [figure_box]) > 0.99]
 	if len(inside) != 1:
 		return 0

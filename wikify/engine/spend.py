@@ -1,14 +1,19 @@
 """The daily limit on paid AI work, and the switch that stops it. Checked between units of work
-(a page, a batch of tags), so a unit that has started is finished and its result is kept."""
+(a page, a batch of tags), so a unit that has started is finished and its result is kept.
+
+The cost of today is in Redis, because a job that rolls back has still paid, and jobs that run at
+the same time all add to it."""
 
 from __future__ import annotations
 
 import frappe
 from frappe import _
-from frappe.query_builder.functions import Sum
 from frappe.utils import flt, today
 
 from wikify.engine import claude_cli, settings
+
+CACHE_KEY = "wikify_ai_spend"
+KEPT_SECONDS = 2 * 24 * 60 * 60
 
 
 class SpendingStoppedError(frappe.ValidationError):
@@ -40,7 +45,15 @@ def stored(field: str):
 	return frappe.db.get_single_value("Wikify Settings", field, cache=False)
 
 
+def add(cost: float) -> None:
+	key = today_key()
+	frappe.cache.incrbyfloat(key, cost)
+	frappe.cache.expire(key, KEPT_SECONDS)
+
+
 def spent_today() -> float:
-	document = frappe.qb.DocType("Source Document")
-	total = frappe.qb.from_(document).select(Sum(document.llm_cost_today))
-	return flt(total.where(document.llm_cost_date == today()).run()[0][0])
+	return float(frappe.cache.get(today_key()) or 0)
+
+
+def today_key() -> bytes:
+	return frappe.cache.make_key(f"{CACHE_KEY}:{today()}")

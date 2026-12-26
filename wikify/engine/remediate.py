@@ -17,6 +17,8 @@ from wikify.rag import events
 
 ADOPTION_COMPOSITE_RATIO = 0.9
 MIN_CANONICAL_CHARS = 40
+# Every page that is being read is still paid for after a spending stop.
+MAX_WORKERS = 16
 _IMAGE_EMBED_RE = re.compile(r"(!\[[^\]]*\]\()([^)]*)(\))")
 _MARKUP_RE = re.compile(r"[\s#*_>|`~\-]+")
 
@@ -213,7 +215,7 @@ def remediate_pdf(  # noqa: C901
 	stop_reason = None
 	needs_sync = adopt and any(p["name"] not in target_names and _needs_canonical_sync(p) for p in pages)
 	if targets or needs_sync:
-		workers = max(1, int(settings.get("remediation_workers") or 1))
+		workers = min(MAX_WORKERS, max(1, int(settings.get("remediation_workers") or 1)))
 		site = frappe.local.site
 		with fitz.open(pdf_path) as doc:
 			repeated = images.repeated_images(doc)

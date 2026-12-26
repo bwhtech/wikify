@@ -13,14 +13,14 @@ from frappe.tests import IntegrationTestCase
 
 from wikify import categories
 from wikify.api import imports as imports_api
-from wikify.engine import llm, parse_pdf, remediate_pdf, store
+from wikify.engine import llm, parse_pdf, remediate_pdf, spend, store
 from wikify.engine.parsers import pymupdf as baseline
 from wikify.jobs import parse as parse_job
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project
 from wikify.tests.test_parse_pipeline import _make_sample_pdf
 from wikify.tests.test_remediate_pipeline import _MERMAID, _fake_chat
-from wikify.tests.test_spend import forget_spending
+from wikify.tests.test_spend import use_test_spending
 
 
 class TestImportResume(IntegrationTestCase):
@@ -224,7 +224,7 @@ class TestImportResume(IntegrationTestCase):
 		)
 
 	def test_an_import_stops_between_pages_at_the_spending_limit_and_retry_continues_it(self):
-		forget_spending()
+		use_test_spending(self)
 		imp_name = self._make_import("Limited")
 
 		def one_dollar_call(model, messages, label="", **kwargs):
@@ -241,7 +241,7 @@ class TestImportResume(IntegrationTestCase):
 			patch.object(imports_api, "is_job_enqueued", return_value=False),
 			patch.object(frappe, "enqueue"),
 		):
-			# The judge of page 3 costs $1. Pages 1 and 2 then start together and cost $2 each.
+			# The judge of page 3 costs $1. Page 1 then costs $2, and page 2 can start before that.
 			with self.change_settings("Wikify Settings", daily_spend_limit=2):
 				parse_job.run(imp_name)
 				status, error, document = frappe.db.get_value(
@@ -249,9 +249,11 @@ class TestImportResume(IntegrationTestCase):
 				)
 				self.assertEqual(status, "Failed")
 				self.assertTrue(error.startswith("Wikify reached its AI spending limit of $2"), error)
-				self.assertTrue(all(page_methods()[:2]))
+				self.assertTrue(page_methods()[0])
 				self.assertFalse(page_methods()[2])
-				self.assertEqual(frappe.db.get_value("Source Document", document, "llm_cost"), 5)
+				self.assertEqual(
+					frappe.db.get_value("Source Document", document, "llm_cost"), spend.spent_today()
+				)
 
 			imports_api.retry(imp_name)
 			parse_job.run(imp_name)
