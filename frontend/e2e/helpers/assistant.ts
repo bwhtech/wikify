@@ -21,7 +21,7 @@ export async function sendPrompt(page: Page, text: string): Promise<void> {
 }
 
 // Waits for the Flow Run the prompt started to end, or to stop for an approval.
-export async function waitForTurn(api: Api, prompt: string, timeout: number): Promise<Row> {
+async function waitForTurn(api: Api, prompt: string, timeout: number): Promise<Row> {
 	const [run] = await waitFor(
 		() =>
 			api.getList("Flow Run", {
@@ -31,5 +31,23 @@ export async function waitForTurn(api: Api, prompt: string, timeout: number): Pr
 		(runs) => runs.length > 0 && runs[0].status !== "Running",
 		{ timeout, interval: 2_000, label: `assistant turn "${prompt}"` },
 	);
+	return run;
+}
+
+// Approves every card of the turn, and returns its Flow Run once it ends.
+export async function finishTurn(
+	page: Page,
+	api: Api,
+	prompt: string,
+	timeout: number,
+): Promise<Row> {
+	const approve = page.getByRole("button", { name: "Approve", exact: true });
+	const deadline = Date.now() + timeout;
+	let run = await waitForTurn(api, prompt, timeout);
+	while (run.status === "Paused" && Date.now() < deadline) {
+		if (await approve.isVisible()) await approve.click();
+		await page.waitForTimeout(1_000);
+		run = await waitForTurn(api, prompt, deadline - Date.now());
+	}
 	return run;
 }
