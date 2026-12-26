@@ -106,6 +106,6 @@ and its project, then folds the entries on the server.
 - A running step shows a `Progress` bar and "Page 64 of 180". The tab refetches on
   `wikify_import_log` and `wikify_import_progress`, at most every 2 seconds.
 - A failed step shows the error, **Retry** (solid) and **Show details**, which opens
-  the Raw log dialog with the traceback.
+  the Raw log dialog. Admins and managers also see the traceback there.
 - The Raw log dialog (`size="3xl"`) shows the exact lines, with **Copy** and
   **Download**.

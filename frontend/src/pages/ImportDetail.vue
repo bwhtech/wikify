@@ -3,7 +3,7 @@ import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Badge, Button, Dropdown, Tabs, toast, useCall, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
-import { useSocket } from "@/socket";
+import { useDocRooms, useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { errorText } from "@/utils/format";
@@ -203,6 +203,11 @@ function onReviewChanged() {
 
 // Realtime
 const socket = useSocket();
+useDocRooms(
+	"Wikify Import",
+	() => [props.name],
+	() => isActive(status.value) && imp.reload()
+);
 function onProgress(payload) {
 	if (payload.import !== props.name || !imp.doc) return;
 	const statusChanged = payload.status && payload.status !== imp.doc.status;
@@ -344,6 +349,10 @@ onUnmounted(() => {
 			:summary="publishSummary.data"
 			@settled="onPublishSettled"
 		/>
-		<RawLogDialog v-model:open="showRaw" :import-name="name" :error="imp.doc?.error" />
+		<RawLogDialog
+			v-model:open="showRaw"
+			:import-name="name"
+			:error="imp.doc?.traceback || imp.doc?.error"
+		/>
 	</div>
 </template>

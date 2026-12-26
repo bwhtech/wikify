@@ -13,6 +13,7 @@ from wikify.engine.parsers import vlm
 from wikify.engine.sectionize import rebuild_sections
 from wikify.engine.verify import deterministic as det
 from wikify.engine.verify import score_page
+from wikify.errors import ReadableError, note_failure
 from wikify.rag import events
 
 ADOPTION_COMPOSITE_RATIO = 0.9
@@ -200,7 +201,7 @@ def remediate_pdf(  # noqa: C901
 	pages = store.get_pages(source_document)
 	targets = [p for p in pages if is_target(p, scope)]
 	if targets and not llm.has_openrouter():
-		raise RuntimeError("OpenRouter key not set — remediation needs cloud models.")
+		raise ReadableError("OpenRouter key not set — remediation needs cloud models.")
 	target_names = {p["name"] for p in targets}
 	total = len(targets)
 
@@ -274,7 +275,7 @@ def remediate_pdf(  # noqa: C901
 							)
 							candidates.append(("vlm", vlm_md, vlm_ps, vlm_ps.composite > base_ps.composite))
 						except Exception as e:
-							errors.append(f"vlm failed: {e}")
+							errors.append(f"vlm failed: {note_failure(e)}")
 						if kind != "visual":
 							try:
 								clean_md, clean_notes = diagrams.remove_unverified_diagrams(
@@ -296,7 +297,7 @@ def remediate_pdf(  # noqa: C901
 									("cleanup", clean_md, clean_ps, new_cr >= base_cr - recall_tol)
 								)
 							except Exception as e:
-								errors.append(f"cleanup failed: {e}")
+								errors.append(f"cleanup failed: {note_failure(e)}")
 
 						winner = pick_winner(candidates, base_ps.composite, base_md)
 						best = best_composite(candidates, base_ps.composite)

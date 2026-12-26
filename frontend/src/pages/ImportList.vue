@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from "vue";
 import { Badge, Dropdown, Progress, Skeleton, toast, useList } from "frappe-ui";
-import { useSocket } from "@/socket";
+import { useDocRooms, useSocket } from "@/socket";
 import { usePdfUpload } from "@/composables/usePdfUpload";
 import UploadQueue from "@/components/UploadQueue.vue";
 import { displayStatus, isActive, statusTheme } from "@/utils/status";
@@ -37,16 +37,21 @@ const imports = useList({
 const socket = useSocket();
 function onProgress(payload) {
 	const row = imports.data?.find((r) => r.name === payload.import);
-	// A finished job also set fields the event doesn't carry, such as page_count.
-	if (!row || (payload.status && !isActive(payload.status))) {
-		imports.reload();
-		return;
-	}
+	// The reload on wikify_project_imports_changed brings the fields that a finished job set.
+	if (!row || (payload.status && !isActive(payload.status))) return;
 	row.stage_progress = payload.percent;
 	// The job stamps started_at before it sends progress, so the card stops saying Queued.
 	row.started_at ||= new Date().toISOString();
 	if (payload.status) row.status = payload.status;
 }
+const reload = () => imports.reload();
+const running = () => (imports.data || []).filter((row) => isActive(row.status));
+useDocRooms(
+	"Wikify Project",
+	() => [props.project],
+	() => running().length && reload()
+);
+useDocRooms("Wikify Import", () => running().map((row) => row.name));
 
 // --- Drop zone: drop N PDFs anywhere on the list to import them in one go ------------
 const {
@@ -96,11 +101,13 @@ function swallowDrop(e) {
 
 onMounted(() => {
 	socket?.on("wikify_import_progress", onProgress);
+	socket?.on("wikify_project_imports_changed", reload);
 	window.addEventListener("dragover", swallowDrop);
 	window.addEventListener("drop", swallowDrop);
 });
 onUnmounted(() => {
 	socket?.off("wikify_import_progress", onProgress);
+	socket?.off("wikify_project_imports_changed", reload);
 	window.removeEventListener("dragover", swallowDrop);
 	window.removeEventListener("drop", swallowDrop);
 });

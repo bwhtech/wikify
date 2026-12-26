@@ -253,7 +253,7 @@ class TestTagDocument(IntegrationTestCase):
 		with patch("wikify.engine.sectionize.tag_document", side_effect=RuntimeError("boom")):
 			_tag_sections(self.sd.name, 2, None, "", lambda ev, meta: err_events.append((ev, meta)))
 		self.assertEqual([ev for ev, _ in err_events], ["tags.start", "tags.error"])
-		self.assertIn("boom", err_events[1][1]["error"])
+		self.assertIn("Unexpected error (RuntimeError)", err_events[1][1]["error"])
 
 	def test_replace_sections_clears_old_section_tag_links(self):
 		tag, _ = categories.ensure_value(categories.TAGS_FILTER, "Hostel")

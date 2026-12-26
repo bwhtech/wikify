@@ -106,6 +106,7 @@ def retry(import_name: str) -> str:
 			"stage_label": "Queued",
 			"stage_progress": 0,
 			"error": None,
+			"traceback": None,
 			# Cleared so the page can tell a queued retry from a running one.
 			"started_at": None,
 			"completed_at": None,

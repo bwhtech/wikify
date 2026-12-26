@@ -21,6 +21,7 @@ from wikify.api.permission import (
 	can_read_wiki_space,
 )
 from wikify.engine import store
+from wikify.errors import reader_message
 
 BODY_LIMIT = 6000
 
@@ -418,7 +419,7 @@ def _rewrite_wiki_page_from_pdf(tool_args: dict) -> str:
 			)
 			overrides[page_no] = result["markdown"]
 	except (ValueError, RuntimeError) as error:
-		return _("Re-reading the PDF failed: {0}").format(str(error))
+		return _("Re-reading the PDF failed: {0}").format(reader_message(error))
 	return write_page(
 		imp,
 		name,
