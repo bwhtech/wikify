@@ -124,11 +124,11 @@ def get_publish_summary(import_name: str) -> dict:
 
 
 @frappe.whitelist(methods=["POST"])
-def publish(import_name: str, accepted_blocks: list[str] | None = None) -> str:
+def publish(import_name: str, accepted_blocks: list[str] | str | None = None) -> str:
 	"""`accepted_blocks` are the ids of the blocking spots the reviewer agreed to publish with."""
 	imp = _get_publishable_import(import_name)
 	blocks = {spot["id"] for spot in ReviewQueue(imp.source_document).blocking}
-	if blocks - set(accepted_blocks or []):
+	if blocks - set(frappe.parse_json(accepted_blocks or [])):
 		frappe.throw(
 			_("Spots that block publishing: {0}. Check them, then publish again.").format(len(blocks)),
 			title=_("Not published"),

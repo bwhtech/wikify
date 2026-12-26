@@ -442,7 +442,7 @@ class TestWikiGenerate(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 0)
 
 		with patch.object(frappe, "publish_realtime"):
-			imports_api.publish(imp.name, accepted_blocks=blocks)
+			imports_api.publish(imp.name, accepted_blocks=frappe.as_json(blocks))
 		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 1)
 
 	def test_the_publish_summary_says_who_can_read_the_wiki(self):
