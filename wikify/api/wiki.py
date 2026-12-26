@@ -311,6 +311,7 @@ def bulk_find_replace(
 			saved_after = store.set_wiki_content(name, after)
 			_record_bulk_decision(imp, summary, name, before, saved_after)
 			_log_bulk_edit(imp, summary, name)
+		# The commit would do this too, but an error there gives the user no message.
 		flush_pending_revision_syncs()
 
 	return {
