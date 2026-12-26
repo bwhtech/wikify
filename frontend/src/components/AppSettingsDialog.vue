@@ -154,6 +154,10 @@ watch(
 		for (const f of [...MODEL_FIELDS, ...NUMBER_FIELDS]) next[f.key] = doc[f.key] ?? "";
 		next.judge_all_pages = !!doc.judge_all_pages;
 		next.use_local_models = !!doc.use_local_models;
+		if (canManageModelKey()) {
+			next.daily_spend_limit = doc.daily_spend_limit || "";
+			next.stop_paid_ai = !!doc.stop_paid_ai;
+		}
 		form.value = next;
 		saved.value = snapshot(next);
 		newKey.value = "";
@@ -185,6 +189,7 @@ async function submit() {
 		judge_all_pages: form.value.judge_all_pages ? 1 : 0,
 		use_local_models: form.value.use_local_models ? 1 : 0,
 	};
+	if (canManageModelKey()) fields.stop_paid_ai = form.value.stop_paid_ai ? 1 : 0;
 	if (newKey.value.trim()) fields.openrouter_api_key = newKey.value.trim();
 	// submit() resolves (it doesn't throw) on a server error — it sets save.error.
 	await save.submit(fields);
@@ -294,6 +299,27 @@ const PANELS = [
 								/>
 								<Button v-if="keyIsSet" label="Cancel" @click="cancelReplace" />
 							</template>
+						</SettingRow>
+						<SettingRow
+							title="Daily spending limit (USD)"
+							label-for="settings-daily-spend-limit"
+							info="For the whole site. AI work stops for the day when Wikify has spent this much. Empty means the default of 50. The assistant's own chat is not counted."
+						>
+							<FormControl
+								id="settings-daily-spend-limit"
+								v-model="form.daily_spend_limit"
+								class="w-24"
+								type="number"
+								min="0"
+								placeholder="50"
+							/>
+						</SettingRow>
+						<SettingRow
+							title="Stop AI work"
+							label-for="settings-stop-paid-ai"
+							info="Refuses new imports and re-reads. A running import stops after the pages it is reading, and Retry continues it later."
+						>
+							<Switch id="settings-stop-paid-ai" v-model="form.stop_paid_ai" />
 						</SettingRow>
 					</div>
 

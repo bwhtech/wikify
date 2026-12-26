@@ -7,7 +7,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 import fitz
 import frappe
 
-from wikify.engine import diagrams, images, llm, pdf_utils, regions, settings, store
+from wikify.engine import diagrams, images, llm, pdf_utils, regions, settings, spend, store
 from wikify.engine.loader.cleanup_llm import clean_markdown
 from wikify.engine.parsers import vlm
 from wikify.engine.sectionize import rebuild_sections
@@ -210,6 +210,7 @@ def remediate_pdf(  # noqa: C901
 	canon_src = {p["page_no"]: p["canonical_source"] or "baseline" for p in pages}
 
 	doc_cost = 0.0
+	stop_reason = None
 	needs_sync = adopt and any(p["name"] not in target_names and _needs_canonical_sync(p) for p in pages)
 	if targets or needs_sync:
 		workers = max(1, int(settings.get("remediation_workers") or 1))
@@ -245,10 +246,17 @@ def remediate_pdf(  # noqa: C901
 						)
 						return (p, page.get_text("text"), data_url, figures, base_md, base_notes), reads
 
+					def reads_until_stopped() -> Iterator[tuple[tuple, Future]]:
+						nonlocal stop_reason
+						for p in targets:
+							if stop_reason := spend.stop_reason():
+								return
+							yield start(p)
+
 					for i, (
 						(p, gt, data_url, figures, base_md, base_notes),
 						(reads, read_metrics),
-					) in enumerate(as_completed_within((start(p) for p in targets), workers)):
+					) in enumerate(as_completed_within(reads_until_stopped(), workers)):
 						kind = p["kind"]
 						page_image = p["image"] or ""
 						use_judge = judge_all or kind == "visual"
@@ -363,6 +371,9 @@ def remediate_pdf(  # noqa: C901
 							)
 						if progress_cb:
 							progress_cb(i + 1, total)
+
+	if stop_reason:
+		frappe.throw(stop_reason, spend.SpendingStoppedError)
 
 	if not adopt:
 		return {

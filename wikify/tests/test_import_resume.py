@@ -13,13 +13,14 @@ from frappe.tests import IntegrationTestCase
 
 from wikify import categories
 from wikify.api import imports as imports_api
-from wikify.engine import parse_pdf, remediate_pdf, store
+from wikify.engine import llm, parse_pdf, remediate_pdf, store
 from wikify.engine.parsers import pymupdf as baseline
 from wikify.jobs import parse as parse_job
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project
 from wikify.tests.test_parse_pipeline import _make_sample_pdf
 from wikify.tests.test_remediate_pipeline import _MERMAID, _fake_chat
+from wikify.tests.test_spend import forget_spending
 
 
 class TestImportResume(IntegrationTestCase):
@@ -221,6 +222,52 @@ class TestImportResume(IntegrationTestCase):
 			frappe.db.get_value("Source Page", {"source_document": sd, "page_no": 3}, "canonical_source"),
 			"vlm",
 		)
+
+	def test_an_import_stops_between_pages_at_the_spending_limit_and_retry_continues_it(self):
+		forget_spending()
+		imp_name = self._make_import("Limited")
+
+		def one_dollar_call(model, messages, label="", **kwargs):
+			llm.record_metrics(label, model, 0, {"cost": 1})
+			return _fake_chat(model, messages, label, **kwargs)
+
+		def page_methods():
+			filters = {"source_document": frappe.db.get_value("Wikify Import", imp_name, "source_document")}
+			return frappe.get_all("Source Page", filters, pluck="remediation_method", order_by="page_no")
+
+		with (
+			patch("wikify.engine.settings.openrouter_key", return_value="test-key"),
+			patch("wikify.engine.llm.chat_completion", side_effect=one_dollar_call),
+			patch.object(imports_api, "is_job_enqueued", return_value=False),
+			patch.object(frappe, "enqueue"),
+		):
+			# The judge of page 3 costs $1. Pages 1 and 2 then start together and cost $2 each.
+			with self.change_settings("Wikify Settings", daily_spend_limit=2):
+				parse_job.run(imp_name)
+				status, error, document = frappe.db.get_value(
+					"Wikify Import", imp_name, ["status", "error", "source_document"]
+				)
+				self.assertEqual(status, "Failed")
+				self.assertTrue(error.startswith("Wikify reached its AI spending limit of $2"), error)
+				self.assertTrue(all(page_methods()[:2]))
+				self.assertFalse(page_methods()[2])
+				self.assertEqual(frappe.db.get_value("Source Document", document, "llm_cost"), 5)
+
+			imports_api.retry(imp_name)
+			parse_job.run(imp_name)
+
+		self._track_space(imp_name)
+		self.assertTrue(all(page_methods()))
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
+
+	def test_the_job_refuses_a_pdf_over_a_limit_with_a_plain_message(self):
+		imp_name = self._make_import("Older than the limit")
+		with self.change_settings("Wikify Settings", max_pdf_pages=2):
+			parse_job.run(imp_name)
+		status, error = frappe.db.get_value("Wikify Import", imp_name, ["status", "error"])
+		self.assertEqual(status, "Failed")
+		self.assertIn("has 3 pages. The limit is 2 pages per PDF.", error)
+		self.assertNotIn("Traceback", error)
 
 	def test_resume_stage_2_recovers_pre_fix_adopted_page_without_canonical_update(self):
 		imp_name = self._make_import("Pre-fix Crash")

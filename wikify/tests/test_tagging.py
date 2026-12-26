@@ -14,7 +14,7 @@ from frappe.tests import IntegrationTestCase
 
 from wikify import categories
 from wikify.api.wiki import get_space_tags, render_wiki_page
-from wikify.engine import activity, store
+from wikify.engine import activity, spend, store
 from wikify.engine.loader.sectionizer import Section
 from wikify.engine.loader.tagger import build_prompt, clean_batch, tag_sections
 from wikify.engine.sectionize import _tag_sections
@@ -232,6 +232,20 @@ class TestTagDocument(IntegrationTestCase):
 		self.assertEqual(result["untagged"], 20)
 		self.assertEqual(result["failed_batches"], 1)
 		self.assertEqual(progress_calls, [(20, 25), (25, 25)])
+
+	def test_a_spending_stop_ends_tagging_and_keeps_the_finished_batches(self):
+		tags = {"choices": [{"message": {"content": json.dumps({"tags": {"1": ["Hostel"]}})}}]}
+		with (
+			patch("wikify.engine.tagging.BATCH_SIZE", 1),
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", return_value=tags) as chat,
+			patch("wikify.engine.spend.stop_reason", side_effect=[None, "Limit reached"]),
+			self.assertRaisesRegex(spend.SpendingStoppedError, "Limit reached"),
+		):
+			_tag_sections(self.sd.name, 2, None, "", None)
+		self.assertEqual(chat.call_count, 1)
+		names = [section["name"] for section in store.get_sections_to_tag(self.sd.name)]
+		self.assertEqual(len(store.get_tagged_section_names(names, categories.TAGS_FILTER)), 1)
 
 	def test_rebuild_sections_tag_helper_logs_success_and_error(self):
 		events: list[tuple[str, dict]] = []

@@ -22,7 +22,7 @@ from collections.abc import Callable
 import frappe
 
 from wikify import categories
-from wikify.engine import images, llm, store
+from wikify.engine import images, llm, spend, store
 from wikify.engine.lint import repair_markdown
 from wikify.engine.loader.cleanup import clean_pages
 from wikify.engine.loader.page_plan import plan_pages
@@ -33,6 +33,9 @@ from wikify.engine.tagging import partition_sections, tag_document
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
 	"""Rebuild the Source Section tree from the doc's canonical pages. Returns the count."""
+	use_llm = llm.has_openrouter() and not frappe.flags.in_test
+	if use_llm:
+		spend.assert_allowed()
 	level_map = toc_level_map(str(pdf_path))
 	page_texts = images.text_layers(pdf_path)
 	pages = clean_pages(
@@ -41,7 +44,7 @@ def sectionize_document(source_document: str, pdf_path: str, project_context: st
 	sections = plan_pages(
 		sectionize(pages, level_map),
 		project_context,
-		use_llm=llm.has_openrouter() and not frappe.flags.in_test,
+		use_llm=use_llm,
 	)
 	# 0.6 auto-fix boundary: mechanical markdown repairs in the assembled section
 	# product, pre-review. Page canonical stays untouched — pages are evidence.
@@ -114,6 +117,8 @@ def tag_document_sections(
 			project_context=project_context,
 			**extra,
 		)
+	except spend.SpendingStoppedError:
+		raise
 	except Exception as error:
 		if type(error).__name__ == "SupersededRunError":
 			raise

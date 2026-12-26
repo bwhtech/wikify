@@ -17,6 +17,7 @@ from wikify.source_pdf import assert_importable, attach_to_import, find_import_f
 
 RUNNING_STATUSES = ("Processing",)
 THUMBNAIL_WIDTH = 480
+THUMBNAIL_MAX_HEIGHT = 960
 # The jobs trust these, and even delete the Source Document they point at.
 PIPELINE_FIELDS = ("pdf", "status", "source_document", "wiki_space")
 
@@ -56,10 +57,9 @@ class WikifyImport(Document):
 	def after_insert(self) -> None:
 		update_import_count(self.project)
 		attach_to_import(self.name)
-		self.make_thumbnail()
 
 	def make_thumbnail(self) -> None:
-		# A broken PDF still imports; the parse job reports it properly.
+		# An import without a thumbnail is fine; the list shows an icon.
 		try:
 			webp = render_thumbnail(find_import_file(self.name).get_full_path())
 		except Exception:
@@ -97,7 +97,10 @@ def render_thumbnail(pdf_path: str) -> bytes:
 	with pymupdf.open(pdf_path) as document:
 		page = document[0]
 		scale = THUMBNAIL_WIDTH / page.rect.width
-		pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), alpha=False)
+		# The list shows only the top of a page, so the rest of a tall one is left out.
+		clip = page.rect
+		clip.y1 = min(clip.y1, clip.y0 + THUMBNAIL_MAX_HEIGHT / scale)
+		pixmap = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), clip=clip, alpha=False)
 	image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
 	buffer = io.BytesIO()
 	image.save(buffer, "WEBP", quality=80)

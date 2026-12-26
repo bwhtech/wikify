@@ -4,6 +4,7 @@ import json
 from unittest.mock import patch
 
 import frappe
+import pymupdf
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
 
@@ -67,6 +68,8 @@ class TestImportsApi(IntegrationTestCase):
 	def test_import_gets_a_webp_thumbnail_of_page_one(self):
 		with patch.object(frappe, "enqueue"):
 			[name] = imports_api.start_imports(_files(1), project=self.project.name)
+		self.assertIsNone(frappe.db.get_value("Wikify Import", name, "thumbnail"))
+		frappe.get_doc("Wikify Import", name).make_thumbnail()
 		thumbnail = frappe.db.get_value("Wikify Import", name, "thumbnail")
 		content = frappe.get_doc("File", {"file_url": thumbnail}).get_content()
 		self.assertEqual(content[8:12], b"WEBP")
@@ -115,8 +118,35 @@ class TestImportsApi(IntegrationTestCase):
 				imports_api.start_imports([{"file_url": short}, {"file_url": long}], self.project.name)
 			with self.assertRaises(frappe.ValidationError):
 				imports_api.start_import(long, "Long", project=self.project.name)
+			with self.assertRaises(source_pdf.PdfRefusedError):
+				self.insert_import(long)
 			enqueue.assert_not_called()
 		self.assertEqual(frappe.db.count("Wikify Import", {"project": self.project.name}), 0)
+
+	def insert_import(self, file_url: str) -> Document:
+		values = {"import_title": "Direct", "project": self.project.name, "pdf": file_url}
+		return frappe.new_doc("Wikify Import", **values).insert()
+
+	def test_a_pdf_that_cannot_be_read_is_refused(self):
+		locked, huge = pymupdf.open(), pymupdf.open()
+		locked.new_page()
+		huge.new_page()
+		huge.new_page(width=100, height=600_000)
+		encryption = {"encryption": pymupdf.PDF_ENCRYPT_AES_256, "owner_pw": "owner"}
+		for content, reason in (
+			(locked.tobytes(user_pw="secret", **encryption), "is protected with a password"),
+			(b"%PDF-1.7 and nothing else", "is damaged and cannot be opened"),
+			(huge.tobytes(), "Page 2 of .* is too large"),
+		):
+			# Frappe opens a .pdf at upload and stops most damaged ones, so this one is renamed later.
+			file = frappe.new_doc("File", file_name="refused.txt", content=content, is_private=1).insert()
+			file.db_set("file_name", "refused.pdf")
+			with self.subTest(reason), self.assertRaisesRegex(source_pdf.PdfRefusedError, reason):
+				self.insert_import(file.file_url)
+
+		readable = locked.tobytes(user_pw="", **encryption)
+		file = frappe.new_doc("File", file_name="no-printing.pdf", content=readable, is_private=1).insert()
+		self.assertTrue(self.insert_import(file.file_url).name)
 
 	def test_a_page_limit_of_zero_means_the_default(self):
 		with (

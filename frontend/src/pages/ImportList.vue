@@ -37,14 +37,13 @@ const imports = useList({
 const socket = useSocket();
 function onProgress(payload) {
 	const row = imports.data?.find((r) => r.name === payload.import);
-	// A finished job also set fields the event doesn't carry, such as page_count.
-	if (!row || (payload.status && !isActive(payload.status))) {
+	// A job that starts or finishes also set fields the event doesn't carry, such as the thumbnail
+	// and page_count.
+	if (!row?.started_at || (payload.status && !isActive(payload.status))) {
 		imports.reload();
 		return;
 	}
 	row.stage_progress = payload.percent;
-	// The job stamps started_at before it sends progress, so the card stops saying Queued.
-	row.started_at ||= new Date().toISOString();
 	if (payload.status) row.status = payload.status;
 }
 
