@@ -213,17 +213,76 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 				add=[t_hostel],
 			)
 
-	def test_a_bulk_replace_that_fails_commits_no_page(self):
-		targets = [self.page["Hostel Rules"], self.page["Library Policy"]]
-		saves = ["Univ", frappe.ValidationError("locked")]
-		with (
-			patch("wikify.engine.store.set_wiki_content", side_effect=saves) as save,
-			patch.object(frappe.db, "commit") as commit,
-			self.assertRaises(frappe.ValidationError),
+	def test_a_bulk_change_that_fails_leaves_nothing_behind(self):
+		pages = [self.page["Hostel Rules"], self.page["Library Policy"]]
+		changes = {
+			"replace": lambda: wiki_api.bulk_find_replace(pages, find="ACME", replace="Univ"),
+			"move": lambda: wiki_api.bulk_move_pages([self.page["Fees"]], self.page["Campus"]),
+			"delete": lambda: wiki_api.bulk_delete_pages(pages),
+		}
+		# The change rolls back its whole transaction, which must not take the fixtures along.
+		frappe.db.commit()
+		before = self._wiki_state()
+		for name, change in changes.items():
+			seqs = [0, frappe.ValidationError("no log")] if name == "replace" else frappe.ValidationError
+			with (
+				self.subTest(name),
+				patch("wikify.jobs._util.next_log_seq", side_effect=seqs),
+				self.assertRaises(frappe.ValidationError),
+			):
+				change()
+			self.assertEqual(len(frappe.db.after_commit), 0)
+			# A caller that catches the error may still commit.
+			frappe.db.commit()
+			self.assertEqual(self._wiki_state(), before)
+
+	def _wiki_state(self) -> dict:
+		return {
+			"pages": frappe.get_all(
+				"Wiki Document",
+				filters={"name": ["in", list(self.page.values())]},
+				fields=["name", "content", "parent_wiki_document", "sort_order", "lft", "rgt"],
+				order_by="name",
+			),
+			"sections": frappe.get_all(
+				"Source Section",
+				filters={"source_document": self.sd.name},
+				fields=["name", "wiki_document"],
+				order_by="name",
+			),
+			"decisions": frappe.db.count("Wikify Review Decision", {"source_document": self.sd.name}),
+			"logs": frappe.db.count("Import Log Entry", {"import": self.imp.name}),
+		}
+
+	def test_a_bulk_change_over_the_limit_is_refused(self):
+		too_many = [f"page-{number}" for number in range(wiki_api.MAX_BULK_PAGES + 1)]
+		for change in (
+			lambda: wiki_api.bulk_find_replace(too_many, find="ACME", replace="Univ"),
+			lambda: wiki_api.bulk_move_pages(too_many, self.page["Campus"]),
+			lambda: wiki_api.bulk_delete_pages(too_many),
 		):
-			wiki_api.bulk_find_replace(targets, find="ACME", replace="Univ")
-		self.assertEqual(save.call_count, 2)
-		commit.assert_not_called()
+			with self.assertRaisesRegex(frappe.ValidationError, "at most 200 pages at a time, but 201"):
+				change()
+
+	def test_many_pages_move_in_one_step(self):
+		campus = self.page["Campus"]
+		inner = frappe.get_doc(
+			{"doctype": "Wiki Document", "title": "Inner", "is_group": 1, "parent_wiki_document": campus}
+		).insert(ignore_permissions=True)
+		with self.assertRaisesRegex(frappe.ValidationError, "cannot move under itself"):
+			wiki_api.bulk_move_pages([self.page["Fees"], campus], inner.name)
+
+		space = frappe.db.get_value("Wikify Import", self.imp.name, "wiki_space")
+		revisions = frappe.db.count("Wiki Revision", {"wiki_space": space})
+		moving = [self.page["Fees"], self.page["Hostel Rules"]]
+		wiki_api.bulk_move_pages(moving, inner.name)
+		self.assertEqual(frappe.db.count("Wiki Revision", {"wiki_space": space}), revisions + 1)
+
+		in_tree_order = get_descendants_of("Wiki Document", inner.name, order_by="lft asc")
+		self.assertEqual(in_tree_order, moving)
+		self.assertCountEqual(
+			get_descendants_of("Wiki Document", campus), [self.page["Library Policy"], inner.name, *moving]
+		)
 
 	def test_bulk_find_replace_preview_apply_and_undo(self):
 		targets = [self.page["Hostel Rules"], self.page["Library Policy"], self.page["Fees"]]

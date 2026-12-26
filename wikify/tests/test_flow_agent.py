@@ -291,6 +291,14 @@ class TestFlowTools(ToolTestCase):
 		for tool, (args, says) in cards.items():
 			self.assertIn(says, self.call(self.manager, tool, args, mode="confirm")["prompt"])
 
+	def test_a_bulk_change_over_the_limit_says_so_and_shows_no_card(self):
+		too_many = {"wiki_documents": [f"page-{number}" for number in range(201)]}
+		card = self.call(self.manager, "bulk_delete_wiki_pages", too_many, mode="confirm")
+		self.assertEqual(card, {"requires_confirmation": False})
+		result = self.call(self.manager, "bulk_delete_wiki_pages", too_many)
+		self.assertTrue(result["is_error"])
+		self.assertIn("at most 200 pages at a time", result["content"])
+
 	def test_flow_access_alone_gives_no_wikify_access(self):
 		result = self.call(self.outsider, "list_tags", {})
 		self.assertTrue(result["is_error"])
