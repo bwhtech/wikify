@@ -434,13 +434,15 @@ class TestWikiGenerate(IntegrationTestCase):
 		)
 		frappe.db.set_value("Wiki Document", page, "content", "| Organ | Role |\n| Kidney | Filters blood |")
 
-		self.assertEqual(imports_api.get_publish_summary(imp.name)["blocks"], 1)
-		with self.assertRaises(frappe.ValidationError):
-			imports_api.publish(imp.name)
+		blocks = imports_api.get_publish_summary(imp.name)["blocks"]
+		self.assertEqual(len(blocks), 1)
+		for accepted in (None, ["section_lint:another-page"]):
+			with self.assertRaises(frappe.ValidationError):
+				imports_api.publish(imp.name, accepted_blocks=accepted)
 		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 0)
 
 		with patch.object(frappe, "publish_realtime"):
-			imports_api.publish(imp.name, accepted_blocks=1)
+			imports_api.publish(imp.name, accepted_blocks=blocks)
 		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 1)
 
 	def test_the_publish_summary_says_who_can_read_the_wiki(self):
@@ -457,7 +459,7 @@ class TestWikiGenerate(IntegrationTestCase):
 		self.assertEqual(readers("Wiki Approver", "Guest"), {"audience": "public", "roles": []})
 		self.assertEqual(
 			readers("Wiki Approver", "System Manager"),
-			{"audience": "roles", "roles": ["System Manager", "Wiki Approver"]},
+			{"audience": "roles", "roles": ["Wiki Approver"]},
 		)
 
 	def test_publish_refuses_unless_in_review(self):

@@ -30,10 +30,10 @@ test.describe("1.0 Home", () => {
 			project: run.project,
 		});
 		await cloneImport(api, fixture.source.import, { title: DRAFT, project: run.project });
-		const { summary } = await api.call("wikify.api.review.get_review", { import_name: published.import });
+		const { issues } = await api.call("wikify.api.review.get_review", { import_name: published.import });
 		await api.call("wikify.api.imports.publish", {
 			import_name: published.import,
-			accepted_blocks: summary.blocks,
+			accepted_blocks: issues.filter((issue) => issue.severity === "blocks").map((issue) => issue.id),
 		});
 		run.import = published.import;
 		run.campus = (

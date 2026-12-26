@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-from wiki.permissions import can_read_space, can_write_space
+from wiki.permissions import MANAGER_ROLES, can_read_space, can_write_space
 
 
 def can_read_wiki_space(wiki_space: str) -> bool:
@@ -27,7 +27,8 @@ def can_edit_wiki_space(wiki_space: str) -> bool:
 
 
 def wiki_space_readers(wiki_space: str) -> dict:
-	"""Who can open the space once it is published, by the rules of `wiki.permissions.can_read_space`."""
+	"""Who can open the space once it is published, by the rules of `wiki.permissions.can_read_space`.
+	Managers can always open it, so their roles are left out."""
 	roles = set(
 		frappe.get_all(
 			"Wiki Space Role", filters={"parent": wiki_space, "parenttype": "Wiki Space"}, pluck="role"
@@ -37,7 +38,7 @@ def wiki_space_readers(wiki_space: str) -> dict:
 		return {"audience": "public", "roles": []}
 	if not roles or "All" in roles:
 		return {"audience": "logged_in", "roles": []}
-	return {"audience": "roles", "roles": sorted(roles)}
+	return {"audience": "roles", "roles": sorted(roles - MANAGER_ROLES)}
 
 
 def can_read_wiki_page(wiki_document: str) -> bool:
