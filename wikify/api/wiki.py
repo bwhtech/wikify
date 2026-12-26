@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from contextlib import contextmanager
 
 import frappe
 from frappe import _
@@ -209,21 +208,6 @@ def _editable_import_of(space: str):
 	return imp
 
 
-@contextmanager
-def _all_or_nothing():
-	"""Undo every write when one fails, also for a caller that catches the error and then commits."""
-	from wiki.api.wiki_space import flush_pending_revision_syncs
-
-	try:
-		yield
-		# The Wiki app would do this in the commit, where a failure gives the user no message.
-		flush_pending_revision_syncs()
-	except Exception:
-		# Not a savepoint, which would keep the jobs and file deletions queued for after the commit.
-		frappe.db.rollback()
-		raise
-
-
 def is_top_level(wiki_document: str) -> bool:
 	"""Whether this is the hidden group that holds all of a wiki's pages."""
 	return bool(frappe.db.exists("Wiki Space", {"root_group": wiki_document}))
@@ -287,6 +271,8 @@ def bulk_find_replace(
 ) -> dict:
 	"""Find and replace text across multiple draft wiki pages in review.
 	When `dry_run` is truthy, returns match counts without writing."""
+	from wiki.api.wiki_space import flush_pending_revision_syncs
+
 	names = list(dict.fromkeys(_as_list(wiki_documents)))
 	if not find:
 		frappe.throw(_("Provide text to find."))
@@ -320,12 +306,12 @@ def bulk_find_replace(
 			summary = f"Bulk replaced '{find}' on '{doc.title}' ({count} match{'es' if count != 1 else ''})"
 			changes.append((imports_by_page[name], summary, name, before, after))
 
-	if not preview_only:
-		with _all_or_nothing():
-			for imp, summary, name, before, after in changes:
-				saved_after = store.set_wiki_content(name, after)
-				_record_bulk_decision(imp, summary, name, before, saved_after)
-				_log_bulk_edit(imp, summary, name)
+	if changes and not preview_only:
+		for imp, summary, name, before, after in changes:
+			saved_after = store.set_wiki_content(name, after)
+			_record_bulk_decision(imp, summary, name, before, saved_after)
+			_log_bulk_edit(imp, summary, name)
+		flush_pending_revision_syncs()
 
 	return {
 		"matched_pages": len(matched_pages),
@@ -341,8 +327,8 @@ def move_draft_pages(names: list[str], new_parent: str, siblings: list[str]) -> 
 	from wiki.api.wiki_space import (
 		_batch_update_sort_order,
 		_get_wiki_space_for_document,
+		_sync_main_revision_for_space,
 		lock_wiki_space,
-		queue_main_revision_sync,
 	)
 	from wiki.frappe_wiki.doctype.wiki_document.wiki_document import (
 		clear_wiki_tree_cache,
@@ -359,7 +345,7 @@ def move_draft_pages(names: list[str], new_parent: str, siblings: list[str]) -> 
 	_batch_update_sort_order(siblings)
 	rebuild_space_nested_set(space)
 	clear_wiki_tree_cache(space)
-	queue_main_revision_sync(space)
+	_sync_main_revision_for_space(space)
 
 
 def check_move(names: list[str], new_parent: str):
@@ -400,10 +386,9 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 	titles = [title_of[name] for name in names]
 	place = "to the top level" if is_top_level(new_parent) else f"under '{title_of[new_parent]}'"
 	summary = f"Moved {_named(titles)} {place}"
-	with _all_or_nothing():
-		move_draft_pages(names, new_parent, [*siblings, *names])
-		_record_bulk_decision(parent_imp, summary)
-		_log_bulk_edit(parent_imp, summary, titles=titles)
+	move_draft_pages(names, new_parent, [*siblings, *names])
+	_record_bulk_decision(parent_imp, summary)
+	_log_bulk_edit(parent_imp, summary, titles=titles)
 	return {"moved": len(titles), "titles": titles, "parent_title": title_of[new_parent]}
 
 
@@ -439,6 +424,8 @@ def check_delete(names: list[str]) -> tuple[dict, list]:
 @frappe.whitelist(methods=["POST"])
 def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
 	"""Delete multiple draft wiki pages (and groups whose children are also selected)."""
+	from wiki.api.wiki_space import flush_pending_revision_syncs
+
 	names = list(dict.fromkeys(_as_list(wiki_documents)))
 	if not names:
 		return {"deleted": 0, "titles": []}
@@ -449,19 +436,19 @@ def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
 		titles_by_import.setdefault(imports_by_page[row.name].name, []).append(row.title)
 	imports = {imp.name: imp for imp in imports_by_page.values()}
 
-	with _all_or_nothing():
-		for row in rows:
-			frappe.db.set_value("Source Section", {"wiki_document": row.name}, "wiki_document", None)
-			frappe.db.set_value("Wikify Review Decision", {"wiki_document": row.name}, "wiki_document", None)
-			frappe.db.set_value(
-				"Wikify Review Decision",
-				{"target_doctype": "Wiki Document", "target_name": row.name},
-				"target_name",
-				None,
-			)
-			frappe.delete_doc("Wiki Document", row.name, ignore_permissions=True)
-		for import_name, titles in titles_by_import.items():
-			summary = f"Deleted {_named(titles)}"
-			_record_bulk_decision(imports[import_name], summary)
-			_log_bulk_edit(imports[import_name], summary, titles=titles)
+	for row in rows:
+		frappe.db.set_value("Source Section", {"wiki_document": row.name}, "wiki_document", None)
+		frappe.db.set_value("Wikify Review Decision", {"wiki_document": row.name}, "wiki_document", None)
+		frappe.db.set_value(
+			"Wikify Review Decision",
+			{"target_doctype": "Wiki Document", "target_name": row.name},
+			"target_name",
+			None,
+		)
+		frappe.delete_doc("Wiki Document", row.name, ignore_permissions=True)
+	for import_name, titles in titles_by_import.items():
+		summary = f"Deleted {_named(titles)}"
+		_record_bulk_decision(imports[import_name], summary)
+		_log_bulk_edit(imports[import_name], summary, titles=titles)
+	flush_pending_revision_syncs()
 	return {"deleted": len(rows), "titles": [row.title for row in rows]}

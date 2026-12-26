@@ -213,46 +213,17 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 				add=[t_hostel],
 			)
 
-	def test_a_bulk_change_that_fails_leaves_nothing_behind(self):
+	def test_a_bulk_change_leaves_the_commit_to_its_caller(self):
 		pages = [self.page["Hostel Rules"], self.page["Library Policy"]]
 		changes = {
 			"replace": lambda: wiki_api.bulk_find_replace(pages, find="ACME", replace="Univ"),
 			"move": lambda: wiki_api.bulk_move_pages([self.page["Fees"]], self.page["Campus"]),
 			"delete": lambda: wiki_api.bulk_delete_pages(pages),
 		}
-		# The change rolls back its whole transaction, which must not take the fixtures along.
-		frappe.db.commit()
-		before = self._wiki_state()
 		for name, change in changes.items():
-			seqs = [0, frappe.ValidationError("no log")] if name == "replace" else frappe.ValidationError
-			with (
-				self.subTest(name),
-				patch("wikify.jobs._util.next_log_seq", side_effect=seqs),
-				self.assertRaises(frappe.ValidationError),
-			):
-				change()
-			self.assertEqual(len(frappe.db.after_commit), 0)
-			# A caller that catches the error may still commit.
-			frappe.db.commit()
-			self.assertEqual(self._wiki_state(), before)
-
-	def _wiki_state(self) -> dict:
-		return {
-			"pages": frappe.get_all(
-				"Wiki Document",
-				filters={"name": ["in", list(self.page.values())]},
-				fields=["name", "content", "parent_wiki_document", "sort_order", "lft", "rgt"],
-				order_by="name",
-			),
-			"sections": frappe.get_all(
-				"Source Section",
-				filters={"source_document": self.sd.name},
-				fields=["name", "wiki_document"],
-				order_by="name",
-			),
-			"decisions": frappe.db.count("Wikify Review Decision", {"source_document": self.sd.name}),
-			"logs": frappe.db.count("Import Log Entry", {"import": self.imp.name}),
-		}
+			with self.subTest(name), patch.object(frappe.db, "commit") as commit:
+				self.assertTrue(change())
+				commit.assert_not_called()
 
 	def test_a_bulk_change_over_the_limit_is_refused(self):
 		too_many = [f"page-{number}" for number in range(wiki_api.MAX_BULK_PAGES + 1)]
