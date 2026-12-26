@@ -2,14 +2,14 @@
 # For license information, please see license.txt
 from __future__ import annotations
 
-import time
+import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 
 from wikify.engine import llm
 from wikify.engine.remediate import (
+	as_completed_within,
 	content_chars,
-	in_order,
 	pick_winner,
 	repair_broken_image_tags,
 	with_page_crop,
@@ -116,25 +116,30 @@ class TestRepairBrokenImageTags(unittest.TestCase):
 
 
 class TestConcurrentReads(unittest.TestCase):
-	def test_results_come_back_in_page_order_with_bounded_lookahead(self):
+	def test_a_slow_page_does_not_hold_back_the_pages_read_after_it(self):
 		started = []
+		slow_page_may_finish = threading.Event()
 
-		def slow_then_fast(page):
-			time.sleep(0.05 if page == 1 else 0)
+		def read(page):
+			if page == 1:
+				slow_page_may_finish.wait(timeout=10)
 			return page * 10
 
 		with ThreadPoolExecutor(max_workers=3) as pool:
 
 			def start(page):
 				started.append(page)
-				return page, pool.submit(slow_then_fast, page)
+				return page, pool.submit(read, page)
 
 			results = []
-			for page, value in in_order((start(page) for page in range(1, 8)), depth=3):
+			for page, value in as_completed_within((start(page) for page in range(1, 8)), depth=3):
 				results.append((page, value))
 				self.assertLessEqual(len(started) - len(results), 3)
+				if len(results) == 6:
+					slow_page_may_finish.set()
 
-		self.assertEqual(results, [(page, page * 10) for page in range(1, 8)])
+		self.assertEqual(results[-1], (1, 10))
+		self.assertCountEqual(results, [(page, page * 10) for page in range(1, 8)])
 
 	def test_metrics_are_kept_per_thread(self):
 		llm.reset_metrics()
