@@ -6,15 +6,18 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from wikify.agent import cards
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import find_document
+from wikify.agent.tools.lookup import find_document, page_bullets, page_label
 from wikify.api import review as review_api
 from wikify.engine.review import ReviewQueue
+from wikify.engine.review.actions import where
 from wikify.jobs.review import fix_with
 
 LIST_LIMIT = 100
 RE_READ = "reparse"
 RETRY_VISION = "retry_vision"
+REPLACES_PAGE = {RE_READ, "use_candidate", "rebuild_from_pages"}
 PAID_FIX_DETAILS = {
 	RE_READ: "Reads the PDF page again and writes the new reading to the wiki page. Slow, costs money, and asks the user first.",
 	RETRY_VISION: "Reads every failed page again in the background. The wiki does not change. Costs money, and asks the user first.",
@@ -79,11 +82,7 @@ def _read_review_spot(tool_args: dict) -> str:
 
 
 def _fix_review_spot(tool_args: dict) -> str:
-	imp = _import(tool_args, "write")
-	queue = ReviewQueue(imp.source_document, imp.name)
-	found = queue.find(tool_args.get("spot"))
-	if not found or found not in queue.open:
-		return _("That spot is not open any more. List the spots again.")
+	imp, queue, found, _fix = _offered_fix(tool_args)
 	result = fix_with(imp, queue, found, tool_args.get("suggestion"))
 	still_open = any(spot["id"] == found["id"] for spot in ReviewQueue(imp.source_document).open)
 	state = _("The spot is still open.") if still_open else _("The spot is fixed.")
@@ -91,6 +90,18 @@ def _fix_review_spot(tool_args: dict) -> str:
 	if result.get("wiki_document"):
 		answer += " " + _("The user can undo it from the review's Done list.")
 	return answer
+
+
+def _offered_fix(tool_args: dict) -> tuple:
+	imp = _import(tool_args, "write")
+	queue = ReviewQueue(imp.source_document, imp.name)
+	found = queue.find(tool_args.get("spot"))
+	if not found or found not in queue.open:
+		frappe.throw(_("That spot is not open any more. List the spots again."))
+	fix = next((fix for fix in queue.suggestions(found) if fix["id"] == tool_args.get("suggestion")), None)
+	if not fix:
+		frappe.throw(_("That fix is not offered for this spot. Read the spot to see its fixes."))
+	return imp, queue, found, fix
 
 
 def _auto_fix_review_spots(tool_args: dict) -> str:
@@ -117,29 +128,67 @@ def _re_reads(call: dict) -> bool:
 	return call.get("suggestion") == RE_READ
 
 
-def _costs_money(call: dict) -> bool:
-	return call.get("suggestion") in PAID_FIX_DETAILS
-
-
-def _paid_fix_summary(call: dict) -> str:
-	if call.get("suggestion") == RETRY_VISION:
+def _fix_card(tool_args: dict) -> str:
+	imp, queue, found, fix = _offered_fix(tool_args)
+	target = found["target"].get("wiki_document")
+	page = page_label(target) if target else cards.quote(where(found))
+	if fix["id"] == RETRY_VISION:
 		return _(
-			"Read again, with the vision model, every PDF page where the vision pass failed. Runs in "
-			"the background and costs money for each page. The wiki does not change."
-		)
-	found = _queue(call).find(call.get("spot"))
-	if not (found and found["target"].get("wiki_document")):
-		return _("Read the PDF page again with the vision model. Takes 10 to 30 seconds and costs money.")
-	return _(
-		"Read PDF page {0} again with the vision model and use the new reading on the wiki page '{1}'. "
-		"Takes 10 to 30 seconds and costs money. You can undo it from Done."
-	).format(found["pages"][0], found["target"]["section"])
+			"Read again, with the vision model, every PDF page of {0} where the vision pass failed. Runs "
+			"in the background and costs money for each page. The wiki does not change."
+		).format(cards.quote(imp.import_title))
+	if fix["id"] == RE_READ:
+		return _(
+			"Read PDF page {0} again with the vision model and use the new reading on the wiki page {1}. "
+			"Earlier edits to the page are lost. Takes 10 to 30 seconds and costs money. You can undo it "
+			"from Done."
+		).format(found["pages"][0], page)
+	before, after = queue.section_of(found).content, fix["make"]()
+	if after == before:
+		frappe.throw(_("This fix would not change the wiki page."))
+	return "\n\n".join(
+		[
+			_("Fix the review spot {0} on the wiki page {1}: {2}.").format(
+				cards.quote(found["title"]), page, fix["label"]
+			),
+			cards.diff(before, after),
+			_("You can undo it from Done."),
+		]
+	)
 
 
-def _auto_fix_summary(call: dict) -> str:
-	return _(
-		"Apply the suggested fix to every open spot. Some pages may be read again with the vision "
-		"model, which costs money. You can undo any fix from Done."
+def _fix_list(fixes: list[tuple[dict, dict]]) -> str:
+	on_pages, elsewhere = [], []
+	for found, fix in fixes:
+		if page := found["target"].get("wiki_document"):
+			on_pages.append((page, f": {fix['label']}"))
+		else:
+			elsewhere.append(f"{cards.quote(where(found))}: {fix['label']}")
+	return "\n\n".join(part for part in (page_bullets(on_pages), cards.bullets(elsewhere)) if part)
+
+
+def _auto_fix_card(tool_args: dict) -> str:
+	imp, queue = _import(tool_args, "write"), _queue(tool_args)
+	spots = queue.fixable()
+	if not spots:
+		frappe.throw(_("No open spot has a fix to run."))
+	fixes = [(found, queue.recommended(found)) for found in spots]
+	paid = sum(fix["id"] in PAID_FIX_DETAILS for _found, fix in fixes)
+	cost = _("{0} of them use the vision model, which costs money.").format(paid) + " " if paid else ""
+	replaced = sum(fix["id"] in REPLACES_PAGE for _found, fix in fixes)
+	lost = (
+		_("{0} of them replace the whole page, so earlier edits to it are lost.").format(replaced) + " "
+		if replaced
+		else ""
+	)
+	return "\n\n".join(
+		[
+			_("Apply the suggested fix to {0} open spot(s) of {1}:").format(
+				len(spots), cards.quote(imp.import_title)
+			),
+			_fix_list(fixes),
+			cost + lost + _("You can undo each change to the wiki from Done."),
+		]
 	)
 
 
@@ -187,8 +236,7 @@ TOOLS = [
 			"required": ["source_document", "spot", "suggestion"],
 		},
 		handler=_fix_review_spot,
-		confirm=_costs_money,
-		confirm_summary=_paid_fix_summary,
+		card=_fix_card,
 		background=_re_reads,
 		mutates=True,
 	),
@@ -204,8 +252,7 @@ TOOLS = [
 			"required": ["source_document"],
 		},
 		handler=_auto_fix_review_spots,
-		confirm=True,
-		confirm_summary=_auto_fix_summary,
+		card=_auto_fix_card,
 		mutates=True,
 	),
 ]

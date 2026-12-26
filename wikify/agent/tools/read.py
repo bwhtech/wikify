@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import find_document
+from wikify.agent.tools.lookup import as_document_text, find_document
 
 _BODY_LIMIT = 6000
 
@@ -35,7 +35,7 @@ def _read_page(tool_args: dict) -> str:
 		f"Canonical source: {row.canonical_source or 'baseline'}",
 		"Text read from the page, not its picture. A merged cell or a figure can look empty here.",
 	]
-	return "\n".join(meta) + "\n\n" + _truncate(body)
+	return "\n".join(meta) + "\n\n" + as_document_text(_truncate(body))
 
 
 TOOLS = [
