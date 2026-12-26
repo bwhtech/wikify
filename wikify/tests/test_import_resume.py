@@ -11,7 +11,7 @@ from unittest.mock import patch
 import frappe
 from frappe.tests import IntegrationTestCase
 
-from wikify import categories
+from wikify import categories, source_pdf
 from wikify.api import imports as imports_api
 from wikify.engine import llm, parse_pdf, remediate_pdf, spend, store
 from wikify.engine.parsers import pymupdf as baseline
@@ -263,13 +263,20 @@ class TestImportResume(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
 
 	def test_the_job_refuses_a_pdf_over_a_limit_with_a_plain_message(self):
-		imp_name = self._make_import("Older than the limit")
-		with self.change_settings("Wikify Settings", max_pdf_pages=2):
-			parse_job.run(imp_name)
-		status, error = frappe.db.get_value("Wikify Import", imp_name, ["status", "error"])
-		self.assertEqual(status, "Failed")
-		self.assertIn("has 3 pages. The limit is 2 pages per PDF.", error)
-		self.assertNotIn("Traceback", error)
+		for limit, message in (
+			(
+				self.change_settings("Wikify Settings", max_pdf_pages=2),
+				"has 3 pages. The limit is 2 pages per PDF.",
+			),
+			(patch.object(source_pdf, "MAX_PAGE_AREA", 1000), "Page 1 of "),
+		):
+			imp_name = self._make_import("Over a limit")
+			with self.subTest(message), limit:
+				parse_job.run(imp_name)
+				status, error = frappe.db.get_value("Wikify Import", imp_name, ["status", "error"])
+				self.assertEqual(status, "Failed")
+				self.assertIn(message, error)
+				self.assertNotIn("Traceback", error)
 
 	def test_resume_stage_2_recovers_pre_fix_adopted_page_without_canonical_update(self):
 		imp_name = self._make_import("Pre-fix Crash")

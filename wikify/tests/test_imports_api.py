@@ -128,19 +128,12 @@ class TestImportsApi(IntegrationTestCase):
 		return frappe.new_doc("Wikify Import", **values).insert()
 
 	def test_a_pdf_that_cannot_be_read_is_refused(self):
-		locked, huge, scaled = pymupdf.open(), pymupdf.open(), pymupdf.open()
+		locked = pymupdf.open()
 		locked.new_page()
-		huge.new_page()
-		huge.new_page(width=100, height=600_000)
-		scaled.new_page()
-		scaled.xref_set_key(scaled.page_xref(0), "UserUnit", "100")
-		huge.xref_set_key(huge.page_xref(1), "UserUnit", "(0.001)")  # not a number, so it has no effect
 		encryption = {"encryption": pymupdf.PDF_ENCRYPT_AES_256, "owner_pw": "owner"}
 		for content, reason in (
 			(locked.tobytes(user_pw="secret", **encryption), "is protected with a password"),
 			(b"%PDF-1.7 and nothing else", "is damaged and cannot be opened"),
-			(huge.tobytes(), "Page 2 of .* is too large"),
-			(scaled.tobytes(), "Page 1 of .* is too large"),
 		):
 			# Frappe opens a .pdf at upload and stops most damaged ones, so this one is renamed later.
 			file = frappe.new_doc("File", file_name="refused.txt", content=content, is_private=1).insert()

@@ -38,12 +38,16 @@ def assert_importable(file_url: str) -> File:
 	return file
 
 
-def assert_within_limits(file: File) -> None:
+def assert_within_limits(file: File, page_sizes: bool = False) -> None:
 	"""Refuse a PDF that Wikify cannot open or that is too large. The import job checks this too,
-	because a document can be older than the limits or inserted without them."""
+	because a document can be older than the limits or inserted without them.
+
+	Only the job asks for `page_sizes`. That loads every page, and a crafted PDF can make it slow."""
 	try:
 		with pymupdf.open(file.get_full_path()) as document:
 			reason = find_refusal(document, file.file_name)
+			if page_sizes and not reason:
+				reason = find_large_page(document, file.file_name)
 	except pymupdf.FileNotFoundError:
 		raise
 	except Exception:
@@ -64,21 +68,16 @@ def find_refusal(document: pymupdf.Document, file_name: str) -> str | None:
 		)
 	if not document.page_count:
 		return _("{0} has no pages.").format(file_name)
-	for number in range(document.page_count):
-		if page_area(document, number) > MAX_PAGE_AREA:
-			return _("Page {0} of {1} is too large. Save it with a smaller page size.").format(
-				number + 1, file_name
-			)
 	return None
 
 
-def page_area(document: pymupdf.Document, number: int) -> float:
-	"""Empties the page in this open copy first, because loading a page reads all its resources and
-	annotations, and a crafted PDF can list very many."""
-	xref = document.page_xref(number)
-	document.xref_set_key(xref, "Resources", "<<>>")
-	document.xref_set_key(xref, "Annots", "[]")
-	return pdf_utils.pixel_area(document[number].rect)
+def find_large_page(document: pymupdf.Document, file_name: str) -> str | None:
+	for page in document:
+		if pdf_utils.pixel_area(page.rect) > MAX_PAGE_AREA:
+			return _("Page {0} of {1} is too large. Save it with a smaller page size.").format(
+				page.number + 1, file_name
+			)
+	return None
 
 
 def attach_to_import(import_name: str) -> None:

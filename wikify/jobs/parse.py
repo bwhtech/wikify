@@ -116,7 +116,7 @@ class _ImportRunner:
 		file = find_import_file(self.import_name)
 		if not file:
 			frappe.throw(_("The PDF of this document is missing. Upload it again as a new document."))
-		assert_within_limits(file)
+		assert_within_limits(file, page_sizes=True)
 		return file.get_full_path()
 
 	def _resolve_source_document(self) -> str | None:
