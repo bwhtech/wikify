@@ -30,7 +30,11 @@ test.describe("1.0 Home", () => {
 			project: run.project,
 		});
 		await cloneImport(api, fixture.source.import, { title: DRAFT, project: run.project });
-		await api.call("wikify.api.imports.publish", { import_name: published.import });
+		const { issues } = await api.call("wikify.api.review.get_review", { import_name: published.import });
+		await api.call("wikify.api.imports.publish", {
+			import_name: published.import,
+			accepted_blocks: issues.filter((issue) => issue.severity === "blocks").map((issue) => issue.id),
+		});
 		run.import = published.import;
 		run.campus = (
 			await api.call("frappe.client.insert", {
@@ -92,8 +96,7 @@ test.describe("1.0 Home", () => {
 			await page.getByRole("searchbox", { name: "Search wiki pages" }).fill(target.title);
 			await expect(page).toHaveURL(/[?&]q=/);
 			await expect(rows(page).filter({ hasText: target.title }).first()).toBeVisible();
-			const shown = await rows(page).count();
-			expect(shown).toBeLessThan(run.pages.length);
+			await expect.poll(() => rows(page).count()).toBeLessThan(run.pages.length);
 		},
 	);
 
@@ -104,11 +107,11 @@ test.describe("1.0 Home", () => {
 			await page.goto(`/wikify/home?project=${run.project}`);
 			await page.getByRole("radio", { name: "Grid" }).click();
 			const card = rows(page).first();
-			await expect(card).toContainText(/· .+ ago/);
+			await expect(card).toContainText(/·\s*.+ ago/);
 
 			await page.reload();
 			await expect(page.getByRole("radio", { name: "Grid" })).toBeChecked();
-			await expect(rows(page).first()).toContainText(/· .+ ago/);
+			await expect(rows(page).first()).toContainText(/·\s*.+ ago/);
 
 			await page.getByRole("radio", { name: "List" }).click();
 			expect(await page.evaluate(() => localStorage.getItem("wikify.home.view"))).toBe("list");
@@ -126,7 +129,7 @@ test.describe("1.0 Home", () => {
 				values: [run.campus],
 			});
 
-			await page.goto(`/wikify/home?campus=${run.campus}`);
+			await page.goto(`/wikify/home?campus=${run.campus}&by=pages`);
 			await expect(rows(page)).toHaveCount(Math.min(run.pages.length, 50));
 		},
 	);

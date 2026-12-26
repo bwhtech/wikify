@@ -1,13 +1,14 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, Dropdown, Tabs, dialog, toast, useCall, useDoc } from "frappe-ui";
+import { Badge, Button, Dropdown, Tabs, toast, useCall, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
-import { errorText, plural } from "@/utils/format";
+import { errorText } from "@/utils/format";
 import OverviewTab from "@/components/OverviewTab.vue";
+import PublishDialog from "@/components/PublishDialog.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
 import { useAgentChanges } from "@/data/agentChanges";
@@ -136,32 +137,29 @@ watch(
 );
 const wikiUrl = computed(() => spaceRoute.data && `/${spaceRoute.data}`);
 
-const publishCall = useCall({
-	url: "/api/v2/method/wikify.api.imports.publish",
-	method: "POST",
+const publishSummary = useCall({
+	url: "/api/v2/method/wikify.api.imports.get_publish_summary",
+	params: () => ({ import_name: props.name }),
 	immediate: false,
 });
-async function confirmPublish() {
-	await review.reload();
-	const blocking = review.data?.summary.blocks || 0;
-	const spots = plural(blocking, "spot");
-	dialog.confirm({
-		title: blocking ? `Publish with ${spots} still blocking?` : "Publish the wiki?",
-		message: blocking
-			? `${spots} would render broken or lose content on the wiki. Readers will see them as they are.`
-			: "Readers will see this wiki. After publishing, edits happen in the Wiki app.",
-		confirmLabel: blocking ? "Publish anyway" : "Publish",
-		theme: blocking ? "red" : undefined,
-		async onConfirm() {
-			await publishCall.submit({ import_name: props.name });
-			if (publishCall.error) {
-				throw new Error(errorText(publishCall.error, "Could not publish the wiki"));
-			}
-			toast.success("Wiki published");
-			imp.reload();
-			review.reload();
-		},
-	});
+const showPublish = ref(false);
+async function askToPublish() {
+	await publishSummary.reload();
+	if (publishSummary.error) {
+		toast.error(
+			errorText(
+				publishSummary.error,
+				"Could not check the wiki for open spots. Nothing was published. Try again."
+			)
+		);
+		return;
+	}
+	showPublish.value = true;
+	reloadReview();
+}
+function onPublishSettled() {
+	imp.reload();
+	onReviewChanged();
 }
 
 const retryCall = useCall({
@@ -283,8 +281,8 @@ onUnmounted(() => {
 						"
 						variant="solid"
 						label="Publish"
-						:loading="publishCall.loading"
-						@click="confirmPublish"
+						:loading="publishSummary.loading"
+						@click="askToPublish"
 					/>
 					<Button
 						v-else-if="status === 'Failed' && canWrite"
@@ -339,6 +337,13 @@ onUnmounted(() => {
 				/>
 			</template>
 		</Tabs>
+		<PublishDialog
+			v-if="publishSummary.data"
+			v-model:open="showPublish"
+			:import-name="name"
+			:summary="publishSummary.data"
+			@settled="onPublishSettled"
+		/>
 		<RawLogDialog v-model:open="showRaw" :import-name="name" :error="imp.doc?.error" />
 	</div>
 </template>

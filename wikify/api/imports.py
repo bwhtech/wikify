@@ -5,9 +5,15 @@ from frappe import _
 from frappe.utils import cint, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
-from wikify.api.permission import assert_readable_file, can_edit_wiki_space
+from wikify.api.permission import (
+	assert_readable,
+	assert_readable_file,
+	can_edit_wiki_space,
+	wiki_space_readers,
+)
 from wikify.engine import pdf_utils, settings
-from wikify.engine.generate import publish_wiki
+from wikify.engine.generate import count_wiki_pages, publish_wiki
+from wikify.engine.review import ReviewQueue
 from wikify.jobs import stalled
 from wikify.jobs._util import (
 	IMPORT_JOB_TIMEOUT,
@@ -118,24 +124,56 @@ def check_stalled(import_name: str) -> bool:
 	return stalled.check_import(import_name)
 
 
+@frappe.whitelist(methods=["GET"])
+def get_publish_summary(import_name: str) -> dict:
+	"""What the reviewer confirms before publishing. Has the same access checks as `publish`."""
+	imp = _get_publishable_import(import_name)
+	queue = ReviewQueue(imp.source_document)
+	space = frappe.db.get_value("Wiki Space", imp.wiki_space, ["space_name", "route"], as_dict=True)
+	return {
+		"space_name": space.space_name,
+		"route": space.route,
+		"readers": wiki_space_readers(imp.wiki_space),
+		"pages": count_wiki_pages(imp.wiki_space),
+		"open": len(queue.open),
+		"blocks": [spot["id"] for spot in queue.blocking],
+	}
+
+
 @frappe.whitelist(methods=["POST"])
-def publish(import_name: str) -> str:
-	imp = frappe.get_doc("Wikify Import", import_name)
-	imp.check_permission("write")
-	if imp.status != "In Review" or not imp.wiki_space:
-		frappe.throw(_("Only a document in review with a draft wiki can be published."))
-	if not can_edit_wiki_space(imp.wiki_space):
-		frappe.throw(_("You are not allowed to change this wiki."), frappe.PermissionError)
+def publish(import_name: str, accepted_blocks: list[str] | str | None = None) -> str:
+	"""`accepted_blocks` are the ids of the blocking spots the reviewer agreed to publish with."""
+	imp = _get_publishable_import(import_name)
+	blocks = {spot["id"] for spot in ReviewQueue(imp.source_document).blocking}
+	if blocks - set(frappe.parse_json(accepted_blocks or [])):
+		frappe.throw(
+			_("Spots that block publishing: {0}. Check them, then publish again.").format(len(blocks)),
+			title=_("Not published"),
+		)
 
 	started = now_datetime()
 	pages = publish_wiki(imp.wiki_space)
+	message = f"Published the wiki ({pages} pages)"
+	if blocks:
+		message += f" with blocking spots open: {len(blocks)}"
 	log(
 		import_name,
 		"info",
 		"generate",
-		f"Published the wiki ({pages} pages)",
+		message,
 		meta={"pages": pages, "started": str(started)},
 		event="publish",
 	)
 	publish_progress(import_name, 100, "Published", status="Published")
 	return import_name
+
+
+def _get_publishable_import(import_name: str):
+	imp = frappe.get_doc("Wikify Import", import_name)
+	imp.check_permission("write")
+	assert_readable(imp.project, imp.source_document)
+	if imp.status != "In Review" or not imp.wiki_space:
+		frappe.throw(_("Only a document in review with a draft wiki can be published."))
+	if not can_edit_wiki_space(imp.wiki_space):
+		frappe.throw(_("You are not allowed to change this wiki."), frappe.PermissionError)
+	return imp

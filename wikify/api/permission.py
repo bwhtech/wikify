@@ -8,7 +8,7 @@ from frappe.database.query import Engine
 from frappe.model.document import Document
 from frappe.query_builder.functions import IfNull
 from pypika.terms import Criterion
-from wiki.permissions import can_read_space, can_write_space
+from wiki.permissions import MANAGER_ROLES, can_read_space, can_write_space
 
 # The link that gives each record its project. User Permissions reach only direct links to one.
 PROJECT_LINKS = {
@@ -64,6 +64,21 @@ def can_edit_wiki_space(wiki_space: str) -> bool:
 	if frappe.db.exists("Wiki Space Role", {"parent": wiki_space, "parenttype": "Wiki Space"}):
 		return can_write_space(wiki_space)
 	return can_read_wiki_space(wiki_space)
+
+
+def wiki_space_readers(wiki_space: str) -> dict:
+	"""Who can open the space once it is published, by the rules of `wiki.permissions.can_read_space`.
+	Managers can always open it, so their roles are left out."""
+	roles = set(
+		frappe.get_all(
+			"Wiki Space Role", filters={"parent": wiki_space, "parenttype": "Wiki Space"}, pluck="role"
+		)
+	)
+	if "Guest" in roles:
+		return {"audience": "public", "roles": []}
+	if not roles or "All" in roles:
+		return {"audience": "logged_in", "roles": []}
+	return {"audience": "roles", "roles": sorted(roles - MANAGER_ROLES)}
 
 
 def can_read_wiki_page(wiki_document: str) -> bool:

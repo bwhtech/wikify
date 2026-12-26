@@ -371,7 +371,7 @@ test.describe("review", () => {
 	});
 
 	test(
-		"R-04 publish with a blocking spot open asks to publish anyway, then the queue is read-only",
+		"R-04 publish stops when its check fails, then names the space and blocking spots, and the queue turns read-only",
 		{ tag: ["@functional", "@review", "@publish"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
@@ -380,10 +380,24 @@ test.describe("review", () => {
 			expect(blocks).toBeGreaterThan(0);
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
-			await page.getByRole("button", { name: "Publish", exact: true }).click();
+			const publish = page.getByRole("button", { name: "Publish", exact: true });
 			const dialog = page.getByRole("dialog");
+			await expect(publish).toBeVisible();
+
+			const checks = /wikify\.api\.(review\.get_review|imports\.get_publish_summary)/;
+			await page.route(checks, (route) => route.fulfill({ status: 500, json: { errors: [] } }));
+			await publish.click();
+			await expect(page.getByText(/Nothing was published/)).toBeVisible();
+			await expect(dialog).toHaveCount(0);
+			await page.unroute(checks);
+
+			await publish.click();
 			await expect(dialog.getByText(/^Publish with \d+ spots? still blocking\?$/)).toBeVisible();
+			await expect(dialog).toContainText(NAME);
+			await expect(dialog).toContainText("Everyone who can log in to this site");
+			await expect(dialog).toContainText(`(${blocks} blocking)`);
 			await dialog.getByRole("button", { name: "Publish anyway" }).click();
+			await expect(page.getByRole("button", { name: "Open wiki" })).toBeVisible();
 
 			await waitForImport(api, run.import, "Published", 60_000);
 			expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);

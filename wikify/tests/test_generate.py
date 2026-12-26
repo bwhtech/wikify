@@ -427,6 +427,41 @@ class TestWikiGenerate(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 1)
 		self.assertEqual(self._published_pages(imp.wiki_space), {1})
 
+	def test_publish_refuses_blocking_spots_the_reviewer_did_not_accept(self):
+		imp = self._build_draft()
+		page = frappe.db.get_value(
+			"Source Section", {"source_document": self.sd.name, "title": "1.2 Scope"}, "wiki_document"
+		)
+		frappe.db.set_value("Wiki Document", page, "content", "| Organ | Role |\n| Kidney | Filters blood |")
+
+		blocks = imports_api.get_publish_summary(imp.name)["blocks"]
+		self.assertEqual(len(blocks), 1)
+		for accepted in (None, ["section_lint:another-page"]):
+			with self.assertRaises(frappe.ValidationError):
+				imports_api.publish(imp.name, accepted_blocks=accepted)
+		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 0)
+
+		with patch.object(frappe, "publish_realtime"):
+			imports_api.publish(imp.name, accepted_blocks=frappe.as_json(blocks))
+		self.assertEqual(frappe.db.get_value("Wiki Space", imp.wiki_space, "is_published"), 1)
+
+	def test_the_publish_summary_says_who_can_read_the_wiki(self):
+		imp = self._build_draft()
+		space = frappe.get_doc("Wiki Space", imp.wiki_space)
+
+		def readers(*roles):
+			space.set("roles", [{"role": role, "permission_level": "Read"} for role in roles])
+			space.save(ignore_permissions=True)
+			return imports_api.get_publish_summary(imp.name)["readers"]
+
+		self.assertEqual(readers(), {"audience": "logged_in", "roles": []})
+		self.assertEqual(readers("Wiki Approver", "All"), {"audience": "logged_in", "roles": []})
+		self.assertEqual(readers("Wiki Approver", "Guest"), {"audience": "public", "roles": []})
+		self.assertEqual(
+			readers("Wiki Approver", "System Manager"),
+			{"audience": "roles", "roles": ["Wiki Approver"]},
+		)
+
 	def test_publish_refuses_unless_in_review(self):
 		imp = self._import("Processing")
 

@@ -58,6 +58,10 @@ class ReviewQueue:
 	def open(self) -> list[dict]:
 		return [i for i in self.detected if not self._settled(i)]
 
+	@property
+	def blocking(self) -> list[dict]:
+		return [i for i in self.open if i["severity"] == "blocks"]
+
 	@cached_property
 	def content(self) -> dict[str, str]:
 		"""The current text of every page a decision changed. Some, such as Contents, have no section."""
@@ -67,7 +71,7 @@ class ReviewQueue:
 		return {
 			"pages": len(self.pages),
 			"open": len(self.open),
-			"blocks": sum(1 for i in self.open if i["severity"] == "blocks"),
+			"blocks": len(self.blocking),
 			"reviewed": len(self.reviewed()),
 			"fixable": len(self.fixable()),
 		}
