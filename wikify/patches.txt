@@ -8,6 +8,7 @@ wikify.patches.v1_7.ensure_wikify_roles
 wikify.patches.v0_6.backfill_section_lint
 wikify.patches.v0_5.backfill_section_references
 wikify.patches.v1_0.backfill_canonical_verdict
+wikify.patches.v1_9.attach_import_pdfs
 wikify.patches.v1_1.backfill_import_thumbnails
 wikify.patches.v1_2.wiki_first_statuses
 wikify.patches.v1_5.drop_section_types
@@ -18,4 +19,3 @@ wikify.patches.v1_6.project_default_filters
 wikify.patches.v1_6.seed_document_types
 wikify.patches.v1_6.seed_tags_filter
 wikify.patches.v1_8.drop_old_assistant
-wikify.patches.v1_9.attach_import_pdfs
