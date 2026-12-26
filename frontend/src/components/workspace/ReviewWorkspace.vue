@@ -108,14 +108,14 @@ function clearSpot() {
 
 // The page in ?pdf= is one that a link asked for or the user turned to, so the wiki leaves it
 // alone. But Show PDF can be tapped before the wiki page and its spot load, and then the PDF
-// still has to turn to them.
-let openedByTap = false;
+// still has to turn to them, until the user touches it.
+let followsWiki = false;
 let loadedSpot = null;
 
 async function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
 	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
-	const turns = !route.query.pdf || (openedByTap && issue.id !== loadedSpot);
+	const turns = !route.query.pdf || (followsWiki && issue.id !== loadedSpot);
 	loadedSpot = issue.id;
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
 	if (!issue.first_page || !turns) return;
@@ -132,7 +132,7 @@ function selectPageSpot(pageNo) {
 
 // The open spot's page shows where the spot is, not where the page starts.
 function onSourcePage(page) {
-	if (route.query.pdf && !openedByTap) return;
+	if (route.query.pdf && !followsWiki) return;
 	const spot = spotId.value && issues.value.find((found) => found.id === spotId.value);
 	const pageNo =
 		spot?.first_page && spot.target.wiki_document === page.name
@@ -146,7 +146,7 @@ watch(
 	() => route.query.pdf,
 	(pageNo) => {
 		if (!pageNo) {
-			openedByTap = false;
+			followsWiki = false;
 			return;
 		}
 		if (!isNarrow.value) split.setPdfOpen(true);
@@ -176,7 +176,7 @@ watch(sheetOpen, async (open) => {
 
 function openPdf() {
 	if (!isNarrow.value) return split.setPdfOpen(true);
-	openedByTap = true;
+	followsWiki = true;
 	sheet.open();
 }
 
@@ -312,6 +312,9 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:regions="regions"
 				@collapse="closePdf"
 				@flag="selectPageSpot"
+				@pointerdown="followsWiki = false"
+				@keydown="followsWiki = false"
+				@wheel.passive="followsWiki = false"
 			/>
 		</template>
 	</div>
