@@ -32,7 +32,7 @@ document. Slice 47 (Wikify picks values per PDF) is dropped: values are set by h
 
 ## Verification
 
-Same protocol as 0.9 on **`wikify.localhost`** (Administrator / admin). `bench start`
+Same protocol as 0.9 on **`wikify.localhost`** (log in as `Administrator`). `bench start`
 must run for slices 48 and 49 (realtime).
 `bench --site wikify.localhost run-tests --app wikify` and
 `npm --prefix frontend test` stay green throughout.

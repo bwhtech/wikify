@@ -9,13 +9,14 @@ readme = "README.md"
 dynamic = ["version"]
 dependencies = [
     # "frappe~=16.0.0" # Installed and managed by bench.
-    "pymupdf>=1.24",        # fitz: render pages to PNG + ground-truth text
-    "pymupdf4llm>=0.0.17",  # baseline page -> markdown parse
-    "lancedb>=0.36",        # embedded vector + FTS store for retrieval (no server)
-    "model2vec>=0.7",       # static sentence embeddings (numpy-only; no torch)
-    "onnxruntime>=1.20",    # cross-encoder rerank on CPU (no torch, no GPU)
-    "tokenizers>=0.20",     # pair encoding for the cross-encoder
-    "huggingface-hub>=0.26", # fetches + caches the reranker weights on first use
+    # Each range ends before the next breaking release. Dependabot raises the lower bounds.
+    "pymupdf>=2.2,<3",           # fitz: render pages to PNG + ground-truth text
+    "pymupdf4llm>=2.2,<3",       # baseline page -> markdown parse
+    "lancedb>=0.42.1,<0.43",     # embedded vector + FTS store for retrieval (no server)
+    "model2vec>=0.13.0,<0.14",   # static sentence embeddings (numpy-only; no torch)
+    "onnxruntime>=1.27,<2",      # cross-encoder rerank on CPU (no torch, no GPU)
+    "tokenizers>=0.23,<1",       # pair encoding for the cross-encoder
+    "huggingface-hub>=2.7,<3",   # fetches + caches the reranker weights on first use
 ]
 
 [build-system]

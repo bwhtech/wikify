@@ -25,7 +25,7 @@ adds the model paths. 35 can ship in parallel with 34.
 ## Verification
 
 Use the same protocol as 0.2 to 0.6, with one change: this bench uses
-**`wikify.localhost`** (Administrator / admin). `bench start` must run for slice 34
+**`wikify.localhost`** (log in as `Administrator`). `bench start` must run for slice 34
 (jobs and realtime). `bench --site wikify.localhost run-tests --app wikify` stays green
 throughout.
 

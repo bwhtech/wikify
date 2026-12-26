@@ -201,7 +201,7 @@ without code (the POC already made them env-overridable).
 | `cleanup_model` | Data | `google/gemini-2.5-flash` |
 | `judge_model` | Data | `anthropic/claude-sonnet-4.6` |
 | `classifier_model` | Data | `google/gemini-2.5-flash` |
-| `openrouter_api_key` | Password | from site config / `.env` |
+| `openrouter_api_key` | Password | from site config / `.env` (developer mode only) |
 | `pass_threshold` | Float | 0.90 |
 | `escalate_threshold` | Float | 0.70 |
 | `cleanup_recall_tolerance` | Float | 0.12 |
