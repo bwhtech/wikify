@@ -54,10 +54,13 @@ def assert_readable(project: str | None, source_document: str | None = None) -> 
 		)
 
 
-def assert_readable_file(file_url: str) -> None:
+def assert_readable_file(file_url: str) -> str:
+	"""The name of a File with this URL that the user can read."""
 	names = frappe.get_all("File", filters={"file_url": file_url}, pluck="name")
-	if not any(frappe.has_permission("File", ptype="read", doc=name) for name in names):
+	readable = next((name for name in names if frappe.has_permission("File", ptype="read", doc=name)), None)
+	if not readable:
 		frappe.throw(_("You are not allowed to import {0}.").format(file_url), frappe.PermissionError)
+	return readable
 
 
 def documents_in_projects(projects: list[str]) -> list[str]:

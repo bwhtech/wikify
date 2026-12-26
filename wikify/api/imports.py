@@ -20,9 +20,9 @@ from wikify.jobs._util import (
 MAX_BATCH = 25
 
 
-def assert_page_limit(file_url: str) -> None:
+def assert_page_limit(file_name: str) -> None:
 	limit = cint(settings.get("max_pdf_pages")) or settings.DEFAULTS["max_pdf_pages"]
-	file = frappe.get_doc("File", {"file_url": file_url})
+	file = frappe.get_doc("File", file_name)
 	try:
 		pages = pdf_utils.page_count(file.get_full_path())
 	except Exception:
@@ -61,8 +61,7 @@ def _enqueue_parse(import_name: str) -> None:
 @frappe.whitelist(methods=["POST"])
 def start_import(pdf_file_url: str, title: str, project: str) -> str:
 	frappe.has_permission("Wikify Import", "create", throw=True)
-	assert_readable_file(pdf_file_url)
-	assert_page_limit(pdf_file_url)
+	assert_page_limit(assert_readable_file(pdf_file_url))
 	return _create_import(pdf_file_url, title, project)
 
 
@@ -80,8 +79,7 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 		frappe.throw(_("Every file needs a file_url."))
 
 	for uploaded_file in files:
-		assert_readable_file(uploaded_file["file_url"])
-		assert_page_limit(uploaded_file["file_url"])
+		assert_page_limit(assert_readable_file(uploaded_file["file_url"]))
 
 	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
 

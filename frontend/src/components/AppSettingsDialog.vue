@@ -129,8 +129,15 @@ const SCORING_SECTIONS = [
 		],
 	},
 	{
-		label: "Workers",
-		fields: [{ key: "remediation_workers", label: "Remediation workers" }],
+		label: "Limits",
+		fields: [
+			{ key: "remediation_workers", label: "Remediation workers" },
+			{
+				key: "max_pdf_pages",
+				label: "Pages per PDF",
+				info: "A longer PDF is refused when an import starts. 0 means the default of 1000.",
+			},
+		],
 	},
 ];
 const NUMBER_FIELDS = SCORING_SECTIONS.flatMap((section) => section.fields);

@@ -386,9 +386,9 @@ class TestActivityApi(IntegrationTestCase):
 		runs = activity_api.get_activity(self.imp)["runs"]
 		self.assertEqual([found["title"] for found in runs], ["Imported the PDF", "Published the wiki"])
 
-	def test_two_writers_never_get_the_same_sequence(self):
-		log(self.imp, "info", "parse", "First line")
-		self.assertEqual([next_log_seq(self.imp), next_log_seq(self.imp)], [1, 2])
+	def test_a_sequence_is_not_given_twice_before_its_line_is_saved(self):
+		first = next_log_seq(self.imp)
+		self.assertEqual(next_log_seq(self.imp), first + 1)
 
 	def test_the_sequence_continues_when_the_cache_is_cleared(self):
 		log(self.imp, "info", "parse", "First line")

@@ -293,7 +293,7 @@ def improve_stage(run: Run) -> dict:
 			for page in pages
 			if page.get("adopted") and page.get("before") is not None and page.get("after") is not None
 		),
-		key=lambda page: page["before"] - page["after"],
+		key=lambda page: (page["before"] - page["after"], page["page_no"]),
 	)
 	if cached:
 		done_title = (

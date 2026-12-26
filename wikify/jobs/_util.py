@@ -11,6 +11,7 @@ import json
 
 import frappe
 from frappe.realtime import get_doctype_room
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
 LOG_SEQ_TTL = 24 * 60 * 60
@@ -87,15 +88,17 @@ def start_run() -> str:
 
 
 def next_log_seq(import_name: str) -> int:
+	last = frappe.db.get_value(
+		"Import Log Entry", {"import": import_name}, "idx_seq", order_by="idx_seq desc"
+	)
+	last = -1 if last is None else last
 	key = frappe.cache.make_key(f"wikify_import_log_seq:{import_name}")
-	# EXPIRE is false when the counter is gone, so it starts again from the last saved line.
-	if not frappe.cache.expire(key, LOG_SEQ_TTL):
-		last = frappe.db.get_value(
-			"Import Log Entry", {"import": import_name}, "idx_seq", order_by="idx_seq desc"
-		)
-		# nosemgrep
-		frappe.cache.set(key, -1 if last is None else last, nx=True, ex=LOG_SEQ_TTL)
-	return frappe.cache.incr(key)
+	try:
+		# One transaction, so a cleared cache cannot restart the counter below the saved lines.
+		with frappe.cache.pipeline(transaction=True) as pipe:
+			return pipe.set(key, last, nx=True).expire(key, LOG_SEQ_TTL).incr(key).execute()[-1]
+	except RedisConnectionError:
+		return last + 1
 
 
 def log(
