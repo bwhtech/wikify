@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { useEventListener } from "@vueuse/core";
 import { useRoute, useRouter } from "vue-router";
 import PdfPane from "@/components/PdfPane.vue";
 import ProcessingState from "@/components/workspace/ProcessingState.vue";
@@ -105,11 +106,21 @@ function clearSpot() {
 	chosenFix.value = "";
 }
 
-function onSpotLoaded(issue) {
+// The page in ?pdf= is one that a link asked for or the user turned to, so the wiki leaves it
+// alone. But Show PDF can be tapped before the wiki page and its spot load, and then the PDF
+// still has to turn to them.
+let openedByTap = false;
+let loadedSpot = null;
+
+async function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
 	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
-	if (issue.first_page && !route.query.pdf) showPdfPage(issue.first_page);
+	const turns = !route.query.pdf || (openedByTap && issue.id !== loadedSpot);
+	loadedSpot = issue.id;
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
+	if (!issue.first_page || !turns) return;
+	await nextTick();
+	showPdfPage(issue.first_page);
 }
 
 function selectPageSpot(pageNo) {
@@ -119,23 +130,25 @@ function selectPageSpot(pageNo) {
 	if (issue) selectSpot(issue.id);
 }
 
-// The open spot's page shows where the spot is, not where the page starts. A page asked for with
-// ?pdf= wins until the user picks a wiki page or a spot, which drops it.
+// The open spot's page shows where the spot is, not where the page starts.
 function onSourcePage(page) {
-	if (route.query.pdf) return;
+	if (route.query.pdf && !openedByTap) return;
 	const spot = spotId.value && issues.value.find((found) => found.id === spotId.value);
 	const pageNo =
 		spot?.first_page && spot.target.wiki_document === page.name
 			? spot.first_page
 			: page.page_start;
-	// A closed sheet has no place of its own to keep, so a page without a source opens it at the start.
+	// On a narrow screen nobody sees where the PDF was, so a page without a source opens it at page 1.
 	if (pageNo || isNarrow.value) showPdfPage(pageNo || 1);
 }
 
 watch(
 	() => route.query.pdf,
 	(pageNo) => {
-		if (!pageNo) return;
+		if (!pageNo) {
+			openedByTap = false;
+			return;
+		}
 		if (!isNarrow.value) split.setPdfOpen(true);
 		if (Number(pageNo) !== pdfPage.value) showPdfPage(Number(pageNo));
 	},
@@ -162,14 +175,22 @@ watch(sheetOpen, async (open) => {
 });
 
 function openPdf() {
-	if (isNarrow.value) sheet.open();
-	else split.setPdfOpen(true);
+	if (!isNarrow.value) return split.setPdfOpen(true);
+	openedByTap = true;
+	sheet.open();
 }
 
 function closePdf() {
 	if (!isNarrow.value) split.setPdfOpen(false);
 	if (route.query.pdf) sheet.close();
 }
+
+// A button that turns disabled or goes away drops the focus to the body, outside the sheet.
+useEventListener(window, "keydown", (event) => {
+	if (event.key !== "Escape" || !sheetOpen.value) return;
+	const inSheet = pdfPane.value?.$el.contains(event.target);
+	if (inSheet || event.target === document.body) closePdf();
+});
 
 function showPdfPage(pageNo) {
 	pdfPage.value = pageNo;
@@ -290,7 +311,6 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:flagged="flagged"
 				:regions="regions"
 				@collapse="closePdf"
-				@keydown.esc="sheetOpen && closePdf()"
 				@flag="selectPageSpot"
 			/>
 		</template>

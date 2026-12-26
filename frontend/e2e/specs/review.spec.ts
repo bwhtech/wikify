@@ -315,6 +315,8 @@ test.describe("review", () => {
 				const scrolled = () => article.evaluate((el) => el.scrollTop);
 				const pdfAt = (pageNo: number) => pdf.getByRole("button", { name: new RegExp(`^${pageNo} of \\d+$`) });
 
+				// Shorter than a PDF page, so the region starts below the fold.
+				await page.setViewportSize({ width: 390, height: 660 });
 				await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}&spot=${spot}`);
 				await expect(article.getByRole("heading", { level: 1 })).toHaveText(target.title);
 				await expect(page.getByRole("group", { name: "Selected spot" }).getByRole("heading")).toBeVisible();
@@ -326,10 +328,10 @@ test.describe("review", () => {
 
 				await page.getByRole("button", { name: "Show PDF" }).click();
 				await expect(pdfAt(issue.first_page)).toBeVisible();
-				await expect(pdf.getByTitle("Table", { exact: true })).toBeInViewport();
+				await expect(pdf.getByTitle("Table", { exact: true })).toBeInViewport({ ratio: 1 });
 				await pdf.getByRole("button", { name: "Previous page" }).click();
 				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
-				await expect(pdf.getByAltText(`PDF page ${issue.first_page - 1}`)).toBeInViewport({ ratio: 0.9 });
+				await expect(pdf.getByAltText(`PDF page ${issue.first_page - 1}`)).toBeInViewport({ ratio: 0.7 });
 				await expect(page).toHaveURL(new RegExp(`pdf=${issue.first_page - 1}`));
 
 				await pdf.getByRole("button", { name: "Show wiki" }).click();
@@ -363,6 +365,7 @@ test.describe("review", () => {
 				await expect(separator).toBeVisible();
 				await expect(pdf).toHaveCount(1);
 				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
+				await expect(pdf.getByAltText("PDF page 3")).toBeInViewport({ ratio: 0.9 });
 			},
 		);
 	});
