@@ -13,6 +13,8 @@ from wikify import categories
 from wikify.api.permission import can_edit_wiki_space, can_read_wiki_page, can_read_wiki_space
 from wikify.engine import store
 
+SHOWN_TITLES = 5
+
 
 @frappe.whitelist()
 def render_wiki_page(wiki_document: str) -> dict:
@@ -219,10 +221,20 @@ def _record_bulk_decision(
 	)
 
 
-def _log_bulk_edit(imp, summary: str, wiki_document: str | None = None) -> None:
+def _log_bulk_edit(
+	imp, summary: str, wiki_document: str | None = None, titles: list[str] | None = None
+) -> None:
 	from wikify.jobs._util import log
 
-	log(imp.name, "info", "review", summary, meta={"wiki_document": wiki_document}, event="bulk_edit")
+	meta = {"wiki_document": wiki_document, "titles": titles}
+	log(imp.name, "info", "review", summary, meta=meta, event="bulk_edit")
+
+
+def _named(titles: list[str]) -> str:
+	shown = titles[:SHOWN_TITLES]
+	if len(titles) > SHOWN_TITLES:
+		shown = [*shown, _("{0} more").format(len(titles) - SHOWN_TITLES)]
+	return f"{len(titles)} page{'' if len(titles) == 1 else 's'} ({', '.join(shown)})"
 
 
 def _replace_text(content: str, find: str, replace: str, case_sensitive: bool) -> tuple[str, int]:
@@ -328,24 +340,28 @@ def reorder_draft_wiki_document(doc_name: str, new_parent: str, siblings: list[s
 	_sync_main_revision_for_space(new_space)
 
 
+def check_move(names: list[str], new_parent: str):
+	"""The import whose pages move. Raises when a page cannot go under `new_parent`."""
+	parent_imp = _require_editable_import(new_parent)
+	if not frappe.db.get_value("Wiki Document", new_parent, "is_group"):
+		frappe.throw(_("The destination must be a group page."))
+	for name in names:
+		if _require_editable_import(name).name != parent_imp.name:
+			frappe.throw(_("All selected pages must belong to the same wiki."))
+		if name == new_parent or new_parent in get_descendants_of(
+			"Wiki Document", name, ignore_permissions=True
+		):
+			frappe.throw(_("A page cannot move under itself."))
+	return parent_imp
+
+
 @frappe.whitelist(methods=["POST"])
 def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 	"""Move multiple draft wiki pages under `new_parent` in the same draft wiki."""
 	names = list(dict.fromkeys(_as_list(wiki_documents)))
 	if not names:
 		return {"moved": 0, "titles": []}
-	parent_imp = _require_editable_import(new_parent)
-	if not frappe.db.get_value("Wiki Document", new_parent, "is_group"):
-		frappe.throw(_("The destination must be a group page."))
-
-	for name in names:
-		imp = _require_editable_import(name)
-		if imp.name != parent_imp.name:
-			frappe.throw(_("All selected pages must belong to the same wiki."))
-		if name == new_parent or new_parent in get_descendants_of(
-			"Wiki Document", name, ignore_permissions=True
-		):
-			frappe.throw(_("A page cannot move under itself."))
+	parent_imp = check_move(names, new_parent)
 
 	siblings = frappe.get_all(
 		"Wiki Document",
@@ -361,18 +377,14 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 
 	parent_title = frappe.db.get_value("Wiki Document", new_parent, "title") or new_parent
 	place = "to the top level" if is_top_level(new_parent) else f"under '{parent_title}'"
-	summary = f"Moved {len(titles)} page{'s' if len(titles) != 1 else ''} {place}"
+	summary = f"Moved {_named(titles)} {place}"
 	_record_bulk_decision(parent_imp, summary)
-	_log_bulk_edit(parent_imp, summary)
+	_log_bulk_edit(parent_imp, summary, titles=titles)
 	return {"moved": len(titles), "titles": titles, "parent_title": parent_title}
 
 
-@frappe.whitelist(methods=["POST"])
-def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
-	"""Delete multiple draft wiki pages (and groups whose children are also selected)."""
-	names = list(dict.fromkeys(_as_list(wiki_documents)))
-	if not names:
-		return {"deleted": 0, "titles": []}
+def check_delete(names: list[str]) -> tuple[dict, list]:
+	"""The import of each page, and the pages with the deepest first. Raises when one cannot go."""
 	imports_by_page = {name: _require_editable_import(name) for name in names}
 	if any(is_top_level(name) for name in names):
 		frappe.throw(_("The wiki's top level cannot be deleted."))
@@ -397,6 +409,16 @@ def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
 						row.title
 					)
 				)
+	return imports_by_page, rows
+
+
+@frappe.whitelist(methods=["POST"])
+def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
+	"""Delete multiple draft wiki pages (and groups whose children are also selected)."""
+	names = list(dict.fromkeys(_as_list(wiki_documents)))
+	if not names:
+		return {"deleted": 0, "titles": []}
+	imports_by_page, rows = check_delete(names)
 
 	titles: list[str] = []
 	by_import: dict[str, tuple[object, list[str]]] = {}
@@ -415,7 +437,7 @@ def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
 		by_import.setdefault(imp.name, (imp, []))[1].append(row.title)
 
 	for imp, deleted_titles in by_import.values():
-		summary = f"Deleted {len(deleted_titles)} page{'s' if len(deleted_titles) != 1 else ''}"
+		summary = f"Deleted {_named(deleted_titles)}"
 		_record_bulk_decision(imp, summary)
-		_log_bulk_edit(imp, summary)
+		_log_bulk_edit(imp, summary, titles=deleted_titles)
 	return {"deleted": len(titles), "titles": titles}

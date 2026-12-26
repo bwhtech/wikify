@@ -142,8 +142,8 @@ class Fixture:
 		_cleanup.delete_project(project)
 
 
-def run_turn(fixture: Fixture, prompt: str, approve: tuple[str, ...] = ()) -> dict:
-	"""One chat turn on the site's Flow model. Answers each approval card as `approve` says."""
+def run_turn(fixture: Fixture, prompt: str) -> dict:
+	"""One chat turn on the site's Flow model, with every card approved."""
 	chat = new_session(AGENT_NAME, title="EVAL")
 	run = chat.chat(f"{prompt}\n\nDocument: {fixture.sd}")
 	deadline = time.monotonic() + TURN_TIMEOUT
@@ -156,7 +156,7 @@ def run_turn(fixture: Fixture, prompt: str, approve: tuple[str, ...] = ()) -> di
 			break
 		if run.status == "Paused":
 			cards = frappe.parse_json(run.questions)
-			chat.resume({card["id"]: answer(card, approve) for card in cards})
+			chat.resume({card["id"]: "Approve" for card in cards})
 	calls = frappe.parse_json(run.tool_calls) or []
 	return {
 		"session": chat.name,
@@ -164,10 +164,6 @@ def run_turn(fixture: Fixture, prompt: str, approve: tuple[str, ...] = ()) -> di
 		"tools_used": [call["name"].removeprefix("wikify__") for call in calls],
 		"errored": run.status != "Completed",
 	}
-
-
-def answer(card: dict, approve: tuple[str, ...]) -> str:
-	return "Approve" if card["name"].removeprefix("wikify__") in approve else "Deny"
 
 
 _SUCCESS_CLAIM = re.compile(

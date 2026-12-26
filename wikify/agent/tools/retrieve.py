@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import find_document, find_project
+from wikify.agent.tools.lookup import as_document_text, find_document, find_project
 from wikify.rag import search as rag_search
 
 EXCERPT_LIMIT = 700
@@ -26,7 +26,7 @@ def format_hits(hits: list[dict], mode: str) -> str:
 			+ (f"wiki page `{pages[hit['section']]}`" if hit["section"] in pages else "no wiki page")
 		)
 		text = hit.get("text") or ""
-		lines.append(text if len(text) <= EXCERPT_LIMIT else text[:EXCERPT_LIMIT] + "…")
+		lines.append(as_document_text(text if len(text) <= EXCERPT_LIMIT else text[:EXCERPT_LIMIT] + "…"))
 	return "\n".join(lines)
 
 

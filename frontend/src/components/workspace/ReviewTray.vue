@@ -31,6 +31,7 @@ watch(
 );
 const position = computed(() => props.issues.findIndex((issue) => issue.id === props.selectedId));
 
+const tray = ref(null);
 const spotActions = ref(null);
 const list = ref(null);
 
@@ -157,6 +158,8 @@ function onListKeydown(event) {
 function onWindowKeydown(event) {
 	// Flow's chat has its own use for this key.
 	if (event.defaultPrevented || event.target.closest?.("flow-launcher")) return;
+	// The PDF sheet covers the fix, so nobody can see what the key would apply.
+	if (tray.value.closest("[inert]")) return;
 	if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && props.selectedId) {
 		event.preventDefault();
 		spotActions.value?.submit();
@@ -191,6 +194,7 @@ const rowFocus =
 
 <template>
 	<section
+		ref="tray"
 		class="relative max-w-full overflow-hidden border border-outline-gray-2 bg-surface-base shadow-xl"
 		:class="[allReviewed ? 'rounded-full' : 'w-[36rem] rounded-6', settling && 'tray-settle']"
 		aria-label="Review spots"

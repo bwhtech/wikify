@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
+from functools import partial
+
 import frappe
 from frappe import _
 from frappe.flow import Agent, Tool, ToolContext, tool
@@ -19,6 +23,7 @@ DESCRIPTION = "Answers questions about the wikis Wikify builds from PDFs, and fi
 CHANGE_EVENT = "wikify_agent_mutation"
 VIEW_EVENT = "wikify_current_view"
 VIEW_TIMEOUT = 20
+CARD_LIFETIME = 24 * 60 * 60
 
 
 def agents() -> list[Agent]:
@@ -60,7 +65,7 @@ def readable_chats(chats: set[str]) -> set[str]:
 
 
 CARD_NOTE = (
-	"When this needs the user's approval, the call itself shows them a card to approve or deny. "
+	"The call itself shows the user a card with the change, to approve or deny. "
 	"Call it as soon as they ask for the change, and never ask for a go-ahead in the chat first."
 )
 
@@ -72,6 +77,8 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 			frappe.throw(_("Your role cannot make this change in Wikify."), frappe.PermissionError)
 		frappe.flags.wikify_chat = ctx.session_id
 		try:
+			if tool.mutates:
+				assert_approved(tool, args, ctx.session_id)
 			result = tool.handler(args)
 		finally:
 			frappe.flags.wikify_chat = None
@@ -80,20 +87,66 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 		return result
 
 	def asks(call: dict) -> bool:
-		# A call the role cannot make is refused at once, with no card to approve first.
-		return registry.is_allowed(tool) and (tool.confirm(call) if callable(tool.confirm) else True)
+		"""A call that cannot run is refused at once, with no card to approve first."""
+		if not registry.is_allowed(tool):
+			return False
+		try:
+			assert_app_permission()
+			tool.card(call)
+		except frappe.ValidationError, frappe.PermissionError:
+			return False
+		return True
+
+	def in_background(call: dict) -> bool:
+		"""A call that cannot run must not wait for a worker to say so."""
+		wanted = tool.background(call) if callable(tool.background) else tool.background
+		return bool(wanted) and asks(call)
 
 	return Tool(
 		name=tool.name,
-		description=f"{tool.description} {CARD_NOTE}" if tool.confirm else tool.description,
+		description=f"{tool.description} {CARD_NOTE}" if tool.mutates else tool.description,
 		parameters=tool.parameters,
 		func=run,
-		requires_confirmation=asks if tool.confirm else False,
-		confirm_prompt=tool.confirm_summary,
+		requires_confirmation=asks if tool.mutates else False,
+		confirm_prompt=partial(show_card, tool) if tool.mutates else None,
 		# Without it, Flow's Auto mode lets a helper model approve the call for the user.
-		needs_user=bool(tool.confirm),
-		background=tool.background,
+		needs_user=tool.mutates,
+		background=in_background if tool.background else False,
 	)
+
+
+def show_card(tool: registry.Tool, call: dict) -> str:
+	try:
+		card = tool.card(call)
+	except Exception:
+		# Flow would replace a card that fails with one that its Auto mode can approve.
+		return json.dumps(call, indent=2, default=str)
+	frappe.cache.set_value(shown_card_key(tool, call), card, expires_in_sec=CARD_LIFETIME)
+	return card
+
+
+def assert_approved(tool: registry.Tool, args: dict, session: str) -> None:
+	"""Refuse a change unless its card is the one the user saw. Flow runs a call with no card of
+	Wikify's when it could not get one, or when its list of tools that ask is an old one."""
+	card = tool.card(args)
+	if frappe.db.get_value("Flow Session", session, "approval_mode") == "Auto-approve":
+		return
+	key = shown_card_key(tool, args)
+	shown = frappe.cache.get_value(key)
+	frappe.cache.delete_value(key)
+	if shown != card:
+		frappe.throw(
+			_(
+				"Nothing changed. The user did not see a card for this change, or the wiki changed after "
+				"they saw it. Make the call again to show a new card. If no card shows, ask the user to "
+				"start a new chat."
+			)
+		)
+
+
+def shown_card_key(tool: registry.Tool, args: dict) -> str:
+	call = json.dumps([frappe.session.user, tool.name, args], sort_keys=True, default=str)
+	return f"wikify_shown_card:{hashlib.sha256(call.encode()).hexdigest()}"
 
 
 @tool

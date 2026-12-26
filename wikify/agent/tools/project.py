@@ -3,23 +3,16 @@ from __future__ import annotations
 import frappe
 from frappe import _
 
+from wikify.agent import cards
 from wikify.agent.registry import Tool
 from wikify.agent.tools.lookup import find_project
 
 
 def save_project_rule(tool_args: dict) -> str:
-	rule = " ".join((tool_args.get("rule") or "").split())
-	if not rule:
-		return _("Provide the `rule` to save.")
-	project = find_project(tool_args.get("project"))
-	if not project:
-		return _("Project '{0}' not found. Pass the project id that current_view shows.").format(
-			tool_args.get("project")
-		)
-	if not frappe.has_permission("Wikify Project", "write", project.name):
-		return _("You don't have permission to edit project '{0}', so the rule was not saved.").format(
-			project.project_name
-		)
+	try:
+		project, rule = _checked_rule(tool_args)
+	except frappe.ValidationError as error:
+		return str(error)
 	doc = frappe.get_doc("Wikify Project", project.name)
 	existing = doc.context_prompt or ""
 	separator = "\n" if existing and not existing.endswith("\n") else ""
@@ -30,12 +23,37 @@ def save_project_rule(tool_args: dict) -> str:
 	).format(project.project_name, rule)
 
 
-def summarize_save_project_rule(tool_args: dict) -> str:
-	project = find_project(tool_args.get("project"))
-	return _('Add this rule to the context prompt of project {0}: "{1}"').format(
-		project.project_name if project else tool_args.get("project"),
-		" ".join((tool_args.get("rule") or "").split()),
+def _rule_card(tool_args: dict) -> str:
+	project, rule = _checked_rule(tool_args)
+	return "\n\n".join(
+		[
+			_("Add this rule to the project {0}:").format(cards.quote(project.project_name)),
+			f"+ {rule}",
+			_(
+				"Every later AI step and chat in the project follows it. You can change it in Project settings."
+			),
+		]
 	)
+
+
+def _checked_rule(tool_args: dict) -> tuple[frappe._dict, str]:
+	rule = " ".join((tool_args.get("rule") or "").split())
+	if not rule:
+		frappe.throw(_("Provide the `rule` to save."))
+	project = find_project(tool_args.get("project"))
+	if not project:
+		frappe.throw(
+			_("Project '{0}' not found. Pass the project id that current_view shows.").format(
+				tool_args.get("project")
+			)
+		)
+	if not frappe.has_permission("Wikify Project", "write", project.name):
+		frappe.throw(
+			_("You don't have permission to edit project '{0}', so the rule was not saved.").format(
+				project.project_name
+			)
+		)
+	return project, rule
 
 
 DESCRIPTION = (
@@ -64,8 +82,7 @@ TOOLS = [
 			"required": ["project", "rule"],
 		},
 		handler=save_project_rule,
-		confirm=True,
-		confirm_summary=summarize_save_project_rule,
+		card=_rule_card,
 		mutates=True,
 	),
 ]
