@@ -6,6 +6,7 @@ import frappe
 from frappe import _
 
 from wikify import categories
+from wikify.agent import cards
 from wikify.agent.registry import Tool
 from wikify.agent.tools.lookup import as_texts, find_filter, find_project, find_values
 from wikify.api import categories as categories_api
@@ -110,20 +111,42 @@ def _project(tool_args: dict) -> frappe._dict:
 
 
 def _edit_document_values(tool_args: dict) -> str:
+	from wikify.jobs._util import log
+
+	titles = {row.name: f"{row.import_title} ({_project_label(row)})" for row in _imports(tool_args)}
+	said, changed = _edit_values(categories.IMPORT, titles, tool_args)
+	# Logs commits, so it waits until every document is saved.
+	filter_name = find_filter(tool_args.get("filter")).name
+	for name, values in changed.items():
+		log(name, "info", "assistant", f"Set {filter_name} to {values}", event="assistant")
+	return said
+
+
+def _document_values_card(tool_args: dict) -> str:
+	titles = {
+		row.name: _("{0} in the project {1}").format(
+			cards.quote(row.import_title), cards.quote(row.project_name or row.project)
+		)
+		for row in _imports(tool_args)
+	}
+	return _values_card(categories.IMPORT, titles, tool_args)
+
+
+def _imports(tool_args: dict) -> list[frappe._dict]:
 	ids = as_texts(tool_args.get("documents"))
 	if not ids:
 		frappe.throw(_("Provide at least one document id in `documents`."))
-	return _edit_values(categories.IMPORT, dict(_import_of(token) for token in ids), tool_args)
+	return [_import_of(token) for token in ids]
 
 
-def _import_of(token: str) -> tuple[str, str]:
+def _import_of(token: str) -> frappe._dict:
 	"""A document's id is its Source Document, or its import until the PDF is read."""
 	fields = ["name", "import_title", "project", "project_name"]
 	found = frappe.db.get_value(categories.IMPORT, {"source_document": token}, fields, as_dict=True)
 	found = found or frappe.db.get_value(categories.IMPORT, token, fields, as_dict=True)
 	if not found:
 		frappe.throw(_("No document has the id {0}. Use list_documents.").format(token))
-	return found.name, f"{found.import_title} ({_project_label(found)})"
+	return found
 
 
 def _project_label(row: frappe._dict) -> str:
@@ -132,11 +155,19 @@ def _project_label(row: frappe._dict) -> str:
 
 def _edit_project_defaults(tool_args: dict) -> str:
 	project = _project(tool_args)
-	saved = _edit_values(categories.PROJECT, {project.name: project.project_name}, tool_args)
+	saved, _changed = _edit_values(categories.PROJECT, {project.name: project.project_name}, tool_args)
 	return saved + "\n" + _("New documents start with these values. Existing documents stay the same.")
 
 
-def _edit_values(doctype: str, holders: dict[str, str], tool_args: dict) -> str:
+def _project_defaults_card(tool_args: dict) -> str:
+	project = _project(tool_args)
+	titles = {project.name: _("The project {0}").format(cards.quote(project.project_name))}
+	card = _values_card(categories.PROJECT, titles, tool_args)
+	return card + "\n" + _("Only new documents start with these values.")
+
+
+def _checked_edits(doctype: str, holders: dict[str, str], tool_args: dict) -> tuple[str, dict]:
+	"""The filter and the value ids to add, remove or replace."""
 	filter_name = find_filter(tool_args.get("filter")).name
 	edits = {
 		key: [value.name for value in find_values(filter_name, as_texts(tool_args[key]))]
@@ -149,7 +180,34 @@ def _edit_values(doctype: str, holders: dict[str, str], tool_args: dict) -> str:
 		frappe.throw(_("Pass `replace` alone, or `add` and `remove`."))
 	for name in holders:
 		categories_api.get_holder(doctype, name, "write")
+	return filter_name, edits
 
+
+def _values_card(doctype: str, holders: dict[str, str], tool_args: dict) -> str:
+	filter_name, edits = _checked_edits(doctype, holders, tool_args)
+	before = categories.get_values(list(holders), doctype)
+	changed = categories.changed_values(list(holders), filter_name, doctype, **edits)
+	labels = _value_labels(filter_name)
+	if not changed:
+		frappe.throw(_("Nothing changed: {0} already has these values there.").format(filter_name))
+	return "\n\n".join(
+		[
+			_("Change {0} in {1} place(s):").format(cards.quote(filter_name), len(changed)),
+			cards.bullets(
+				[
+					f"{holders[name]}: {_shown(before.get(name, {}).get(filter_name, []), labels)}"
+					f" → {_shown(values, labels)}"
+					for name, values in changed.items()
+				]
+			),
+			_("Done has no Undo for this."),
+		]
+	)
+
+
+def _edit_values(doctype: str, holders: dict[str, str], tool_args: dict) -> tuple[str, dict[str, str]]:
+	"""What the model reads, and the new values of each holder that changed."""
+	filter_name, edits = _checked_edits(doctype, holders, tool_args)
 	before = _labels(filter_name, list(holders), doctype)
 	changed = categories.bulk_edit_values(list(holders), filter_name, doctype, **edits)
 	after = _labels(filter_name, list(holders), doctype)
@@ -160,20 +218,24 @@ def _edit_values(doctype: str, holders: dict[str, str], tool_args: dict) -> str:
 			if name in changed
 			else f"- {title}: {after[name]} (no change)"
 		)
-	return "\n".join(lines)
+	return "\n".join(lines), {name: after[name] for name in changed}
 
 
 def _labels(filter_name: str, names: list[str], doctype: str) -> dict[str, str]:
-	labels = dict(
+	labels, held = _value_labels(filter_name), categories.get_values(names, doctype)
+	return {name: _shown(held.get(name, {}).get(filter_name, []), labels) for name in names}
+
+
+def _value_labels(filter_name: str) -> dict[str, str]:
+	return dict(
 		frappe.get_all(
 			"Wikify Category", filters={"filter": filter_name}, fields=["name", "label"], as_list=True
 		)
 	)
-	held = categories.get_values(names, doctype)
-	return {
-		name: ", ".join(labels[value] for value in held.get(name, {}).get(filter_name, [])) or _("no value")
-		for name in names
-	}
+
+
+def _shown(values: list[str], labels: dict[str, str]) -> str:
+	return ", ".join(labels[value] for value in values) or _("no value")
 
 
 VALUE_EDITS = {
@@ -245,6 +307,7 @@ TOOLS = [
 			"required": ["documents", "filter"],
 		},
 		handler=_edit_document_values,
+		card=_document_values_card,
 		mutates=True,
 	),
 	Tool(
@@ -262,6 +325,7 @@ TOOLS = [
 			"required": ["project", "filter"],
 		},
 		handler=_edit_project_defaults,
+		card=_project_defaults_card,
 		mutates=True,
 	),
 ]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import frappe
 from frappe import _
 from frappe.flow import Agent, Tool, ToolContext, tool
@@ -60,7 +62,7 @@ def readable_chats(chats: set[str]) -> set[str]:
 
 
 CARD_NOTE = (
-	"When this needs the user's approval, the call itself shows them a card to approve or deny. "
+	"The call itself shows the user a card with the change, to approve or deny. "
 	"Call it as soon as they ask for the change, and never ask for a go-ahead in the chat first."
 )
 
@@ -72,6 +74,9 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 			frappe.throw(_("Your role cannot make this change in Wikify."), frappe.PermissionError)
 		frappe.flags.wikify_chat = ctx.session_id
 		try:
+			if tool.mutates:
+				# A call with no card got no approval, so what stopped the card must stop the call too.
+				tool.card(args)
 			result = tool.handler(args)
 		finally:
 			frappe.flags.wikify_chat = None
@@ -80,18 +85,31 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 		return result
 
 	def asks(call: dict) -> bool:
-		# A call the role cannot make is refused at once, with no card to approve first.
-		return registry.is_allowed(tool) and (tool.confirm(call) if callable(tool.confirm) else True)
+		"""A call that cannot run is refused at once, with no card to approve first."""
+		if not registry.is_allowed(tool):
+			return False
+		try:
+			tool.card(call)
+		except frappe.ValidationError, frappe.PermissionError:
+			return False
+		return True
+
+	def prompt(call: dict) -> str:
+		try:
+			return tool.card(call)
+		except Exception:
+			# Flow would replace a card that fails with one that its Auto mode can approve.
+			return json.dumps(call, indent=2, default=str)
 
 	return Tool(
 		name=tool.name,
-		description=f"{tool.description} {CARD_NOTE}" if tool.confirm else tool.description,
+		description=f"{tool.description} {CARD_NOTE}" if tool.mutates else tool.description,
 		parameters=tool.parameters,
 		func=run,
-		requires_confirmation=asks if tool.confirm else False,
-		confirm_prompt=tool.confirm_summary,
+		requires_confirmation=asks if tool.mutates else False,
+		confirm_prompt=prompt if tool.mutates else None,
 		# Without it, Flow's Auto mode lets a helper model approve the call for the user.
-		needs_user=bool(tool.confirm),
+		needs_user=tool.mutates,
 		background=tool.background,
 	)
 

@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 
 from wikify.agent.tools.documents import describe_values
+from wikify.agent.tools.lookup import as_document_text
 from wikify.api.permission import can_read, can_read_wiki_page
 from wikify.categories import IMPORT, PROJECT
 
@@ -96,13 +97,13 @@ def _render_page(name: str) -> str:
 	)
 	body = row.canonical_markdown or row.baseline_markdown or "(no markdown yet)"
 	header = f"## PDF page {row.page_no} of {row.source_document} (verdict: {row.verdict or '—'})"
-	return f"{header}\n{_truncate(body)}"
+	return f"{header}\n{as_document_text(_truncate(body))}"
 
 
 def _render_wiki_page(name: str) -> str:
 	from wikify.agent.tools.wiki import describe_wiki_page
 
-	return f"## Wiki page `{name}`\n{_truncate(describe_wiki_page(name))}"
+	return f"## Wiki page `{name}`\n{describe_wiki_page(name, _BODY_LIMIT)}"
 
 
 def _render_spot(issue_id: str, source_document: str | None, shown: set) -> str:
@@ -122,4 +123,4 @@ def _render_spot(issue_id: str, source_document: str | None, shown: set) -> str:
 		return block
 	if wiki_document in shown:
 		return f"{block}\nOn wiki page `{wiki_document}` shown above."
-	return f"{block}\n{_truncate(describe_wiki_page(wiki_document))}"
+	return f"{block}\n{describe_wiki_page(wiki_document, _BODY_LIMIT)}"

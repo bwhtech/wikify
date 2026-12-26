@@ -117,6 +117,35 @@ class TestFilterTools(FilterToolTestCase):
 		self.assertIn("no filter called 'Shoe size'", said)
 		self.assertIn("The filters are: ", said)
 
+	def test_cards_show_what_a_filter_gets(self):
+		label = f"Audience {self.suffix}"
+		cards = {
+			"create_filter": (
+				{"label": label, "values": ["Staff"], "show_in_list": True},
+				f"Create the filter '{label}' for documents.\n\nIts values: 'Staff'",
+			),
+			"edit_filter": ({"filter": self.campus, "new_label": label}, f": '{self.campus}' → '{label}'"),
+			"create_filter_values": (
+				{"filter": self.campus, "values": ["North", "East"]},
+				f"Add to the filter '{self.campus}': 'East'.",
+			),
+			"rename_filter_value": (
+				{"filter": self.campus, "value": "North", "new_label": "East"},
+				"Rename 'North' (not used) to 'East'",
+			),
+			"edit_project_defaults": (
+				{"project": self.project, "filter": self.department, "add": ["Finance"]},
+				": no value → Finance",
+			),
+		}
+		for tool, (args, says) in cards.items():
+			with self.subTest(tool):
+				card = self.card(tool, args)
+				self.assertTrue(card.get("needs_user"), card)
+				self.assertIn(says, card["prompt"])
+		self.assertEqual(self.labels(self.campus), ["North", "South"])
+		self.assertFalse(frappe.db.exists("Wikify Filter", label))
+
 
 class TestValueTools(FilterToolTestCase):
 	def test_create_several_values_and_reuse_one_that_exists(self):
@@ -191,7 +220,9 @@ class TestDocumentValues(FilterToolTestCase):
 		self.assertIn(f"- {title}: no value → Finance", said)
 		said = self.ok("edit_document_values", {**args, "add": ["Accounts"]})
 		self.assertIn(f"- {title}: Finance → Accounts", said)
-		self.assertIn("(no change)", self.ok("edit_document_values", {**args, "replace": ["Accounts"]}))
+		same = {**args, "replace": ["Accounts"]}
+		self.assertEqual(self.card("edit_document_values", same), {"requires_confirmation": False})
+		self.assertIn("Nothing changed", self.error("edit_document_values", same))
 		self.ok("edit_document_values", {**args, "replace": []})
 		self.assertEqual(self.held(self.imp, self.department), [])
 
@@ -207,9 +238,20 @@ class TestDocumentValues(FilterToolTestCase):
 		self.set_values(self.department, ["Finance"])
 		args = {"documents": [self.document, other], "filter": self.department, "add": ["Finance"]}
 		self.assertIn(f"Changed {self.department} on 1 of 2", self.ok("edit_document_values", args))
-		self.ok("edit_document_values", {**args, "add": ["Accounts"]})
+		args = {**args, "add": ["Accounts"]}
+		card = self.card("edit_document_values", args)
+		self.assertTrue(card["needs_user"])
+		self.assertIn(f"Change '{self.department}' in 2 place(s):", card["prompt"])
+		self.assertEqual(card["prompt"].count("• 'Flow Handbook' in the project "), 2)
+		self.assertEqual(card["prompt"].count(": Finance → Accounts"), 2)
+		self.assertEqual(self.held(self.imp, self.department), ["Finance"])
+		self.ok("edit_document_values", args)
 		for name in (self.imp, other_import):
 			self.assertEqual(self.held(name, self.department), ["Accounts"])
+			logged = frappe.get_all(
+				"Import Log Entry", {"import": name, "stage": "assistant"}, pluck="message"
+			)
+			self.assertIn(f"Set {self.department} to Accounts", logged)
 
 	def test_a_mistake_changes_no_document(self):
 		other = self.make_draft_wiki()

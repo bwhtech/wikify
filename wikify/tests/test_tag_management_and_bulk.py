@@ -258,6 +258,8 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 	def test_bulk_move_and_bulk_delete_pages(self):
 		moved = wiki_api.bulk_move_pages([self.page["Fees"]], self.page["Campus"])
 		self.assertEqual(moved["moved"], 1)
+		reviewed = review_api.get_review(self.imp.name)["reviewed"]
+		self.assertIn("Moved 1 page (Fees) under 'Campus'", [row["outcome"] for row in reviewed])
 		self.assertEqual(
 			frappe.db.get_value("Wiki Document", self.page["Fees"], "parent_wiki_document"),
 			self.page["Campus"],
@@ -283,6 +285,14 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 			]
 		)
 		self.assertEqual(deleted["deleted"], 4)
+		[logged] = frappe.get_all(
+			"Import Log Entry",
+			filters={"import": self.imp.name, "message": ["like", "Deleted 4 pages (%"]},
+			pluck="details",
+		)
+		self.assertCountEqual(
+			frappe.parse_json(logged)["titles"], ["Campus", "Hostel Rules", "Library Policy", "Fees"]
+		)
 		for title in ("Campus", "Hostel Rules", "Library Policy", "Fees"):
 			self.assertFalse(frappe.db.exists("Wiki Document", self.page[title]))
 
@@ -297,6 +307,12 @@ class TestTagManagementAndBulkEdit(IntegrationTestCase):
 			},
 		)
 		self.assertIn("Updated tags on 2 of 2 page(s)", out_assign)
+		logged = frappe.get_all(
+			"Import Log Entry", {"import": self.imp.name, "stage": "assistant"}, pluck="message"
+		)
+		self.assertEqual(
+			logged, [f"Tags on 2 page(s), {categories.TAGS_FILTER}: added '{hostel_life}', '{campus_policy}'"]
+		)
 
 		# Tree and page read both surface tags.
 		tree_text = wiki_tools._read_wiki_tree({"source_document": self.sd.name})

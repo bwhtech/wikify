@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import frappe
 from frappe import _
 
 from wikify import categories
+from wikify.agent import cards
 from wikify.agent.registry import Tool
 from wikify.agent.tools.lookup import as_texts, find_filter, find_values, match_value, quoted
 from wikify.api import categories as categories_api
@@ -106,23 +105,65 @@ def _new_label(tool_args: dict, key: str) -> str:
 
 
 def _create_filter(tool_args: dict) -> str:
-	label = _new_label(tool_args, "label")
-	if existing := frappe.db.get_value("Wikify Filter", label):
-		frappe.throw(_("The filter '{0}' already exists.").format(existing))
+	label = _new_filter_label(tool_args)
 	level = tool_args.get("level") or categories.DOCUMENT_LEVEL
 	name = categories_api.save_filter(values={**_settings_from(tool_args), "label": label, "level": level})
 	created = _("Created the filter.") + "\n" + _saved_settings(name)
 	return f"{created}\n{_add_values(name, tool_args)}" if as_texts(tool_args.get("values")) else created
 
 
+def _create_filter_card(tool_args: dict) -> str:
+	holder = _("wiki pages") if tool_args.get("level") == categories.PAGE_LEVEL else _("documents")
+	values = as_texts(tool_args.get("values"))
+	lines = [
+		_("Create the filter {0} for {1}.").format(cards.quote(_new_filter_label(tool_args)), holder),
+		_("Its values: {0}").format(cards.quote_all(values)) if values else "",
+		cards.bullets(
+			[f"{_setting(key)}: {_state(key, value)}" for key, value in _settings_from(tool_args).items()]
+		),
+	]
+	return "\n\n".join(line for line in lines if line)
+
+
+def _new_filter_label(tool_args: dict) -> str:
+	label = _new_label(tool_args, "label")
+	if existing := frappe.db.get_value("Wikify Filter", label):
+		frappe.throw(_("The filter '{0}' already exists.").format(existing))
+	return label
+
+
+def _setting(key: str) -> str:
+	return frappe.get_meta("Wikify Filter").get_label(key)
+
+
+def _state(key: str, value: str | int | None) -> str:
+	if key in FLAGS:
+		return _("on") if value else _("off")
+	return cards.quote(value)
+
+
 def _edit_filter(tool_args: dict) -> str:
+	name, settings = _filter_edit(tool_args)
+	return _("Saved the filter.") + "\n" + _saved_settings(categories_api.save_filter(name, settings))
+
+
+def _edit_filter_card(tool_args: dict) -> str:
+	name, settings = _filter_edit(tool_args)
+	now = frappe.db.get_value("Wikify Filter", name, list(settings), as_dict=True)
+	changes = [
+		f"{_setting(key)}: {_state(key, now[key])} → {_state(key, value)}" for key, value in settings.items()
+	]
+	return "\n\n".join([_("Change the filter {0}:").format(cards.quote(name)), cards.bullets(changes)])
+
+
+def _filter_edit(tool_args: dict) -> tuple[str, dict]:
 	name = find_filter(tool_args.get("filter")).name
 	settings = _settings_from(tool_args)
 	if tool_args.get("new_label"):
 		settings["label"] = _new_label(tool_args, "new_label")
 	if not settings:
 		frappe.throw(_("Provide at least one setting to change."))
-	return _("Saved the filter.") + "\n" + _saved_settings(categories_api.save_filter(name, settings))
+	return name, settings
 
 
 def _delete_filter(tool_args: dict) -> str:
@@ -146,6 +187,18 @@ def _create_filter_values(tool_args: dict) -> str:
 	return _add_values(find_filter(tool_args.get("filter")).name, tool_args)
 
 
+def _create_values_card(tool_args: dict) -> str:
+	filter_name, labels = find_filter(tool_args.get("filter")).name, as_texts(tool_args.get("values"))
+	if not labels:
+		frappe.throw(_("Provide at least one value in `values`."))
+	new = [label for label in labels if not categories.find_value(filter_name, label)]
+	if not new:
+		frappe.throw(_("{0} already has {1}.").format(filter_name, quoted(labels)))
+	return _("Add to the filter {0}: {1}. No document or page changes.").format(
+		cards.quote(filter_name), cards.quote_all(new)
+	)
+
+
 def _add_values(filter_name: str, tool_args: dict) -> str:
 	only_for_managers()
 	labels = as_texts(tool_args.get("values"))
@@ -161,6 +214,19 @@ def _add_values(filter_name: str, tool_args: dict) -> str:
 
 
 def _rename_filter_value(tool_args: dict) -> str:
+	filter_name, value, label = _value_rename(tool_args)
+	renamed = categories_api.rename(value.name, label)
+	return _("Renamed '{0}' to '{1}' in {2}.").format(renamed["old_label"], renamed["label"], filter_name)
+
+
+def _rename_value_card(tool_args: dict) -> str:
+	filter_name, value, label = _value_rename(tool_args)
+	return _("Rename {0} to {1} in {2}, everywhere it is used.").format(
+		_with_usage([value]), cards.quote(label), filter_name
+	)
+
+
+def _value_rename(tool_args: dict) -> tuple[str, frappe._dict, str]:
 	filter_name, value = _one_value(tool_args)
 	label = _new_label(tool_args, "new_label")
 	other = categories.find_value(filter_name, label, exclude=value.name)
@@ -170,8 +236,7 @@ def _rename_filter_value(tool_args: dict) -> str:
 				filter_name, frappe.db.get_value("Wikify Category", other, "label"), value.label
 			)
 		)
-	renamed = categories_api.rename(value.name, label)
-	return _("Renamed '{0}' to '{1}' in {2}.").format(renamed["old_label"], renamed["label"], filter_name)
+	return filter_name, value, label
 
 
 def _one_value(tool_args: dict) -> tuple[str, frappe._dict]:
@@ -201,7 +266,7 @@ def _merge_plan(tool_args: dict) -> tuple[str, list[frappe._dict], frappe._dict]
 	return filter_name, sources, target
 
 
-def _summarize_merge(tool_args: dict) -> str:
+def _merge_card(tool_args: dict) -> str:
 	filter_name, sources, target = _merge_plan(tool_args)
 	new = "" if target.name else " " + _("'{0}' is new.").format(target.label)
 	return _(
@@ -218,7 +283,7 @@ def _delete_filter_value(tool_args: dict) -> str:
 	)
 
 
-def _summarize_delete_value(tool_args: dict) -> str:
+def _delete_value_card(tool_args: dict) -> str:
 	filter_name, value = _one_value(tool_args)
 	return _(
 		"Delete {0} from {1} and take it off everything that uses it. No document or page is deleted. "
@@ -226,7 +291,7 @@ def _summarize_delete_value(tool_args: dict) -> str:
 	).format(_with_usage([value]), filter_name)
 
 
-def _summarize_delete_filter(tool_args: dict) -> str:
+def _delete_filter_card(tool_args: dict) -> str:
 	return _("Delete the filter {0}. It has no values, so no document or page changes.").format(
 		_filter_to_delete(tool_args)
 	)
@@ -235,19 +300,6 @@ def _summarize_delete_filter(tool_args: dict) -> str:
 def _with_usage(values: list[frappe._dict]) -> str:
 	counts = _counts()
 	return ", ".join(f"'{value.label}' ({_usage(value.name, counts)})" for value in values)
-
-
-def _asks_when_valid(check: Callable[[dict], object]) -> Callable[[dict], bool]:
-	"""A call that would fail runs at once and says why, with no card to approve first."""
-
-	def asks(tool_args: dict) -> bool:
-		try:
-			check(tool_args)
-		except frappe.ValidationError:
-			return False
-		return True
-
-	return asks
 
 
 def _parameters(required: list[str], **properties: dict) -> dict:
@@ -290,6 +342,7 @@ TOOLS = [
 			**SETTINGS,
 		),
 		handler=_create_filter,
+		card=_create_filter_card,
 		mutates=True,
 	),
 	Tool(
@@ -297,6 +350,7 @@ TOOLS = [
 		description="Rename a filter or change its settings. Pass only what changes.",
 		parameters=_parameters(["filter"], filter=FILTER_ARG, new_label=_text("Its new name."), **SETTINGS),
 		handler=_edit_filter,
+		card=_edit_filter_card,
 		mutates=True,
 	),
 	Tool(
@@ -304,8 +358,7 @@ TOOLS = [
 		description="Delete a filter that has no values.",
 		parameters=_parameters(["filter"], filter=FILTER_ARG),
 		handler=_delete_filter,
-		confirm=_asks_when_valid(_filter_to_delete),
-		confirm_summary=_summarize_delete_filter,
+		card=_delete_filter_card,
 		mutates=True,
 	),
 	Tool(
@@ -318,6 +371,7 @@ TOOLS = [
 			["filter", "values"], filter=FILTER_ARG, values=_texts("The names of the new values.")
 		),
 		handler=_create_filter_values,
+		card=_create_values_card,
 		mutates=True,
 	),
 	Tool(
@@ -330,6 +384,7 @@ TOOLS = [
 			new_label=_text("Its new name."),
 		),
 		handler=_rename_filter_value,
+		card=_rename_value_card,
 		mutates=True,
 	),
 	Tool(
@@ -345,8 +400,7 @@ TOOLS = [
 			into=_text("Name or id of the value to keep, or a new name."),
 		),
 		handler=_merge_filter_values,
-		confirm=_asks_when_valid(_merge_plan),
-		confirm_summary=_summarize_merge,
+		card=_merge_card,
 		mutates=True,
 	),
 	Tool(
@@ -359,8 +413,7 @@ TOOLS = [
 			["filter", "value"], filter=FILTER_ARG, value=_text("The value's name or id.")
 		),
 		handler=_delete_filter_value,
-		confirm=_asks_when_valid(_one_value),
-		confirm_summary=_summarize_delete_value,
+		card=_delete_value_card,
 		mutates=True,
 	),
 ]

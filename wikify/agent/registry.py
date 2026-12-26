@@ -27,11 +27,15 @@ class Tool:
 	description: str
 	parameters: dict
 	handler: Callable[[dict], str]
-	confirm: bool | Callable[[dict], bool] = False
-	confirm_summary: Callable[[dict], str] | None = None
 	mutates: bool = False
+	# What the approval card says. It changes nothing, and raises when the call cannot run.
+	card: Callable[[dict], str] | None = None
 	# Flow stops waiting for a tool after two minutes unless it runs in the background.
 	background: bool | Callable[[dict], bool] = False
+
+	def __post_init__(self) -> None:
+		if self.mutates != bool(self.card):
+			raise TypeError(f"{self.name} must have a card if it changes something, and only then.")
 
 
 def build_default_registry() -> dict[str, Tool]:

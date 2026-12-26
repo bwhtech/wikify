@@ -7,6 +7,7 @@ import frappe
 from frappe import _
 
 from wikify import categories
+from wikify.agent import cards
 from wikify.agent.registry import Tool
 from wikify.agent.tools.lookup import as_texts, find_document, find_filter, find_values, match_value
 from wikify.api import categories as categories_api
@@ -112,9 +113,10 @@ def _document_tag_breakdown(source_document: str, filter_name: str, labels: dict
 
 
 def _resolve_tag_tokens(
-	filter_name: str, tokens: list[str], *, create_missing: bool
+	filter_name: str, tokens: list[str], *, create_missing: bool, dry_run: bool = False
 ) -> tuple[list[str], list[str], str | None]:
-	"""Resolve tag IDs or labels into `(category_names, labels, error)`."""
+	"""Resolve tag IDs or labels into `(category_names, labels, error)`. A dry run leaves out the
+	names of tags it would create."""
 	names: list[str] = []
 	labels: list[str] = []
 	can_manage = can_manage_wikify()
@@ -124,7 +126,9 @@ def _resolve_tag_tokens(
 			names.append(found.name)
 			labels.append(found.label)
 			continue
-		if create_missing and can_manage:
+		if create_missing and can_manage and dry_run:
+			labels.append(token)
+		elif create_missing and can_manage:
 			new_name, _created = categories.ensure_value(filter_name, token)
 			stored = frappe.db.get_value("Wikify Category", new_name, "label") or token
 			names.append(new_name)
@@ -142,61 +146,118 @@ def _resolve_tag_tokens(
 	return names, labels, None
 
 
-def _format_tag_edit_summary(
-	has_replace: bool,
-	replace_labels: list[str],
-	add_labels: list[str],
-	remove_labels: list[str],
-) -> str:
-	if has_replace:
-		return _("set to {0}").format(", ".join(f"'{lbl}'" for lbl in replace_labels) or "none (cleared)")
-	parts: list[str] = []
-	if add_labels:
-		parts.append(_("added {0}").format(", ".join(f"'{lbl}'" for lbl in add_labels)))
-	if remove_labels:
-		parts.append(_("removed {0}").format(", ".join(f"'{lbl}'" for lbl in remove_labels)))
-	return "; ".join(parts) or _("no tag changes")
+def _format_tag_edit_summary(labels: dict[str, list[str]]) -> str:
+	if "replace" in labels:
+		return _("set to {0}").format(cards.quote_all(labels["replace"]) or _("none (cleared)"))
+	parts = {"add": _("added {0}"), "remove": _("removed {0}")}
+	return "; ".join(parts[key].format(cards.quote_all(labels[key])) for key in parts if labels.get(key))
+
+
+def _tag_edits(tool_args: dict, *, dry_run: bool = False) -> tuple[str, dict, dict]:
+	"""The filter, and the tag ids and tag labels to add, remove or replace."""
+	filter_name = _page_filter(tool_args).name
+	if not as_texts(tool_args.get("wiki_documents")):
+		frappe.throw(_("Provide one or more wiki page ids in `wiki_documents`."))
+	given = {key: as_texts(tool_args.get(key)) for key in ("remove", "add")}
+	if tool_args.get("replace") is not None:
+		given = {"replace": as_texts(tool_args["replace"])}
+	elif not any(given.values()):
+		frappe.throw(_("Provide at least one of `add`, `remove`, or `replace`."))
+	ids, labels = {}, {}
+	for key, tokens in given.items():
+		ids[key], labels[key], error = _resolve_tag_tokens(
+			filter_name,
+			tokens,
+			create_missing=key != "remove" and bool(tool_args.get("create_missing", True)),
+			dry_run=dry_run,
+		)
+		if error:
+			frappe.throw(error)
+	return filter_name, ids, labels
+
+
+def _tags_card(tool_args: dict) -> str:
+	filter_name, _ids, labels = _tag_edits(tool_args, dry_run=True)
+	sections = categories.sections_for_wiki_documents(as_texts(tool_args.get("wiki_documents")))
+	for section in sections.values():
+		categories_api.get_holder(categories.SECTION, section, "write")
+	known = dict(
+		frappe.get_all(
+			"Wikify Category", filters={"filter": filter_name}, fields=["name", "label"], as_list=True
+		)
+	)
+	changes = _tag_changes(filter_name, sections, labels, known)
+	if not changes:
+		frappe.throw(
+			_("Nothing changed: these pages already have these tags, are groups, or are not from the PDF.")
+		)
+	new = [
+		label for key in ("add", "replace") for label in labels.get(key, []) if label not in known.values()
+	]
+	return "\n\n".join(
+		[
+			_("Change {0} on {1} wiki page(s):").format(cards.quote(filter_name), len(changes)),
+			cards.bullets(changes),
+			(_("New in {0}: {1}.").format(filter_name, cards.quote_all(new)) + " " if new else "")
+			+ _("Done has no Undo for this."),
+		]
+	)
+
+
+def _tag_changes(filter_name: str, sections: dict, labels: dict, known: dict[str, str]) -> list[str]:
+	"""A line with the tags before and after, for each page that changes."""
+	allow_multiple = bool(find_filter(filter_name).allow_multiple)
+	if not allow_multiple and len(labels.get("replace", labels.get("add", []))) > 1:
+		frappe.throw(_("{0} takes one value.").format(filter_name))
+	held = categories.get_values(list(sections.values()), categories.SECTION)
+	titles = dict(
+		frappe.get_all(
+			"Wiki Document",
+			filters={"name": ("in", list(sections) or [""])},
+			fields=["name", "title"],
+			as_list=True,
+		)
+	)
+	lines = []
+	for page, section in sections.items():
+		before = [known[tag] for tag in held.get(section, {}).get(filter_name, [])]
+		after = categories.next_values(
+			before,
+			allow_multiple=allow_multiple,
+			add_list=labels.get("add", []),
+			remove_set=set(labels.get("remove", [])),
+			replace_list=labels.get("replace"),
+		)
+		if after != before:
+			shown = [cards.quote_all(tags) or _("no value") for tags in (before, after)]
+			lines.append(f"{cards.quote(titles[page])}: {shown[0]} → {shown[1]}")
+	return lines
+
+
+def _log_tag_edit(sections: list[str], message: str) -> None:
+	from wikify.jobs._util import log
+
+	changed = frappe.get_all(
+		categories.SECTION,
+		filters={"name": ("in", sections or [""])},
+		fields=["source_document", "title"],
+	)
+	titles: dict[str, list[str]] = {}
+	for row in changed:
+		titles.setdefault(row.source_document, []).append(row.title)
+	for source_document, pages in titles.items():
+		if imp := frappe.db.get_value(categories.IMPORT, {"source_document": source_document}):
+			said = _("Tags on {0} page(s), {1}").format(len(pages), message)
+			log(imp, "info", "assistant", said, meta={"titles": pages}, event="assistant")
 
 
 def _edit_page_tags(tool_args: dict) -> str:
-	filter_name = _page_filter(tool_args).name
-	wiki_docs = as_texts(tool_args.get("wiki_documents"))
-	if not wiki_docs:
-		return _("Provide one or more wiki page ids in `wiki_documents`.")
-
-	has_replace = "replace" in tool_args and tool_args["replace"] is not None
-	raw_add = as_texts(tool_args.get("add"))
-	raw_remove = as_texts(tool_args.get("remove"))
-	if not has_replace and not raw_add and not raw_remove:
-		return _("Provide at least one of `add`, `remove`, or `replace`.")
-
-	create_missing = bool(tool_args.get("create_missing", True))
-	if has_replace:
-		raw_add = raw_remove = []
-	remove_ids, remove_labels, err = _resolve_tag_tokens(filter_name, raw_remove, create_missing=False)
-	if err:
-		return err
-	add_ids, add_labels, err = _resolve_tag_tokens(filter_name, raw_add, create_missing=create_missing)
-	if err:
-		return err
-	replace_ids: list[str] | None = None
-	replace_labels: list[str] = []
-	if has_replace:
-		replace_ids, replace_labels, err = _resolve_tag_tokens(
-			filter_name, as_texts(tool_args["replace"]), create_missing=create_missing
-		)
-		if err:
-			return err
-
+	filter_name, edits, labels = _tag_edits(tool_args)
 	res = categories_api.bulk_edit_page_tags(
-		filter=filter_name,
-		wiki_documents=wiki_docs,
-		add=add_ids if not has_replace else None,
-		remove=remove_ids if not has_replace else None,
-		replace=replace_ids,
+		filter=filter_name, wiki_documents=as_texts(tool_args.get("wiki_documents")), **edits
 	)
-
-	action_text = _format_tag_edit_summary(has_replace, replace_labels, add_labels, remove_labels)
+	action_text = _format_tag_edit_summary(labels)
+	_log_tag_edit(list(res["sections"]), f"{filter_name}: {action_text}")
 	skipped_note = (
 		" "
 		+ _("Skipped {0}: a group, or a page added by hand and not from the PDF, cannot hold tags.").format(
@@ -271,6 +332,7 @@ TOOLS = [
 			"required": ["wiki_documents"],
 		},
 		handler=_edit_page_tags,
+		card=_tags_card,
 		mutates=True,
 	),
 ]

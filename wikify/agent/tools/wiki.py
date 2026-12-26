@@ -11,8 +11,9 @@ from frappe import _
 from frappe.utils.nestedset import get_descendants_of
 
 from wikify import categories
+from wikify.agent import cards
 from wikify.agent.registry import Tool
-from wikify.agent.tools.lookup import find_document
+from wikify.agent.tools.lookup import as_document_text, as_texts, find_document
 from wikify.api import wiki as wiki_api
 from wikify.api.permission import (
 	can_edit_wiki_space,
@@ -24,33 +25,42 @@ from wikify.engine import store
 BODY_LIMIT = 6000
 
 
-class Refused(Exception):
+class Refused(frappe.ValidationError):
 	pass
 
 
 def apply_edit(old: str, tool_args: dict) -> tuple[str | None, str | None]:
 	"""The find and replace contract: (new_body, None) or (None, error)."""
-	mode = tool_args.get("mode") or ("find_replace" if tool_args.get("find") is not None else "replace")
+	finds = tool_args.get("edits") or tool_args.get("find") is not None
+	mode = tool_args.get("mode") or ("find_replace" if finds else "replace")
 
 	if mode == "find_replace":
-		find, replace = tool_args.get("find") or "", tool_args.get("replace")
-		if not find:
-			return None, _("Provide the exact `find` text (and `replace`) for find_replace mode.")
-		if replace is None:
-			return None, _("Provide `replace` (may be empty to delete the matched text).")
-		count = old.count(find)
-		if count != 1:
-			return None, _(
-				"find_replace needs exactly ONE occurrence; found {0}. Nothing was changed. "
-				"Include more surrounding context in `find` to make it unique."
-			).format(count)
-		return old.replace(find, replace, 1), None
+		body = old
+		for edit in tool_args.get("edits") or [tool_args]:
+			body, error = _replace_once(body, edit.get("find") or "", edit.get("replace"))
+			if error:
+				return None, error
+		return body, None
 	if mode == "replace":
 		content = tool_args.get("content")
 		if content is None:
 			return None, _("Provide `content` (the full new markdown body) for replace mode.")
 		return content, None
 	return None, _("`mode` must be 'replace' or 'find_replace'.")
+
+
+def _replace_once(body: str, find: str, replace: str | None) -> tuple[str | None, str | None]:
+	if not find:
+		return None, _("Provide the exact `find` text (and `replace`) for find_replace mode.")
+	if replace is None:
+		return None, _("Provide `replace` (may be empty to delete the matched text).")
+	count = body.count(find)
+	if count != 1:
+		return None, _(
+			"find_replace needs exactly ONE occurrence; found {0}. Nothing was changed. "
+			"Include more surrounding context in `find` to make it unique."
+		).format(count)
+	return body.replace(find, replace, 1), None
 
 
 def import_of_page(wiki_document: str, or_top_level: bool = False):
@@ -187,7 +197,7 @@ def broken_markup(content: str) -> str:
 	)
 
 
-def describe_wiki_page(name: str | None) -> str:
+def describe_wiki_page(name: str | None, limit: int = BODY_LIMIT) -> str:
 	doc = name and frappe.db.get_value(
 		"Wiki Document", name, ["title", "route", "content", "is_group"], as_dict=True
 	)
@@ -204,11 +214,8 @@ def describe_wiki_page(name: str | None) -> str:
 	if broken := broken_markup(doc.content or ""):
 		meta.append(f"Broken markup: {broken}")
 	body = doc.content or "(empty)"
-	return (
-		"\n".join(meta)
-		+ "\n\n"
-		+ (body if len(body) <= BODY_LIMIT else body[:BODY_LIMIT] + "\n… (truncated)")
-	)
+	body = body if len(body) <= limit else body[:limit] + "\n… (truncated)"
+	return "\n".join(meta) + "\n\n" + as_document_text(body)
 
 
 def space_of_page(wiki_document: str) -> str | None:
@@ -338,62 +345,65 @@ def spot_on_page(imp, wiki_document: str, issue_id: str | None) -> dict | None:
 def _edit_wiki_page(tool_args: dict) -> str:
 	name = tool_args.get("wiki_document")
 	try:
-		imp = import_of_page(name)
+		imp, new = _edited(tool_args)
 	except Refused as error:
 		return str(error)
-	old = frappe.db.get_value("Wiki Document", name, "content") or ""
-	new, error = apply_edit(old, tool_args)
-	if error:
-		return error
 	return write_page(imp, name, new, "Edited the page", spot=tool_args.get("spot"))
+
+
+def _edited(tool_args: dict) -> tuple:
+	"""The import, and the page's text after the edit."""
+	name = tool_args.get("wiki_document")
+	imp = import_of_page(name)
+	new, error = apply_edit(_content(name), tool_args)
+	if error:
+		raise Refused(error)
+	return imp, new
+
+
+def _content(name: str) -> str:
+	return frappe.db.get_value("Wiki Document", name, "content") or ""
 
 
 def _add_page_image(tool_args: dict) -> str:
 	name = tool_args.get("wiki_document")
 	try:
-		imp = import_of_page(name)
-		page_no = int(tool_args.get("page_no"))
+		imp, page_no, content = _with_image(tool_args)
 	except Refused as error:
 		return str(error)
+	return write_page(imp, name, content, f"Added PDF page {page_no} as an image", spot=tool_args.get("spot"))
+
+
+def _with_image(tool_args: dict) -> tuple:
+	"""The import, the PDF page number, and the wiki page's text with the image at its end."""
+	name = tool_args.get("wiki_document")
+	imp = import_of_page(name)
+	try:
+		page_no = int(tool_args.get("page_no"))
 	except TypeError, ValueError:
-		return _("Provide the PDF `page_no`.")
+		raise Refused(_("Provide the PDF `page_no`.")) from None
 	image = frappe.db.get_value(
 		"Source Page", {"source_document": imp.source_document, "page_no": page_no}, "image"
 	)
 	if not image:
-		return _("Page {0} has no image.").format(page_no)
-	content = frappe.db.get_value("Wiki Document", name, "content") or ""
+		raise Refused(_("Page {0} has no image.").format(page_no))
+	content = _content(name)
 	if image in content:
-		return _("The page already shows the image of PDF page {0}.").format(page_no)
-	return write_page(
-		imp,
-		name,
-		f"{content.rstrip()}\n\n![Page {page_no}]({image})\n".lstrip(),
-		f"Added PDF page {page_no} as an image",
-		spot=tool_args.get("spot"),
-	)
+		raise Refused(_("The page already shows the image of PDF page {0}.").format(page_no))
+	return imp, page_no, f"{content.rstrip()}\n\n![Page {page_no}]({image})\n".lstrip()
 
 
 def _rewrite_wiki_page_from_pdf(tool_args: dict) -> str:
 	from wikify.engine.reparse import reparse_page
-	from wikify.engine.review.suggestions import can_rebuild, section_content
+	from wikify.engine.review.suggestions import section_content
 	from wikify.jobs._util import project_context
 
 	name = tool_args.get("wiki_document")
 	instruction = (tool_args.get("instruction") or "").strip()
 	try:
-		imp = import_of_page(name)
+		imp, section, pdf_path = _rebuildable(name)
 	except Refused as error:
 		return str(error)
-	section = section_of(imp.source_document, name)
-	if not section or not can_rebuild(section):
-		return _(
-			"This page cannot be rebuilt from the PDF: it is a group, has no PDF pages, or shares a "
-			"PDF page with another page. Edit it with edit_wiki_page instead."
-		)
-	pdf_path = store.get_import_pdf_path(imp.source_document)
-	if not pdf_path:
-		return _("The source PDF of this document is missing.")
 	overrides = {}
 	try:
 		for page_no in range(section.page_start, section.page_end + 1):
@@ -419,12 +429,29 @@ def _rewrite_wiki_page_from_pdf(tool_args: dict) -> str:
 	)
 
 
+def _rebuildable(name: str) -> tuple:
+	"""The import, the section and the PDF that the page can be read from again."""
+	from wikify.engine.review.suggestions import can_rebuild
+
+	imp = import_of_page(name)
+	section = section_of(imp.source_document, name)
+	if not section or not can_rebuild(section):
+		raise Refused(
+			_(
+				"This page cannot be rebuilt from the PDF: it is a group, has no PDF pages, or shares a "
+				"PDF page with another page. Edit it with edit_wiki_page instead."
+			)
+		)
+	pdf_path = store.get_import_pdf_path(imp.source_document)
+	if not pdf_path:
+		raise Refused(_("The source PDF of this document is missing."))
+	return imp, section, pdf_path
+
+
 def _rename_wiki_page(tool_args: dict) -> str:
-	name, title = tool_args.get("wiki_document"), (tool_args.get("title") or "").strip()
-	if not title:
-		return _("Provide a non-empty `title`.")
+	name = tool_args.get("wiki_document")
 	try:
-		imp = import_of_page(name)
+		imp, title = _new_title(tool_args)
 	except Refused as error:
 		return str(error)
 	doc = frappe.get_doc("Wiki Document", name)
@@ -434,26 +461,19 @@ def _rename_wiki_page(tool_args: dict) -> str:
 	return _("Renamed '{0}' to '{1}'.").format(old, title) + links_to([name])
 
 
+def _new_title(tool_args: dict) -> tuple:
+	title = (tool_args.get("title") or "").strip()
+	if not title:
+		raise Refused(_("Provide a non-empty `title`."))
+	return import_of_page(tool_args.get("wiki_document")), title
+
+
 def _move_wiki_page(tool_args: dict) -> str:
 	name, parent = tool_args.get("wiki_document"), tool_args.get("new_parent")
 	try:
-		imp = import_of_page(name)
-		if import_of_page(parent, or_top_level=True).name != imp.name:
-			raise Refused(_("The new parent must be in the same wiki."))
+		imp, siblings, index = _new_place(tool_args)
 	except Refused as error:
 		return str(error)
-	if not frappe.db.get_value("Wiki Document", parent, "is_group"):
-		return _("The new parent must be a group page.")
-	if parent == name or parent in get_descendants_of("Wiki Document", name, ignore_permissions=True):
-		return _("A page cannot move under itself.")
-	siblings = frappe.get_all(
-		"Wiki Document",
-		filters={"parent_wiki_document": parent, "name": ["!=", name]},
-		order_by="sort_order asc, lft asc",
-		pluck="name",
-	)
-	index = tool_args.get("index")
-	index = len(siblings) if index is None else max(0, min(int(index), len(siblings)))
 	siblings.insert(index, name)
 	wiki_api.reorder_draft_wiki_document(name, parent, siblings)
 	title, parent_title = (frappe.db.get_value("Wiki Document", n, "title") for n in (name, parent))
@@ -464,38 +484,60 @@ def _move_wiki_page(tool_args: dict) -> str:
 	return _("Moved '{0}' under '{1}' at position {2}.").format(title, parent_title, index + 1)
 
 
+def _new_place(tool_args: dict) -> tuple:
+	"""The import, the other pages of the new parent, and the page's position among them."""
+	name, parent = tool_args.get("wiki_document"), tool_args.get("new_parent")
+	imp = import_of_page(name)
+	if import_of_page(parent, or_top_level=True).name != imp.name:
+		raise Refused(_("The new parent must be in the same wiki."))
+	if not frappe.db.get_value("Wiki Document", parent, "is_group"):
+		raise Refused(_("The new parent must be a group page."))
+	if parent == name or parent in get_descendants_of("Wiki Document", name, ignore_permissions=True):
+		raise Refused(_("A page cannot move under itself."))
+	siblings = frappe.get_all(
+		"Wiki Document",
+		filters={"parent_wiki_document": parent, "name": ["!=", name]},
+		order_by="sort_order asc, lft asc",
+		pluck="name",
+	)
+	index = tool_args.get("index")
+	return imp, siblings, len(siblings) if index is None else max(0, min(int(index), len(siblings)))
+
+
 def _create_wiki_page(tool_args: dict) -> str:
-	parent, title = tool_args.get("parent"), (tool_args.get("title") or "").strip()
-	if not title:
-		return _("Provide a non-empty `title`.")
 	try:
-		imp = import_of_page(parent, or_top_level=True)
+		imp, values = _new_page(tool_args)
 	except Refused as error:
 		return str(error)
+	doc = frappe.get_doc({"doctype": "Wiki Document", "is_published": 0, **values}).insert(
+		ignore_permissions=True
+	)
+	record(imp, f"Created the page '{doc.title}'", doc.name)
+	return _("Created '{0}' `{1}`.").format(doc.title, doc.name)
+
+
+def _new_page(tool_args: dict) -> tuple:
+	parent, title = tool_args.get("parent"), (tool_args.get("title") or "").strip()
+	if not title:
+		raise Refused(_("Provide a non-empty `title`."))
+	imp = import_of_page(parent, or_top_level=True)
 	if not frappe.db.get_value("Wiki Document", parent, "is_group"):
-		return _("The parent must be a group page.")
-	doc = frappe.get_doc(
-		{
-			"doctype": "Wiki Document",
-			"title": title,
-			"parent_wiki_document": parent,
-			"is_group": 1 if tool_args.get("is_group") else 0,
-			"is_published": 0,
-			"content": tool_args.get("content") or ("" if tool_args.get("is_group") else f"# {title}\n"),
-		}
-	).insert(ignore_permissions=True)
-	record(imp, f"Created the page '{title}'", doc.name)
-	return _("Created '{0}' `{1}`.").format(title, doc.name)
+		raise Refused(_("The parent must be a group page."))
+	is_group = 1 if tool_args.get("is_group") else 0
+	return imp, {
+		"title": title,
+		"parent_wiki_document": parent,
+		"is_group": is_group,
+		"content": tool_args.get("content") or ("" if is_group else f"# {title}\n"),
+	}
 
 
 def _delete_wiki_page(tool_args: dict) -> str:
 	name = tool_args.get("wiki_document")
 	try:
-		imp = import_of_page(name)
+		imp = _import_of_empty_page(name)
 	except Refused as error:
 		return str(error)
-	if frappe.db.exists("Wiki Document", {"parent_wiki_document": name}):
-		return _("This group still holds pages. Move or delete them first.")
 	title, links = frappe.db.get_value("Wiki Document", name, "title"), links_to([name])
 	frappe.db.set_value("Source Section", {"wiki_document": name}, "wiki_document", None)
 	frappe.db.set_value("Wikify Review Decision", {"wiki_document": name}, "wiki_document", None)
@@ -510,30 +552,18 @@ def _delete_wiki_page(tool_args: dict) -> str:
 	return _("Deleted '{0}'.").format(title) + links
 
 
+def _import_of_empty_page(name: str):
+	imp = import_of_page(name)
+	if frappe.db.exists("Wiki Document", {"parent_wiki_document": name}):
+		raise Refused(_("This group still holds pages. Move or delete them first."))
+	return imp
+
+
 def _bulk_edit_wiki_pages(tool_args: dict) -> str:
-	wiki_docs = tool_args.get("wiki_documents") or []
-	if isinstance(wiki_docs, str):
-		wiki_docs = [wiki_docs]
-	find = tool_args.get("find") or ""
-	replace = tool_args.get("replace")
-	if not wiki_docs:
-		return _("Provide one or more wiki page ids in `wiki_documents`.")
-	if not find:
-		return _("Provide the exact `find` text to replace.")
-	if replace is None:
-		return _("Provide `replace` (may be empty to delete matched text).")
-	case_sensitive = tool_args.get("case_sensitive", True)
-	res = wiki_api.bulk_find_replace(
-		wiki_documents=wiki_docs,
-		find=find,
-		replace=replace,
-		case_sensitive=bool(case_sensitive),
-		dry_run=False,
-	)
-	if not res["matched_pages"]:
-		return _("No occurrences of '{0}' found in the selected {1} page(s). Nothing changed.").format(
-			find, len(wiki_docs)
-		)
+	try:
+		res = _replace_in_pages(tool_args, dry_run=False)
+	except Refused as error:
+		return str(error)
 	titles = ", ".join(f"'{p['title']}' ({p['matches']})" for p in res["pages"][:10])
 	extra = f" and {res['matched_pages'] - 10} more" if res["matched_pages"] > 10 else ""
 	return _(
@@ -541,50 +571,185 @@ def _bulk_edit_wiki_pages(tool_args: dict) -> str:
 	).format(res["total_matches"], res["matched_pages"], titles, extra)
 
 
+def _replace_in_pages(tool_args: dict, *, dry_run: bool) -> dict:
+	names = _page_ids(tool_args)
+	find, replace = tool_args.get("find") or "", tool_args.get("replace")
+	if not find:
+		raise Refused(_("Provide the exact `find` text to replace."))
+	if replace is None:
+		raise Refused(_("Provide `replace` (may be empty to delete matched text)."))
+	found = wiki_api.bulk_find_replace(
+		wiki_documents=names,
+		find=find,
+		replace=replace,
+		case_sensitive=bool(tool_args.get("case_sensitive", True)),
+		dry_run=dry_run,
+	)
+	if not found["matched_pages"]:
+		raise Refused(
+			_("No occurrences of '{0}' found in the selected {1} page(s). Nothing changed.").format(
+				find, len(names)
+			)
+		)
+	return found
+
+
+def _page_ids(tool_args: dict) -> list[str]:
+	names = as_texts(tool_args.get("wiki_documents"))
+	if not names:
+		raise Refused(_("Provide one or more wiki page ids in `wiki_documents`."))
+	return names
+
+
 def _bulk_move_wiki_pages(tool_args: dict) -> str:
-	wiki_docs = tool_args.get("wiki_documents") or []
-	if isinstance(wiki_docs, str):
-		wiki_docs = [wiki_docs]
 	new_parent = tool_args.get("new_parent")
-	if not wiki_docs or not new_parent:
-		return _("Provide `wiki_documents` and `new_parent`.")
-	res = wiki_api.bulk_move_pages(wiki_documents=wiki_docs, new_parent=new_parent)
+	res = wiki_api.bulk_move_pages(wiki_documents=_page_ids(tool_args), new_parent=new_parent)
 	if wiki_api.is_top_level(new_parent):
 		return _("Moved {0} page(s) to the top level.").format(res["moved"])
 	return _("Moved {0} page(s) under '{1}'.").format(res["moved"], res["parent_title"])
 
 
 def _bulk_delete_wiki_pages(tool_args: dict) -> str:
-	wiki_docs = tool_args.get("wiki_documents") or []
-	if isinstance(wiki_docs, str):
-		wiki_docs = [wiki_docs]
-	if not wiki_docs:
-		return _("Provide one or more wiki page ids in `wiki_documents`.")
-	links = links_to(wiki_docs)
-	res = wiki_api.bulk_delete_pages(wiki_documents=wiki_docs)
+	names = _page_ids(tool_args)
+	links = links_to(names)
+	res = wiki_api.bulk_delete_pages(wiki_documents=names)
 	return _("Deleted {0} page(s).").format(res["deleted"]) + links
 
 
-def _summarize_delete(tool_args: dict) -> str:
-	return _("Delete the wiki page '{0}'. This cannot be undone.").format(_title(tool_args))
-
-
-def _summarize_rewrite(tool_args: dict) -> str:
-	return _("Read the PDF pages of '{0}' again with the vision model and replace the wiki page.").format(
-		_title(tool_args)
+def _edit_card(tool_args: dict) -> str:
+	name = tool_args.get("wiki_document")
+	imp, new = _edited(tool_args)
+	before = _content(name)
+	if new == before:
+		raise Refused(_("Nothing changed: the page already reads like that."))
+	return "\n\n".join(
+		[
+			_("Change the wiki page {0}:").format(_page(name)),
+			cards.diff(before, new),
+			_settles(imp, tool_args) + _("You can undo it from Done."),
+		]
 	)
 
 
-def _title(tool_args: dict) -> str:
+def _image_card(tool_args: dict) -> str:
+	imp, page_no, _content_after = _with_image(tool_args)
+	return "\n\n".join(
+		[
+			_("Add a picture of PDF page {0} at the end of the wiki page {1}.").format(
+				page_no, _page(tool_args["wiki_document"])
+			),
+			_settles(imp, tool_args) + _("You can undo it from Done."),
+		]
+	)
+
+
+def _rewrite_card(tool_args: dict) -> str:
 	name = tool_args.get("wiki_document")
-	return (can_read_wiki_page(name) and frappe.db.get_value("Wiki Document", name, "title")) or name
+	imp, section, _pdf_path = _rebuildable(name)
+	told = " ".join((tool_args.get("instruction") or "").split())
+	lines = [
+		_("Read PDF {0} again with the vision model and replace the wiki page {1} with the result.").format(
+			page_range(section), _page(name)
+		),
+		_("The model is told: {0}").format(cards.quote(told)) if told else "",
+		_settles(imp, tool_args)
+		+ _("Earlier edits to the page are lost. It is slow and costs money. You can undo it from Done."),
+	]
+	return "\n\n".join(line for line in lines if line)
 
 
-def _summarize_bulk_delete(tool_args: dict) -> str:
-	names = tool_args.get("wiki_documents") or []
-	names = list(dict.fromkeys([names] if isinstance(names, str) else names))
-	titles = ", ".join(f"'{_title({'wiki_document': name})}'" for name in names)
-	return _("Delete these wiki pages: {0}. This cannot be undone.").format(titles)
+def _settles(imp, tool_args: dict) -> str:
+	found = spot_on_page(imp, tool_args["wiki_document"], tool_args.get("spot"))
+	return (
+		_("It also settles the review spot {0}.").format(cards.quote(found["title"])) + " " if found else ""
+	)
+
+
+def _rename_card(tool_args: dict) -> str:
+	_imp, title = _new_title(tool_args)
+	return _("Rename the wiki page {0} to {1}. {2}").format(
+		_page(tool_args["wiki_document"]), cards.quote(title), _no_undo()
+	)
+
+
+def _move_card(tool_args: dict) -> str:
+	name, parent = tool_args["wiki_document"], tool_args["new_parent"]
+	_imp, _siblings, index = _new_place(tool_args)
+	return _("Move the wiki page {0} from {1} to {2}, at position {3}. {4}").format(
+		_page(name),
+		_place(frappe.db.get_value("Wiki Document", name, "parent_wiki_document")),
+		_place(parent),
+		index + 1,
+		_no_undo(),
+	)
+
+
+def _create_card(tool_args: dict) -> str:
+	_imp, values = _new_page(tool_args)
+	what = _("Add the group {0} to {1}.") if values["is_group"] else _("Add the wiki page {0} to {1}.")
+	return "\n\n".join(
+		[
+			what.format(cards.quote(values["title"]), _place(values["parent_wiki_document"])),
+			*(["\n".join(cards.marked("+", values["content"]))] if values["content"] else []),
+			_("Done has no Undo for this, but you can delete the page."),
+		]
+	)
+
+
+def _delete_card(tool_args: dict) -> str:
+	_import_of_empty_page(tool_args.get("wiki_document"))
+	return _("Delete the wiki page {0}. This cannot be undone.").format(_page(tool_args["wiki_document"]))
+
+
+def _bulk_edit_card(tool_args: dict) -> str:
+	found = _replace_in_pages(tool_args, dry_run=True)
+	any_case = "" if tool_args.get("case_sensitive", True) else " " + _("Capital letters do not matter.")
+	change = [*cards.marked("-", tool_args["find"]), *cards.marked("+", tool_args["replace"])]
+	return "\n\n".join(
+		[
+			_("Replace this text in {0} place(s) on {1} wiki page(s).{2}").format(
+				found["total_matches"], found["matched_pages"], any_case
+			),
+			"\n".join(change),
+			cards.bullets([f"{cards.quote(page['title'])}: {page['matches']}" for page in found["pages"]]),
+			_("You can undo each page from Done."),
+		]
+	)
+
+
+def _bulk_move_card(tool_args: dict) -> str:
+	names, parent = _page_ids(tool_args), tool_args.get("new_parent")
+	wiki_api.check_move(names, parent)
+	return "\n\n".join(
+		[
+			_("Move {0} wiki page(s) to {1}:").format(len(names), _place(parent)),
+			cards.bullets([_page(name) for name in names]),
+			_no_undo(),
+		]
+	)
+
+
+def _bulk_delete_card(tool_args: dict) -> str:
+	names = _page_ids(tool_args)
+	wiki_api.check_delete(names)
+	return "\n\n".join(
+		[
+			_("Delete {0} wiki page(s). This cannot be undone.").format(len(names)),
+			cards.bullets([_page(name) for name in names]),
+		]
+	)
+
+
+def _page(name: str) -> str:
+	return cards.quote(frappe.db.get_value("Wiki Document", name, "title"))
+
+
+def _place(parent: str) -> str:
+	return _("the top level") if wiki_api.is_top_level(parent) else _("the group {0}").format(_page(parent))
+
+
+def _no_undo() -> str:
+	return _("Done has no Undo for this.")
 
 
 def _wiki_page(description: str = "The wiki page id from read_wiki_tree.") -> dict:
@@ -621,7 +786,8 @@ TOOLS = [
 		name="edit_wiki_page",
 		description=(  # nosemgrep
 			"Change a draft wiki page. `find_replace` mode (default when `find` is given) replaces "
-			"one exact, unique piece of text; `replace` mode sets the whole page from `content`."
+			"one exact, unique piece of text; `replace` mode sets the whole page from `content`. "
+			"For several changes on one page, pass them all in `edits`, so the user approves one card."
 		),
 		parameters={
 			"type": "object",
@@ -630,12 +796,22 @@ TOOLS = [
 				"mode": {"type": "string", "enum": ["find_replace", "replace"]},
 				"find": {"type": "string"},
 				"replace": {"type": "string"},
+				"edits": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {"find": {"type": "string"}, "replace": {"type": "string"}},
+						"required": ["find", "replace"],
+					},
+					"description": "Several find and replace changes, made in this order.",
+				},
 				"content": {"type": "string"},
 				"spot": SPOT,
 			},
 			"required": ["wiki_document"],
 		},
 		handler=_edit_wiki_page,
+		card=_edit_card,
 		mutates=True,
 	),
 	Tool(
@@ -647,6 +823,7 @@ TOOLS = [
 			"required": ["wiki_document", "page_no"],
 		},
 		handler=_add_page_image,
+		card=_image_card,
 		mutates=True,
 	),
 	Tool(
@@ -665,8 +842,7 @@ TOOLS = [
 			"required": ["wiki_document"],
 		},
 		handler=_rewrite_wiki_page_from_pdf,
-		confirm=True,
-		confirm_summary=_summarize_rewrite,
+		card=_rewrite_card,
 		background=True,
 		mutates=True,
 	),
@@ -679,6 +855,7 @@ TOOLS = [
 			"required": ["wiki_document", "title"],
 		},
 		handler=_rename_wiki_page,
+		card=_rename_card,
 		mutates=True,
 	),
 	Tool(
@@ -694,6 +871,7 @@ TOOLS = [
 			"required": ["wiki_document", "new_parent"],
 		},
 		handler=_move_wiki_page,
+		card=_move_card,
 		mutates=True,
 	),
 	Tool(
@@ -710,6 +888,7 @@ TOOLS = [
 			"required": ["parent", "title"],
 		},
 		handler=_create_wiki_page,
+		card=_create_card,
 		mutates=True,
 	),
 	Tool(
@@ -721,8 +900,7 @@ TOOLS = [
 			"required": ["wiki_document"],
 		},
 		handler=_delete_wiki_page,
-		confirm=True,
-		confirm_summary=_summarize_delete,
+		card=_delete_card,
 		mutates=True,
 	),
 	Tool(
@@ -749,6 +927,7 @@ TOOLS = [
 			"required": ["wiki_documents", "find", "replace"],
 		},
 		handler=_bulk_edit_wiki_pages,
+		card=_bulk_edit_card,
 		mutates=True,
 	),
 	Tool(
@@ -767,6 +946,7 @@ TOOLS = [
 			"required": ["wiki_documents", "new_parent"],
 		},
 		handler=_bulk_move_wiki_pages,
+		card=_bulk_move_card,
 		mutates=True,
 	),
 	Tool(
@@ -784,8 +964,7 @@ TOOLS = [
 			"required": ["wiki_documents"],
 		},
 		handler=_bulk_delete_wiki_pages,
-		confirm=True,
-		confirm_summary=_summarize_bulk_delete,
+		card=_bulk_delete_card,
 		mutates=True,
 	),
 ]

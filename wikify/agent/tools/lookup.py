@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 import frappe
 from frappe import _
 
@@ -84,6 +86,12 @@ def as_texts(value: list | str | None) -> list[str]:
 	items = [value] if isinstance(value, str) else value or []
 	texts = (" ".join(str(item or "").split()) for item in items)
 	return list(dict.fromkeys(text for text in texts if text))
+
+
+def as_document_text(text: str) -> str:
+	"""Marks where text from a document starts and ends, so the model can tell it from Wikify's own."""
+	inner = re.sub(r"<(\s*/\s*document_text)", r"< \1", text, flags=re.IGNORECASE)
+	return f"<document_text>\n{inner}\n</document_text>"
 
 
 def quoted(labels: list[str]) -> str:

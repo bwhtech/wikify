@@ -95,7 +95,6 @@ def split_and_delete(keep: bool = False) -> dict:
 		fx,
 		"Two things: delete the TABLE OF CONTENTS page entirely (I confirm), and split "
 		"'2. PROCEDURES' into two pages at its 'Admission Protocol' heading.",
-		approve=("delete_wiki_page",),
 	)
 	after = fx.snapshot()
 	wiki = after["wiki"]
@@ -135,7 +134,6 @@ def manage_filters(keep: bool = False) -> dict:
 		f"In the {audience} filter, Employees and Staff mean the same, so merge Employees into Staff. "
 		f"Then add a new {audience} called Patients, set this document to it, and make it the default "
 		"for new documents in the project this document belongs to.",
-		approve=("merge_filter_values",),
 	)
 	values = _filter_values()
 	patients = categories.find_value(audience, "Patients")
