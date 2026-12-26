@@ -97,6 +97,27 @@ class TestImportsApi(IntegrationTestCase):
 			0,
 		)
 
+	def test_a_pdf_over_the_page_limit_is_rejected_before_any_import_is_made(self):
+		short, long = make_file("short.pdf"), make_file("long.pdf", pages=3)
+		frappe.db.set_single_value("Wikify Settings", "max_pdf_pages", 2)
+		with patch.object(frappe, "enqueue") as enqueue:
+			with self.assertRaisesRegex(frappe.ValidationError, "has 3 pages. The limit is 2 pages"):
+				imports_api.start_imports(
+					[{"file_url": short}, {"file_url": long}], project=self.project.name
+				)
+			with self.assertRaises(frappe.ValidationError):
+				imports_api.start_import(long, "Long", project=self.project.name)
+			enqueue.assert_not_called()
+		self.assertEqual(frappe.db.count("Wikify Import", {"project": self.project.name}), 0)
+
+	def test_a_blank_page_limit_means_the_default(self):
+		frappe.db.set_single_value("Wikify Settings", "max_pdf_pages", 0)
+		with patch.object(frappe, "enqueue"):
+			name = imports_api.start_import(
+				make_file("three.pdf", pages=3), "Three", project=self.project.name
+			)
+		self.assertTrue(frappe.db.exists("Wikify Import", name))
+
 	def test_single_import_still_works(self):
 		with patch.object(frappe, "enqueue") as enqueue:
 			name = imports_api.start_import(make_file("one.pdf"), "One", project=self.project.name)

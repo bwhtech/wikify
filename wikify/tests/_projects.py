@@ -32,9 +32,10 @@ def make_user(email: str) -> str:
 	return user.name
 
 
-def make_file(file_name: str) -> str:
+def make_file(file_name: str, pages: int = 1) -> str:
 	document = pymupdf.open()
-	document.new_page().insert_text((72, 90), file_name, fontsize=12)
+	for _ in range(pages):
+		document.new_page().insert_text((72, 90), file_name, fontsize=12)
 	uploaded = frappe.get_doc(
 		{
 			"doctype": "File",

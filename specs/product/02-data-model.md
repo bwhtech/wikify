@@ -210,6 +210,7 @@ without code (the POC already made them env-overridable).
 | `visual_min_chars` | Int | 250 |
 | `visual_min_drawings` | Int | 40 |
 | `remediation_workers` / `classify_workers` | Int | 6 / 8 |
+| `max_pdf_pages` | Int | 1000 (a longer PDF is refused when the import starts) |
 
 Weights (`WEIGHTS`, `VISUAL_WEIGHTS`) can stay code-side constants in
 `engine/config.py` unless we want them tunable too.
