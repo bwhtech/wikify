@@ -19,6 +19,7 @@ import { useCurrentView } from "@/data/currentView";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
 import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
+import { sanitizeHtml } from "@/utils/sanitizeHtml";
 
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
@@ -266,6 +267,7 @@ const fixPreview = computed(() =>
 	props.preview?.wiki_document === current.value ? props.preview : null
 );
 const shown = computed(() => fixPreview.value || currentLoaded.value);
+const shownHtml = computed(() => sanitizeHtml(shown.value?.html));
 const body = ref(null);
 const article = ref(null);
 const reducedMotion = usePreferredReducedMotion();
@@ -619,7 +621,7 @@ function readTreeOpen() {
 							ref="body"
 							class="wiki-page-body prose prose-sm max-w-none dark:prose-invert"
 							@click="onBodyClick"
-							v-html="shown.html"
+							v-html="shownHtml"
 						/>
 					</template>
 				</div>
