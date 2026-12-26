@@ -409,6 +409,13 @@ def generate_wiki(
 	).run()
 
 
+def count_wiki_pages(wiki_space: str) -> int:
+	"""Pages a reader can open, so groups do not count."""
+	root_group = frappe.db.get_value("Wiki Space", wiki_space, "root_group")
+	names = get_descendants_of("Wiki Document", root_group, ignore_permissions=True)
+	return frappe.db.count("Wiki Document", {"name": ["in", names], "is_group": 0}) if names else 0
+
+
 def publish_wiki(wiki_space: str) -> int:
 	"""Publish a draft Wiki Space and every page under it. Returns the page count."""
 	space = frappe.get_doc("Wiki Space", wiki_space)
@@ -420,7 +427,7 @@ def publish_wiki(wiki_space: str) -> int:
 			doc.save(ignore_permissions=True)
 	space.is_published = 1
 	space.save(ignore_permissions=True)
-	return len(names)
+	return count_wiki_pages(wiki_space)
 
 
 def link_page_refs(source_document: str, content: str, current_route: str | None) -> str:
