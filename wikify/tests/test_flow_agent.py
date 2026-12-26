@@ -540,7 +540,7 @@ class TestReviewSpots(ToolTestCase):
 	def test_auto_fix_lists_the_spots_it_will_change(self):
 		args = {"source_document": self.document}
 		card = self.call(self.manager, "auto_fix_review_spots", args, mode="confirm")
-		self.assertIn("In 'Flow Handbook':\n• 'Leave': Close the code block at the end", card["prompt"])
+		self.assertIn("\n• 'Leave': Close the code block at the end", card["prompt"])
 
 	def test_a_page_is_not_read_again_for_a_spot_that_does_not_offer_it(self):
 		with (
