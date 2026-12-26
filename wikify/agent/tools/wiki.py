@@ -475,7 +475,7 @@ def _move_wiki_page(tool_args: dict) -> str:
 	except Refused as error:
 		return str(error)
 	siblings.insert(index, name)
-	wiki_api.reorder_draft_wiki_document(name, parent, siblings)
+	wiki_api.move_draft_pages([name], parent, siblings)
 	title, parent_title = (frappe.db.get_value("Wiki Document", n, "title") for n in (name, parent))
 	if wiki_api.is_top_level(parent):
 		record(imp, f"Moved '{title}' to the top level", name)
@@ -924,7 +924,7 @@ TOOLS = [
 				"wiki_documents": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "Wiki page ids to search and update.",
+					"description": f"Wiki page ids to search and update, at most {wiki_api.MAX_BULK_PAGES}.",
 				},
 				"find": {"type": "string", "description": "Text to find."},
 				"replace": {"type": "string", "description": "Replacement text (empty string to delete)."},
@@ -948,7 +948,7 @@ TOOLS = [
 				"wiki_documents": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "Wiki page ids to move.",
+					"description": f"Wiki page ids to move, at most {wiki_api.MAX_BULK_PAGES}.",
 				},
 				"new_parent": _wiki_page("The id of the group to move them into."),
 			},
@@ -967,7 +967,7 @@ TOOLS = [
 				"wiki_documents": {
 					"type": "array",
 					"items": {"type": "string"},
-					"description": "Wiki page ids to delete.",
+					"description": f"Wiki page ids to delete, at most {wiki_api.MAX_BULK_PAGES}.",
 				},
 			},
 			"required": ["wiki_documents"],

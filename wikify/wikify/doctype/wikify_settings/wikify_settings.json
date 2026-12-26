@@ -72,7 +72,7 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "OpenRouter API key. Falls back to site config / the app .env when blank.",
+   "description": "OpenRouter API key. Falls back to site config or the process environment when blank.",
    "fieldname": "openrouter_api_key",
    "fieldtype": "Password",
    "label": "OpenRouter API Key",

@@ -2,12 +2,11 @@
 # See license.txt
 
 import frappe
-from frappe import _
 from frappe.core.api.file import get_max_file_size
 from frappe.utils import get_system_timezone
 
 from wikify.agent.flow import can_open_assistant, can_use_assistant
-from wikify.api.permission import has_app_permission
+from wikify.api.permission import assert_app_permission
 from wikify.roles import can_manage_wikify
 
 no_cache = 1
@@ -24,8 +23,7 @@ def get_context(context):
 		frappe.local.flags.redirect_location = "/login?redirect-to=/wikify"
 		raise frappe.Redirect
 
-	if not has_app_permission():
-		frappe.throw(_("You do not have permission to access Wikify."), frappe.PermissionError)
+	assert_app_permission()
 
 	csrf_token = frappe.sessions.get_csrf_token()
 	frappe.db.commit()
@@ -36,11 +34,12 @@ def get_context(context):
 	return context
 
 
-@frappe.whitelist(methods=["POST"], allow_guest=True)
+@frappe.whitelist(methods=["POST"])
 def get_context_for_dev():
 	"""Dev-only: vite dev server fetches boot values to put on `window`."""
 	if not frappe.conf.developer_mode:
 		frappe.throw("This method is only meant for developer mode")
+	assert_app_permission()
 	return get_boot()
 
 

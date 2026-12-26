@@ -1,11 +1,13 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
-from unittest.mock import MagicMock, patch
+import os
+from unittest.mock import MagicMock, Mock, patch
 
+import frappe
 import requests
 from frappe.tests import IntegrationTestCase
 
-from wikify.engine import llm
+from wikify.engine import llm, settings
 
 
 def response(status, body=None, reason="Not Found"):
@@ -71,3 +73,21 @@ class TestChatCompletionRetries(IntegrationTestCase):
 		result, calls, sleeps = self.call(response(404))
 		self.assertIsInstance(result, requests.HTTPError)
 		self.assertEqual((calls, sleeps), (1, []))
+
+
+class TestOpenRouterKey(IntegrationTestCase):
+	def key_from_env_file(self, developer_mode):
+		with (
+			patch(
+				"wikify.engine.settings.get_settings",
+				return_value=Mock(**{"get_password.return_value": None}),
+			),
+			patch("wikify.engine.settings._dotenv_key", return_value="env-file-key"),
+			patch.dict(frappe.conf, {"openrouter_key": None, "developer_mode": developer_mode}),
+			patch.dict(os.environ, {"OPENROUTER_KEY": "", "OPENROUTER_API_KEY": ""}),
+		):
+			return settings.openrouter_key()
+
+	def test_env_file_is_read_only_in_developer_mode(self):
+		self.assertEqual(self.key_from_env_file(1), "env-file-key")
+		self.assertEqual(self.key_from_env_file(0), "")

@@ -40,7 +40,7 @@ reusing the POC's benchmark instrumentation.
 > HTTP boundary — judge/cost logic is the POC's). `reset_metrics()`/`get_metrics()` feed
 > the parse job, which writes per-page cost into `Import Log Entry.meta`. The key
 > resolves via `engine/settings.py`: `Wikify Settings.openrouter_api_key` →
-> `site_config` → env → `apps/wikify/.env`. So the `openai` dep in Phase 0 step 4 is
+> `site_config` → env → `apps/wikify/.env` (developer mode only). So the `openai` dep in Phase 0 step 4 is
 > **not** required.
 
 ---
