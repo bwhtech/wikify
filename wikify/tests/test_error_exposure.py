@@ -6,17 +6,19 @@ from __future__ import annotations
 
 import json
 import subprocess
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import frappe
 import pymupdf
 import requests
 from frappe import client
+from frappe.flow import ToolContext
 from frappe.permissions import add_user_permission, clear_user_permissions_for_doctype
 from frappe.realtime import get_doc_room, has_permission
 from frappe.tests import IntegrationTestCase
 from frappe.utils import get_bench_path
 
+from wikify.agent import flow, registry
 from wikify.engine.verify import harness
 from wikify.errors import ReadableError, reader_message
 from wikify.jobs import generate, parse
@@ -102,6 +104,12 @@ class TestErrorExposure(IntegrationTestCase):
 				self.assertRaises(pymupdf.FileNotFoundError),
 			):
 				job.run(name)
+			statuses = [
+				call.args[1].get("status")
+				for call in self.publish.call_args_list
+				if call.args[0] == "wikify_import_progress" and call.args[1]["import"] == name
+			]
+			self.assertEqual(statuses[-1], "Failed")
 			frappe.set_user(self.reader)
 			seen = client.get("Wikify Import", name)
 			self.assertIn("The PDF is missing on the server", seen["error"])
@@ -140,6 +148,21 @@ class TestErrorExposure(IntegrationTestCase):
 		self.assertNotIn(SERVER_PATH, notes[0])
 		log_error.assert_called_once()
 
+	def test_the_chat_shows_no_unexpected_error(self):
+		schema = {"type": "object", "properties": {}}
+		context = ToolContext(session_id="chat", agent=flow.AGENT_NAME, user="Administrator")
+		for error, message in (
+			(pymupdf.FileNotFoundError(RAW_ERROR), "The PDF is missing on the server"),
+			(OSError(RAW_ERROR), "Unexpected error (OSError)"),
+			(frappe.ValidationError("Handbook is locked"), "Handbook is locked"),
+		):
+			tool = flow.as_flow_tool(registry.Tool("read", "", schema, Mock(side_effect=error)))
+			with self.subTest(error=type(error).__name__), patch.object(frappe, "log_error"):
+				with self.assertRaises((ReadableError, frappe.ValidationError)) as raised:
+					tool(ctx=context)
+				self.assertIn(message, str(raised.exception))
+				self.assertNotIn(SERVER_PATH, str(raised.exception))
+
 	def test_the_upgrade_hides_errors_that_are_already_stored(self):
 		old_traceback = f"Traceback (most recent call last):\n  File {SERVER_PATH}\n"
 		stalled = self.make_import()
@@ -150,8 +173,8 @@ class TestErrorExposure(IntegrationTestCase):
 			{
 				"doctype": "Source Page",
 				"page_no": 1,
-				"notes": "judge failed: 402 Payment Required",
-				"remediation_notes": f"low recall; vlm failed: {RAW_ERROR}; every candidate scored below",
+				"notes": "judge: /api/v1/users is wrong; judge failed: 402 Payment Required",
+				"remediation_notes": f"low recall; vlm failed: {RAW_ERROR} failed: x; every candidate scored below",
 			}
 		).insert(ignore_permissions=True, ignore_mandatory=True)
 
@@ -172,7 +195,7 @@ class TestErrorExposure(IntegrationTestCase):
 		self.assertEqual(
 			get_value("Source Page", page.name, ["notes", "remediation_notes"]),
 			(
-				"judge failed: 402 Payment Required",
+				"judge: /api/v1/users is wrong; judge failed: 402 Payment Required",
 				f"low recall; vlm failed: {hidden}; every candidate scored below",
 			),
 		)

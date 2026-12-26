@@ -22,7 +22,8 @@ def reader_message(error: Exception) -> str:
 def note_failure(error: Exception) -> str:
 	"""The reader message of an error that stops here, so an unexpected one goes to the Error Log."""
 	if not known_message(error):
-		frappe.log_error(title=f"Wikify: {type(error).__name__}")
+		# Deferred, because the caller may roll back.
+		frappe.log_error(title=f"Wikify: {type(error).__name__}", defer_insert=True)
 	return reader_message(error)
 
 

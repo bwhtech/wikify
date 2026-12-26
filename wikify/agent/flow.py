@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from contextlib import contextmanager
 from functools import partial
 
 import frappe
@@ -16,6 +17,7 @@ from frappe.flow.lib.tool import Pending
 from wikify.agent import registry
 from wikify.agent.prompts import INSTRUCTIONS
 from wikify.api.permission import assert_app_permission
+from wikify.errors import ReadableError, note_failure
 
 AGENT = "Wikify"
 AGENT_NAME = f"wikify/{AGENT}"
@@ -70,6 +72,17 @@ CARD_NOTE = (
 )
 
 
+@contextmanager
+def readable_errors():
+	"""Flow puts the text of an exception in the chat, so an unexpected one gets a plain text."""
+	try:
+		yield
+	except frappe.ValidationError, frappe.PermissionError:
+		raise
+	except Exception as error:
+		raise ReadableError(note_failure(error)) from error
+
+
 def as_flow_tool(tool: registry.Tool) -> Tool:
 	def run(*, ctx: ToolContext, **args) -> str:
 		assert_app_permission()
@@ -79,7 +92,8 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 		try:
 			if tool.mutates:
 				assert_approved(tool, args, ctx.session_id)
-			result = tool.handler(args)
+			with readable_errors():
+				result = tool.handler(args)
 		finally:
 			frappe.flags.wikify_chat = None
 		if tool.mutates:

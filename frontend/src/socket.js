@@ -49,8 +49,8 @@ export function useSocket() {
 }
 
 /** Hear the events of these documents while the component is shown. The server checks that the user
- *  may read each one first, and never says when it is done. `refresh` runs once a bit later, to show
- *  what changed before that. */
+ *  may read each one first, and never says when it is done. `refresh` runs a bit later, also after a
+ *  new connection, to show what changed before that. */
 export function useDocRooms(doctype, names, refresh) {
 	const joined = new Set();
 	const sync = (wanted) => {
@@ -67,7 +67,10 @@ export function useDocRooms(doctype, names, refresh) {
 	};
 	watch(names, sync, { immediate: true });
 	onUnmounted(() => sync([]));
-	if (refresh) useTimeoutFn(refresh, CATCH_UP_AFTER);
+	if (!refresh) return;
+	const { start } = useTimeoutFn(refresh, CATCH_UP_AFTER);
+	socket?.on("connect", start);
+	onUnmounted(() => socket?.off("connect", start));
 }
 
 function enter(doctype, name) {

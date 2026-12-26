@@ -7,7 +7,7 @@ import frappe
 
 HIDDEN = "An error stopped this step. Ask an admin for the details."
 # A server path (but not a URL), or the OpenRouter key in a refused request header.
-INTERNAL = re.compile(r"(?<![\w:/.])\.?/[\w.@-]+/|Bearer ")
+INTERNAL = re.compile(r"(?<![\w:/.])\.{0,2}/[\w.@-]+/|Bearer ")
 NOTE_FIELDS = ("notes", "remediation_notes", "preview_notes")
 
 
@@ -38,7 +38,7 @@ def clean_log_entries() -> None:
 		error = str(details.get("error") or "")
 		if not INTERNAL.search(error):
 			continue
-		message = entry.message.replace(error, HIDDEN)
+		message = (entry.message or "").replace(error, HIDDEN)
 		details["error"] = HIDDEN
 		frappe.db.set_value(
 			"Import Log Entry",
@@ -58,10 +58,13 @@ def clean_page_notes() -> None:
 
 
 def clean_note(notes: str) -> str:
-	return "; ".join(clean_part(part) if INTERNAL.search(part) else part for part in notes.split("; "))
+	return "; ".join(map(clean_part, notes.split("; ")))
 
 
 def clean_part(part: str) -> str:
 	"""Keep `vlm failed:` and the like, because the review finds failed pages by it."""
-	step, separator, _error = part.rpartition("failed: ")
-	return f"{step}{separator}{HIDDEN}"
+	# The judge writes about the page, and a page can show a path.
+	if part.startswith("judge: ") or not INTERNAL.search(part):
+		return part
+	step, separator, _error = part.partition("failed: ")
+	return f"{step}{separator}{HIDDEN}" if separator else HIDDEN

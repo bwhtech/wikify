@@ -46,11 +46,7 @@ function onProgress(payload) {
 }
 const reload = () => imports.reload();
 const running = () => (imports.data || []).filter((row) => isActive(row.status));
-useDocRooms(
-	"Wikify Project",
-	() => [props.project],
-	() => running().length && reload()
-);
+useDocRooms("Wikify Project", () => [props.project], reload);
 useDocRooms("Wikify Import", () => running().map((row) => row.name));
 
 // --- Drop zone: drop N PDFs anywhere on the list to import them in one go ------------
