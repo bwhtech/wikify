@@ -138,17 +138,21 @@ def page_paths(names: list[str]) -> dict[str, list[str]]:
 
 
 def _documents_by_top_level(names: list[str]) -> dict[str, str]:
+	"""The document's title for each top level in `names`, or the space's name when it has no import."""
 	spaces = frappe.get_all(
 		"Wiki Space",
 		filters={"root_group": ("in", names or [""])},
-		fields=["root_group", "name"],
-		as_list=True,
+		fields=["name", "root_group", "space_name"],
 	)
-	titles = {
-		top: frappe.db.get_value(categories.IMPORT, {"wiki_space": space}, "import_title")
-		for top, space in spaces
-	}
-	return {top: title for top, title in titles.items() if title}
+	titles = dict(
+		frappe.get_all(
+			categories.IMPORT,
+			filters={"wiki_space": ("in", [space.name for space in spaces] or [""])},
+			fields=["wiki_space", "import_title"],
+			as_list=True,
+		)
+	)
+	return {space.root_group: titles.get(space.name) or space.space_name for space in spaces}
 
 
 def quoted(labels: list[str]) -> str:

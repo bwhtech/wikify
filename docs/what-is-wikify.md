@@ -117,7 +117,7 @@ The assistant can do the work you would otherwise do by hand.
 - **Sort documents.** It sets those values on one document or many, and sets the defaults a
   project gives its new documents. It sets tags on wiki pages.
 - **Remember a rule.** It saves a rule to the project, and every later AI step follows it.
-- **Ask you first.** Every change shows a card with the pages and the text that change.
+- **Ask you first.** Every change shows a card with the pages and what changes on them.
   Nothing runs until you approve. In **Auto** mode too, only you can approve a change. If you
   set the chat to **Auto-approve**, no card shows and every step runs at once. A PDF can hold
   text that tries to give the assistant orders, so use **Auto-approve** only with documents

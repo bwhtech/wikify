@@ -129,14 +129,14 @@ def _re_reads(call: dict) -> bool:
 
 
 def _fix_card(tool_args: dict) -> str:
-	_imp, queue, found, fix = _offered_fix(tool_args)
+	imp, queue, found, fix = _offered_fix(tool_args)
 	target = found["target"].get("wiki_document")
 	page = page_label(target) if target else cards.quote(where(found))
 	if fix["id"] == RETRY_VISION:
 		return _(
-			"Read again, with the vision model, every PDF page where the vision pass failed. Runs in "
-			"the background and costs money for each page. The wiki does not change."
-		)
+			"Read again, with the vision model, every PDF page of {0} where the vision pass failed. Runs "
+			"in the background and costs money for each page. The wiki does not change."
+		).format(cards.quote(imp.import_title))
 	if fix["id"] == RE_READ:
 		return _(
 			"Read PDF page {0} again with the vision model and use the new reading on the wiki page {1}. "
@@ -168,8 +168,7 @@ def _fix_list(fixes: list[tuple[dict, dict]]) -> str:
 
 
 def _auto_fix_card(tool_args: dict) -> str:
-	_import(tool_args, "write")
-	queue = _queue(tool_args)
+	imp, queue = _import(tool_args, "write"), _queue(tool_args)
 	spots = queue.fixable()
 	if not spots:
 		frappe.throw(_("No open spot has a fix to run."))
@@ -184,7 +183,9 @@ def _auto_fix_card(tool_args: dict) -> str:
 	)
 	return "\n\n".join(
 		[
-			_("Apply the suggested fix to {0} open spot(s):").format(len(spots)),
+			_("Apply the suggested fix to {0} open spot(s) of {1}:").format(
+				len(spots), cards.quote(imp.import_title)
+			),
 			_fix_list(fixes),
 			cost + lost + _("You can undo each change to the wiki from Done."),
 		]
