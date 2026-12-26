@@ -73,12 +73,12 @@ def find_refusal(document: pymupdf.Document, file_name: str) -> str | None:
 
 
 def page_area(document: pymupdf.Document, number: int) -> float:
-	"""Without loading the page, because that reads all its resources and a PDF can list many."""
-	kind, unit = document.xref_get_key(document.page_xref(number), "UserUnit")
-	if kind == "xref":
-		unit = document.xref_object(int(unit.split()[0]))
-	scale = 1 if kind == "null" else float(unit)
-	return pdf_utils.pixel_area(document.page_cropbox(number)) * scale**2
+	"""Empties the page in this open copy first, because loading a page reads all its resources and
+	annotations, and a crafted PDF can list very many."""
+	xref = document.page_xref(number)
+	document.xref_set_key(xref, "Resources", "<<>>")
+	document.xref_set_key(xref, "Annots", "[]")
+	return pdf_utils.pixel_area(document[number].rect)
 
 
 def attach_to_import(import_name: str) -> None:

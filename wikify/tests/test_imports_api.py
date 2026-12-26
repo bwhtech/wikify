@@ -133,9 +133,8 @@ class TestImportsApi(IntegrationTestCase):
 		huge.new_page()
 		huge.new_page(width=100, height=600_000)
 		scaled.new_page()
-		unit = scaled.get_new_xref()
-		scaled.update_object(unit, "100")
-		scaled.xref_set_key(scaled.page_xref(0), "UserUnit", f"{unit} 0 R")
+		scaled.xref_set_key(scaled.page_xref(0), "UserUnit", "100")
+		huge.xref_set_key(huge.page_xref(1), "UserUnit", "(0.001)")  # not a number, so it has no effect
 		encryption = {"encryption": pymupdf.PDF_ENCRYPT_AES_256, "owner_pw": "owner"}
 		for content, reason in (
 			(locked.tobytes(user_pw="secret", **encryption), "is protected with a password"),
