@@ -20,7 +20,7 @@ from wikify.api.permission import (
 	can_read_wiki_page,
 	can_read_wiki_space,
 )
-from wikify.engine import store
+from wikify.engine import spend, store
 
 BODY_LIMIT = 6000
 
@@ -417,7 +417,7 @@ def _rewrite_wiki_page_from_pdf(tool_args: dict) -> str:
 				adopt=False,
 			)
 			overrides[page_no] = result["markdown"]
-	except (ValueError, RuntimeError) as error:
+	except (ValueError, RuntimeError, spend.SpendingStoppedError) as error:
 		return _("Re-reading the PDF failed: {0}").format(str(error))
 	return write_page(
 		imp,
@@ -650,6 +650,7 @@ def _image_card(tool_args: dict) -> str:
 def _rewrite_card(tool_args: dict) -> str:
 	name = tool_args.get("wiki_document")
 	imp, section, _pdf_path = _rebuildable(name)
+	spend.assert_allowed()
 	told = " ".join((tool_args.get("instruction") or "").split())
 	lines = [
 		_("Read PDF {0} again with the vision model and replace the wiki page {1} with the result.").format(

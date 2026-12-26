@@ -5,7 +5,7 @@ from frappe import _
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import assert_readable, can_edit_wiki_space, can_read_wiki_space
-from wikify.engine import llm, store
+from wikify.engine import llm, spend, store
 from wikify.engine.review import ReviewQueue, actions, preview, regions
 from wikify.jobs._util import import_job_id, log
 from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, fix_all_job_id, preview_job_id
@@ -163,6 +163,7 @@ def undo(import_name: str, decision: str) -> dict:
 def preview_reparse(import_name: str, page_no: int, instruction: str = "") -> dict:
 	imp = get_import_for_review(import_name, "write")
 	_assert_model()
+	spend.assert_allowed()
 	if is_job_enqueued(import_job_id(import_name)):
 		frappe.throw(_("This import is still being processed. Try again once it finishes."))
 	page_name = frappe.db.get_value(

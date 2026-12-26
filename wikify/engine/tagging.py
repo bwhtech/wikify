@@ -13,7 +13,7 @@ from collections.abc import Callable
 import frappe
 
 from wikify import categories
-from wikify.engine import llm, store
+from wikify.engine import llm, spend, store
 from wikify.engine.loader.tagger import tag_sections
 
 BATCH_SIZE = 20
@@ -84,7 +84,8 @@ def tag_document(
 
 	Writes `Wikify Category Link` rows on each Source Section and returns
 	`{"sections": n, "tagged": m, "untagged": u, "created": c, "failed_batches": f, "by_tag": {...}}`.
-	A single failing batch is logged and skipped so later batches still complete.
+	A single failing batch is logged and skipped so later batches still complete. A spending
+	stop ends the run, and the finished batches keep their tags.
 	"""
 	filter_name = categories.page_tag_filter()
 	if not filter_name or (call_model is None and not llm.has_openrouter()):
@@ -118,6 +119,8 @@ def tag_document(
 	failed_batches = 0
 
 	for start in range(0, total, BATCH_SIZE):
+		if call_model is None:
+			spend.assert_allowed()
 		batch = sections[start : start + BATCH_SIZE]
 		allow_multiple = bool(frappe.db.get_value("Wikify Filter", filter_name, "allow_multiple"))
 		catalog.reload()

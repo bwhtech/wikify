@@ -33,6 +33,7 @@ DEFAULTS = {
 	"visual_min_drawings": 40,
 	"remediation_workers": 6,
 	"max_pdf_pages": 1000,
+	"daily_spend_limit": 50,
 	"judge_all_pages": 0,
 }
 

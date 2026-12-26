@@ -5,7 +5,7 @@ import time
 
 import requests
 
-from wikify.engine import claude_cli, settings
+from wikify.engine import claude_cli, settings, spend
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 RETRIES = 3
@@ -121,3 +121,5 @@ def record_metrics(label: str, model: str, seconds: float, usage: dict) -> None:
 			"cost": usage.get("cost"),
 		}
 	)
+	if usage.get("cost"):
+		spend.add(usage["cost"])

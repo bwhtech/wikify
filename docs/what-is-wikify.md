@@ -146,4 +146,9 @@ Different jobs use different models, and each one is configurable.
 
 Wikify records the cost of every call, so each page and each document shows what it spent.
 
+A Wikify Admin can set a daily spending limit for the whole site in Wikify Settings. The
+default is 50 US dollars. When Wikify reaches the limit, or when an admin turns on
+**Stop AI work**, new imports are refused. A running import stops after the pages it is
+reading, and **Retry** continues it from there. The assistant's own chat does not count.
+
 The assistant uses a model you set up in Frappe Flow, which has its own provider and key.

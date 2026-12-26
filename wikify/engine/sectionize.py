@@ -22,7 +22,7 @@ from collections.abc import Callable
 import frappe
 
 from wikify import categories
-from wikify.engine import images, llm, store
+from wikify.engine import images, llm, spend, store
 from wikify.engine.lint import repair_markdown
 from wikify.engine.loader.cleanup import clean_pages
 from wikify.engine.loader.page_plan import plan_pages
@@ -114,6 +114,8 @@ def tag_document_sections(
 			project_context=project_context,
 			**extra,
 		)
+	except spend.SpendingStoppedError:
+		raise
 	except Exception as error:
 		if type(error).__name__ == "SupersededRunError":
 			raise

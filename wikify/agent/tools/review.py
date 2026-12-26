@@ -10,6 +10,7 @@ from wikify.agent import cards
 from wikify.agent.registry import Tool
 from wikify.agent.tools.lookup import find_document, page_bullets, page_label
 from wikify.api import review as review_api
+from wikify.engine import spend
 from wikify.engine.review import ReviewQueue
 from wikify.engine.review.actions import where
 from wikify.jobs.review import fix_with
@@ -132,6 +133,8 @@ def _fix_card(tool_args: dict) -> str:
 	imp, queue, found, fix = _offered_fix(tool_args)
 	target = found["target"].get("wiki_document")
 	page = page_label(target) if target else cards.quote(where(found))
+	if fix["id"] in PAID_FIX_DETAILS:
+		spend.assert_allowed()
 	if fix["id"] == RETRY_VISION:
 		return _(
 			"Read again, with the vision model, every PDF page of {0} where the vision pass failed. Runs "

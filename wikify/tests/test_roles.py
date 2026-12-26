@@ -245,7 +245,7 @@ class TestWikifyRoles(IntegrationTestCase):
 		imports_api.publish(self.imp.name)
 		self.assertEqual(frappe.db.get_value("Wikify Import", self.imp.name, "status"), "Published")
 
-	def test_only_admins_can_see_and_change_the_openrouter_key(self):
+	def test_only_admins_can_change_the_openrouter_key_and_the_spending_limit(self):
 		def save(**values):
 			settings = frappe.get_doc("Wikify Settings")
 			settings.update(values)
@@ -255,11 +255,18 @@ class TestWikifyRoles(IntegrationTestCase):
 			return frappe.get_doc("Wikify Settings").get_password("openrouter_api_key")
 
 		frappe.set_user(self.admin_user)
-		save(openrouter_api_key="admin-key")
+		save(openrouter_api_key="admin-key", daily_spend_limit=20, stop_paid_ai=1)
 		self.assertEqual(stored_key(), "admin-key")
 
 		frappe.set_user(self.manager_user)
-		save(openrouter_api_key="manager-key", judge_model="test/judge")
+		save(
+			openrouter_api_key="manager-key",
+			judge_model="test/judge",
+			daily_spend_limit=9000,
+			stop_paid_ai=0,
+		)
+		self.assertEqual(frappe.db.get_single_value("Wikify Settings", "daily_spend_limit"), 20)
+		self.assertEqual(frappe.db.get_single_value("Wikify Settings", "stop_paid_ai"), 1)
 		self.assertEqual(frappe.db.get_single_value("Wikify Settings", "judge_model"), "test/judge")
 		self.assertEqual(stored_key(), "admin-key")
 		save(openrouter_api_key="")
