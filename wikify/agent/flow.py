@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import json
 from functools import partial
 
@@ -12,6 +11,7 @@ from frappe.flow import Agent, Tool, ToolContext, tool
 from frappe.flow.api.setup import can_connect
 from frappe.flow.lib.model import is_enabled
 from frappe.flow.lib.tool import Pending
+from frappe.flow.tools.builtins import tool_call_name
 
 from wikify.agent import registry
 from wikify.agent.prompts import INSTRUCTIONS
@@ -23,7 +23,6 @@ DESCRIPTION = "Answers questions about the wikis Wikify builds from PDFs, and fi
 CHANGE_EVENT = "wikify_agent_mutation"
 VIEW_EVENT = "wikify_current_view"
 VIEW_TIMEOUT = 20
-CARD_LIFETIME = 24 * 60 * 60
 
 
 def agents() -> list[Agent]:
@@ -117,36 +116,53 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 
 def show_card(tool: registry.Tool, call: dict) -> str:
 	try:
-		card = tool.card(call)
+		return tool.card(call)
 	except Exception:
 		# Flow would replace a card that fails with one that its Auto mode can approve.
 		return json.dumps(call, indent=2, default=str)
-	frappe.cache.set_value(shown_card_key(tool, call), card, expires_in_sec=CARD_LIFETIME)
-	return card
 
 
 def assert_approved(tool: registry.Tool, args: dict, session: str) -> None:
-	"""Refuse a change unless its card is the one the user saw. Flow runs a call with no card of
-	Wikify's when it could not get one, or when its list of tools that ask is an old one."""
+	"""Refuse a change unless the user approved the card it has now. Flow can run a call that its
+	helper model approved, or that got no card, and only Flow's log tells these apart."""
 	card = tool.card(args)
 	if frappe.db.get_value("Flow Session", session, "approval_mode") == "Auto-approve":
 		return
-	key = shown_card_key(tool, args)
-	shown = frappe.cache.get_value(key)
-	frappe.cache.delete_value(key)
-	if shown != card:
+	rows = frappe.get_doc("Flow Session", session).entries()["entries"]
+	name = tool_call_name(f"wikify/{tool.name}")
+	# Flow puts its own title on the first line of the prompt.
+	if not any(
+		call["name"] == name and call["args"] == args and call["prompt"].partition("\n")[2] == card
+		for call in approved_calls(rows)
+	):
 		frappe.throw(
 			_(
-				"Nothing changed. The user did not see a card for this change, or the wiki changed after "
-				"they saw it. Make the call again to show a new card. If no card shows, ask the user to "
-				"start a new chat."
+				"Nothing changed. The user did not approve a card for this change, or the wiki changed "
+				"after they saw it. Make the call again to show a new card. If no card shows, ask the user "
+				"to start a new chat."
 			)
 		)
 
 
-def shown_card_key(tool: registry.Tool, args: dict) -> str:
-	call = json.dumps([frappe.session.user, tool.name, args], sort_keys=True, default=str)
-	return f"wikify_shown_card:{hashlib.sha256(call.encode()).hexdigest()}"
+def approved_calls(rows: list[dict]) -> list[dict]:
+	"""The call each agent of the chat runs now from a card the user answered. Flow logs a new run
+	when the user answers a card, then settles its calls in order, a denied one at once."""
+	cards, answered = {}, set()
+	for row in rows:
+		agent, kind = row.get("subagent_id"), row["type"]
+		if kind == "approval_required":
+			cards[agent] = row["calls"]
+			answered.discard(agent)
+		elif kind == "run_started":
+			answered.add(agent)
+		elif kind == "tool_result":
+			# Only calls of this card, because a model can use the same id again in a later turn.
+			cards[agent] = [c for c in cards.get(agent, []) if c["id"] != row["tool_call_id"]]
+		elif kind in ("user_message", "assistant_message"):
+			cards.pop(agent, None)
+			if agent is None:  # A sub-agent never outlives the call that started it, but a crash logs no end.
+				cards.clear()
+	return [calls[0] for agent, calls in cards.items() if calls and agent in answered]
 
 
 @tool
