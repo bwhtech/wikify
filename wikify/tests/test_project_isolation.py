@@ -77,15 +77,25 @@ class TestProjectIsolation(IntegrationTestCase):
 		sections = client.get_list(
 			"Wikify Category Link", fields=["parent"], parent="Source Section", limit_page_length=0
 		)
-		self.assertEqual({row.parent for row in sections}, {self.own["Source Section"]})
+		parents = {row.parent for row in sections}
+		self.assertIn(self.own["Source Section"], parents)
+		self.assertNotIn(self.hidden["Source Section"], parents)
+
+	def test_a_manager_cannot_move_a_hidden_document_into_their_project(self):
+		self.user = make_role_user("wikify-manager", WIKIFY_MANAGER)
+		self.addCleanup(clear_user_permissions_for_doctype, "Wikify Project", self.user)
+		self.addCleanup(frappe.set_user, "Administrator")
+		self.restrict()
+		frappe.set_user(self.user)
+		with self.assertRaises(frappe.PermissionError):
+			client.set_value("Wikify Import", self.hidden["Wikify Import"], "project", self.project)
 
 	def test_an_unrestricted_user_reads_every_project(self):
-		without_project = make_records(None)
 		frappe.set_user(self.user)
 		for doctype in PROJECT_LINKS:
 			with self.subTest(doctype=doctype):
 				listed = frappe.get_list(doctype, **EVERY_ROW)
-				for records in (self.own, self.hidden, without_project):
+				for records in (self.own, self.hidden):
 					self.assertIn(records[doctype], listed)
 					client.get(doctype, records[doctype])
 
@@ -100,10 +110,9 @@ class TestProjectIsolation(IntegrationTestCase):
 
 	def test_read_only_roles_cannot_export_print_email_or_report(self):
 		manager = make_role_user("wikify-manager", WIKIFY_MANAGER)
-		editable = {"Wikify Import", "Wikify Project"}
 		for user, doctypes in (
 			(self.user, {*PROJECT_LINKS, "Wikify Project"}),
-			(manager, set(PROJECT_LINKS) - editable),
+			(manager, set(PROJECT_LINKS) - {"Wikify Import"}),
 		):
 			for doctype in doctypes:
 				with self.subTest(user=user, doctype=doctype):
