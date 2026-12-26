@@ -631,6 +631,10 @@ function readTreeOpen() {
 </template>
 
 <style>
+/* Keeps position: fixed in a page's own HTML inside the page, so it cannot cover the app. */
+.wiki-page-body {
+	contain: layout;
+}
 /* Wide tables scroll on their own instead of widening the pane. */
 .wiki-page-body table {
 	display: block;

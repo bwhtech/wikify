@@ -338,7 +338,8 @@ test.describe("review", () => {
 				<iframe src="https://embed.example/video" sandbox></iframe>
 				<iframe srcdoc="<script>parent.scriptRan = true</script>"></iframe>
 				<a href="javascript:window.scriptRan = true">Open</a>
-				<a href="https://example.com" target="_blank">Site</a>`;
+				<a href="https://example.com" target="_blank">Site</a>
+				<div style="position: fixed; inset: 0; pointer-events: none">Cover</div>`;
 			await page.route("https://embed.example/**", (route) => route.fulfill({ body: "Video" }));
 			// Wiki 3.7 and up sanitizes on the server, so the page is answered here as Wiki 3.0 to 3.6 render it.
 			await page.route(/wikify\.api\.wiki\.render_wiki_page/, async (route) => {
@@ -352,6 +353,10 @@ test.describe("review", () => {
 			const embed = body.locator("iframe").first();
 			await expect(embed).toHaveAttribute("src", "https://embed.example/video");
 			await expect(embed).toHaveAttribute("sandbox");
+			const pane = await page.locator("article").boundingBox();
+			const cover = await body.getByText("Cover").boundingBox();
+			expect(cover.x).toBeGreaterThan(pane.x);
+			expect(cover.y).toBeGreaterThan(pane.y);
 			await body.getByText("Open", { exact: true }).click();
 			expect(await page.evaluate(() => "scriptRan" in window)).toBe(false);
 			await expect(body.getByRole("link", { name: "Site" })).toHaveAttribute("rel", /noopener/);
