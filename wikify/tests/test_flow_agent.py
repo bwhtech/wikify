@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 import frappe
 from frappe.flow.daemon.callback import tool_callback
+from frappe.flow.doctype.flow_session.flow_session import FlowSession
 from frappe.flow.lib.agent import sync_agents
 from frappe.flow.lib.tool import ToolContext
 from frappe.tests import IntegrationTestCase
@@ -383,21 +384,64 @@ class TestCards(ToolTestCase):
 		self.assertTrue(self.call(self.manager, "edit_wiki_page", args)["is_error"])
 		self.assertIn("12 days", self.content())
 
-	def test_a_change_runs_only_when_the_user_saw_that_exact_card(self):
+	def test_a_change_runs_only_when_the_user_approved_that_exact_card(self):
 		args = {"wiki_document": self.page, "content": "Staff get 15 days."}
+		prompt = self.call(self.manager, "edit_wiki_page", args, mode="confirm")["prompt"]
+		call = {"id": "c1", "name": "wikify__edit_wiki_page", "args": args, "prompt": prompt}
+		card = {"type": "approval_required", "calls": [call]}
+		answer = {"type": "run_started"}
 
-		def run(approval: str = "Ask") -> dict:
-			return self.call(self.manager, "edit_wiki_page", args, approval=approval)
+		def run(*rows: dict) -> dict:
+			with patch.object(FlowSession, "entries", return_value={"entries": rows}):
+				return self.call(self.manager, "edit_wiki_page", args, approval="Auto")
 
-		self.assertIn("did not see a card", run()["content"])
-		self.card("edit_wiki_page", args)
+		for rows in ([answer], [answer, card]):
+			self.assertIn("did not approve a card", run(*rows)["content"])
 		frappe.db.set_value("Wiki Document", self.page, "content", "A colleague wrote this.")
-		self.assertIn("did not see a card", run("Auto")["content"])
+		self.assertIn("did not approve a card", run(card, answer)["content"])
 		self.assertEqual(self.content(), "A colleague wrote this.")
 
-		self.card("edit_wiki_page", args)
-		self.assertFalse(run()["is_error"])
+		frappe.db.set_value("Wiki Document", self.page, "content", "Staff get 12 days.")
+		self.assertFalse(run(card, answer)["is_error"])
 		self.assertEqual(self.content(), "Staff get 15 days.")
+
+	def test_a_change_is_refused_when_flows_log_cannot_be_read(self):
+		args = {"wiki_document": self.page, "content": "Staff get 15 days."}
+		with patch.object(FlowSession, "entries", side_effect=frappe.ValidationError("The server is down")):
+			result = self.call(self.manager, "edit_wiki_page", args, approval="Auto")
+		self.assertTrue(result["is_error"])
+		self.assertIn("12 days", self.content())
+
+	def test_an_approval_counts_for_one_call_of_one_agent(self):
+		def card(*ids: str, **row) -> dict:
+			return {"type": "approval_required", "calls": [{"id": id} for id in ids], **row}
+
+		def result(id: str) -> dict:
+			return {"type": "tool_result", "tool_call_id": id}
+
+		def approved(*rows: dict) -> list[str]:
+			return [call["id"] for call in flow.approved_calls(rows)]
+
+		answer, message = {"type": "run_started"}, {"type": "user_message"}
+		self.assertEqual(approved(card("a", "b"), answer), ["a"])
+		self.assertEqual(approved(card("a", "b"), answer, result("a")), ["b"])
+		self.assertEqual(approved(card("a"), answer, result("a")), [])
+		self.assertEqual(approved(card("a"), answer, result("a"), card("a"), answer), ["a"])
+		self.assertEqual(approved(card("a"), answer, message), [])
+		self.assertEqual(approved(card("a", subagent_id="child"), answer), [])
+		child = [card("a", subagent_id="child"), {**answer, "subagent_id": "child"}]
+		self.assertEqual(approved(*child), ["a"])
+		self.assertEqual(approved(*child, {**message, "subagent_id": "other"}), ["a"])
+		self.assertEqual(approved(*child, message), [])
+
+	def test_a_long_page_does_not_make_the_card_late(self):
+		rows = [text for number in range(500) for text in (f"row {number}", "")]
+		frappe.db.set_value("Wiki Document", self.page, "content", "\n".join(rows))
+		rows[0], rows[-2] = "first", "last"
+		with patch.object(cards, "SequenceMatcher") as slow:
+			card = self.card("edit_wiki_page", {"wiki_document": self.page, "content": "\n".join(rows)})
+		slow.assert_not_called()
+		self.assertIn("\n\n- row 0\n- row 499\n+ first\n+ last\n\n", card)
 
 	def test_a_wrong_place_gets_no_card(self):
 		page = {"wiki_document": self.page}
@@ -634,7 +678,8 @@ class TestAskAboutSpot(FlowTestCase):
 		sent = new_session.return_value.chat.call_args.args[0]
 		self.assertTrue(sent.startswith("Close the code block"))
 		self.assertIn(self.spot["id"], sent)
-		self.assertIn(f"({self.document})", sent)
+		self.assertIn(f"Document: {self.document}", sent)
+		self.assertNotIn("Flow Handbook", sent)
 
 	def test_an_empty_message_is_refused(self):
 		frappe.set_user(self.manager)
