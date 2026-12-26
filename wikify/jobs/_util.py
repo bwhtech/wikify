@@ -13,6 +13,7 @@ import frappe
 from frappe.realtime import get_doctype_room
 
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
+LOG_SEQ_TTL = 24 * 60 * 60
 
 
 class SupersededRunError(Exception):
@@ -85,6 +86,18 @@ def start_run() -> str:
 	return frappe.flags.wikify_run
 
 
+def next_log_seq(import_name: str) -> int:
+	key = frappe.cache.make_key(f"wikify_import_log_seq:{import_name}")
+	# EXPIRE is false when the counter is gone, so it starts again from the last saved line.
+	if not frappe.cache.expire(key, LOG_SEQ_TTL):
+		last = frappe.db.get_value(
+			"Import Log Entry", {"import": import_name}, "idx_seq", order_by="idx_seq desc"
+		)
+		# nosemgrep
+		frappe.cache.set(key, -1 if last is None else last, nx=True, ex=LOG_SEQ_TTL)
+	return frappe.cache.incr(key)
+
+
 def log(
 	import_name: str,
 	level: str,
@@ -100,7 +113,7 @@ def log(
 		meta["run"] = frappe.flags.wikify_run
 	if frappe.flags.wikify_chat:
 		meta["chat"] = frappe.flags.wikify_chat
-	seq = frappe.db.count("Import Log Entry", {"import": import_name})
+	seq = next_log_seq(import_name)
 	entry = frappe.get_doc(
 		{
 			"doctype": "Import Log Entry",
