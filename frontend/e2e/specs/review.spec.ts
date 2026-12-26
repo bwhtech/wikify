@@ -287,6 +287,84 @@ test.describe("review", () => {
 		},
 	);
 
+	test.describe("narrow", () => {
+		test.use({ viewport: { width: 390, height: 844 } });
+
+		test(
+			"R-12 at phone width Show PDF covers the wiki with the PDF at the spot's page and highlight, and Show wiki or Back returns to the same place",
+			{ tag: ["@functional", "@review", "@mobile"] },
+			async ({ page, api }) => {
+				const target = (await leafPages(api)).at(-1);
+				const spot = await breakTable(api, target);
+				const issue = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
+				expect(issue.first_page).toBeGreaterThan(1);
+				// Only a spot about a table or a figure has a region, and not every parse leaves one.
+				await page.route("**/wikify.api.review.get_issue*", async (route) => {
+					const response = await route.fetch();
+					const body = await response.json();
+					body.data.regions = [{ label: "Table", box: [0.1, 0.8, 0.9, 0.95] }];
+					await route.fulfill({ response, json: body });
+				});
+				const sourcePageCalls: string[] = [];
+				page.on("request", (request) => {
+					if (decodeURIComponent(request.url()).includes("Source Page")) sourcePageCalls.push(request.url());
+				});
+
+				const pdf = page.getByRole("region", { name: "Source PDF" });
+				const article = page.locator("article");
+				const scrolled = () => article.evaluate((el) => el.scrollTop);
+				const pdfAt = (pageNo: number) => pdf.getByRole("button", { name: new RegExp(`^${pageNo} of \\d+$`) });
+
+				await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}&spot=${spot}`);
+				await expect(article.getByRole("heading", { level: 1 })).toHaveText(target.title);
+				await expect(page.getByRole("group", { name: "Selected spot" }).getByRole("heading")).toBeVisible();
+				await expect(page.locator(".wikify-change").first()).toBeVisible();
+				await article.evaluate((el) => (el.scrollTop = 120));
+				const place = await scrolled();
+				expect(place).toBeGreaterThan(0);
+				expect(sourcePageCalls).toHaveLength(0);
+
+				await page.getByRole("button", { name: "Show PDF" }).click();
+				await expect(pdfAt(issue.first_page)).toBeVisible();
+				await expect(pdf.getByTitle("Table", { exact: true })).toBeInViewport();
+				await pdf.getByRole("button", { name: "Previous page" }).click();
+				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
+				await expect(page).toHaveURL(new RegExp(`pdf=${issue.first_page - 1}`));
+
+				await pdf.getByRole("button", { name: "Show wiki" }).click();
+				await expect(pdf).toBeHidden();
+				await expect(page).not.toHaveURL(/pdf=/);
+				expect(await scrolled()).toBe(place);
+
+				await page.getByRole("button", { name: "Show PDF" }).click();
+				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
+				await page.goBack();
+				await expect(pdf).toBeHidden();
+				expect(await scrolled()).toBe(place);
+				expect(sourcePageCalls).toHaveLength(1);
+			},
+		);
+
+		test(
+			"R-13 the PDF stays open on its page when a tablet turns",
+			{ tag: ["@functional", "@review", "@mobile"] },
+			async ({ page }) => {
+				await page.setViewportSize({ width: 768, height: 1024 });
+				await page.goto(`/wikify/import/${run.import}/wiki?pdf=2`);
+				const pdf = page.getByRole("region", { name: "Source PDF" });
+				const separator = page.getByRole("separator", { name: "Resize wiki and PDF" });
+				await pdf.getByRole("button", { name: "Next page" }).click();
+				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
+				await expect(separator).toHaveCount(0);
+
+				await page.setViewportSize({ width: 1024, height: 768 });
+				await expect(separator).toBeVisible();
+				await expect(pdf).toHaveCount(1);
+				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
+			},
+		);
+	});
+
 	test(
 		"R-04 publish with a blocking spot open asks to publish anyway, then the queue is read-only",
 		{ tag: ["@functional", "@review", "@publish"] },

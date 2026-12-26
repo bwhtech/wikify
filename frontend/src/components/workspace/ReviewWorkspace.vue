@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import PdfPane from "@/components/PdfPane.vue";
 import ProcessingState from "@/components/workspace/ProcessingState.vue";
@@ -10,6 +10,7 @@ import { useIsNarrow } from "@/composables/useMediaQuery";
 import { useDragOffset } from "@/composables/useDragOffset";
 import { HOVER_DELAY, useFixPreview } from "@/composables/useFixPreview";
 import { usePaneSplit } from "@/composables/usePaneSplit";
+import { usePdfSheet } from "@/composables/usePdfSheet";
 import { useCurrentView } from "@/data/currentView";
 
 const props = defineProps({
@@ -25,7 +26,12 @@ const router = useRouter();
 const isNarrow = useIsNarrow();
 const split = usePaneSplit();
 const { wikiWidth, pdfOpen } = split;
-const showPdf = computed(() => pdfOpen.value && !isNarrow.value && props.imp?.source_document);
+const hasPdf = computed(() => Boolean(props.imp?.source_document));
+const showPdf = computed(
+	() => hasPdf.value && (isNarrow.value ? Boolean(route.query.pdf) : pdfOpen.value)
+);
+const sideBySide = computed(() => showPdf.value && !isNarrow.value);
+const sheetOpen = computed(() => showPdf.value && isNarrow.value);
 
 const status = computed(() => props.imp?.status);
 const issues = computed(() => sortIssues(props.review.data?.issues || []));
@@ -38,6 +44,7 @@ const showTray = computed(() => inReview.value && props.review.data);
 const spotId = computed(() => route.query.spot || null);
 const pdfPage = ref(1);
 const pdfPane = ref(null);
+const sheet = usePdfSheet(sheetOpen, pdfPage);
 const regions = ref([]);
 const hoverId = ref(null);
 const peekPage = ref(null);
@@ -87,7 +94,7 @@ function selectSpot(id) {
 	const issue = issues.value.find((found) => found.id === id);
 	if (issue?.first_page) showPdfPage(issue.first_page);
 	const page = issue?.target.wiki_document || route.query.page;
-	router.replace({ query: { ...route.query, spot: id, page } });
+	router.replace({ query: { ...route.query, spot: id, page, pdf: undefined } });
 }
 
 function clearSpot() {
@@ -101,7 +108,7 @@ function clearSpot() {
 function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
 	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
-	if (issue.first_page) showPdfPage(issue.first_page);
+	if (issue.first_page && !sheetOpen.value) showPdfPage(issue.first_page);
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
 }
 
@@ -114,23 +121,54 @@ function selectPageSpot(pageNo) {
 
 // The open spot's page shows where the spot is, not where the page starts.
 function onSourcePage(page) {
+	if (sheetOpen.value) return;
 	const spot = spotId.value && issues.value.find((found) => found.id === spotId.value);
 	const pageNo =
 		spot?.first_page && spot.target.wiki_document === page.name
 			? spot.first_page
 			: page.page_start;
-	if (pageNo) showPdfPage(pageNo);
+	// A closed sheet has no place of its own to keep, so a page without a source opens it at the start.
+	if (pageNo || isNarrow.value) showPdfPage(pageNo || 1);
 }
 
 watch(
 	() => route.query.pdf,
 	(pageNo) => {
 		if (!pageNo) return;
-		split.setPdfOpen(true);
-		showPdfPage(Number(pageNo));
+		if (!isNarrow.value) split.setPdfOpen(true);
+		if (Number(pageNo) !== pdfPage.value) showPdfPage(Number(pageNo));
 	},
 	{ immediate: true }
 );
+watch(isNarrow, (narrow) => {
+	if (!narrow && route.query.pdf) split.setPdfOpen(true);
+});
+
+// A closed sheet stays mounted, so going back and forth to compare does not load the PDF again.
+const keepPdf = ref(false);
+watch(
+	[showPdf, isNarrow],
+	([shown, narrow]) => (keepPdf.value = shown || (narrow && keepPdf.value)),
+	{ immediate: true }
+);
+
+let openedFrom = null;
+watch(sheetOpen, async (open) => {
+	if (open) openedFrom = document.activeElement;
+	await nextTick();
+	const target = open ? pdfPane.value?.$el : openedFrom;
+	target?.focus({ preventScroll: true });
+});
+
+function openPdf() {
+	if (isNarrow.value) sheet.open();
+	else split.setPdfOpen(true);
+}
+
+function closePdf() {
+	if (!isNarrow.value) split.setPdfOpen(false);
+	if (route.query.pdf) sheet.close();
+}
 
 function showPdfPage(pageNo) {
 	pdfPage.value = pageNo;
@@ -161,12 +199,13 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 </script>
 
 <template>
-	<div ref="workspace" class="flex min-h-0 flex-1">
+	<div ref="workspace" class="relative flex min-h-0 flex-1">
 		<div
 			ref="stage"
 			class="relative min-h-0 min-w-0"
-			:class="showPdf ? 'shrink-0' : 'flex-1'"
-			:style="showPdf ? { width: `${wikiWidth}%` } : undefined"
+			:class="sideBySide ? 'shrink-0' : 'flex-1'"
+			:style="sideBySide ? { width: `${wikiWidth}%` } : undefined"
+			:inert="sheetOpen"
 		>
 			<ProcessingState
 				v-if="status === 'Processing' || status === 'Failed'"
@@ -181,11 +220,12 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:wiki-space="imp?.wiki_space"
 				:title="imp?.import_title"
 				:issues="marked"
-				:pdf-open="Boolean(showPdf)"
+				:pdf-open="showPdf"
+				:has-pdf="hasPdf"
 				:preview="preview"
 				:peek="peekPage"
 				:bottom-space="trayHeight ? trayHeight + 48 : 0"
-				@show-pdf="split.setPdfOpen(true)"
+				@show-pdf="openPdf"
 				@source-page="onSourcePage"
 			/>
 			<div
@@ -222,8 +262,9 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				</div>
 			</div>
 		</div>
-		<template v-if="showPdf">
+		<template v-if="keepPdf">
 			<div
+				v-if="sideBySide"
 				class="w-[5px] shrink-0 cursor-col-resize border-x border-outline-gray-1 bg-surface-base hover:bg-surface-gray-3 focus-visible:bg-surface-gray-4 focus-visible:outline-none"
 				role="separator"
 				tabindex="0"
@@ -237,15 +278,18 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				@dblclick="split.reset"
 			/>
 			<PdfPane
+				v-show="showPdf"
 				ref="pdfPane"
 				v-model:page="pdfPage"
-				class="flex-1"
-				collapsible
+				:class="isNarrow ? 'absolute inset-0 z-20 focus:outline-none' : 'flex-1'"
+				:tabindex="isNarrow ? -1 : undefined"
+				:sheet="isNarrow"
 				:source-document="imp.source_document"
 				:pdf="imp.pdf"
 				:flagged="flagged"
 				:regions="regions"
-				@collapse="split.setPdfOpen(false)"
+				@collapse="closePdf"
+				@keydown.esc="sheetOpen && closePdf()"
 				@flag="selectPageSpot"
 			/>
 		</template>

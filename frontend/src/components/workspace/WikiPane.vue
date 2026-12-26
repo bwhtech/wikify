@@ -27,6 +27,7 @@ const props = defineProps({
 	// Open review spots; a page holding one gets a dot in the tree.
 	issues: { type: Array, default: () => [] },
 	pdfOpen: { type: Boolean, default: true },
+	hasPdf: { type: Boolean, default: false },
 	// Room to leave under the article for the floating tray, in pixels.
 	bottomSpace: { type: Number, default: 0 },
 	// A fix shown on its page before it is applied: { wiki_document, title, html } from preview_fix.
@@ -190,7 +191,7 @@ const selected = computed(
 );
 useCurrentView(() => ({ wiki_page: selected.value }));
 function select(name) {
-	router.replace({ query: { ...route.query, page: name } });
+	router.replace({ query: { ...route.query, page: name, pdf: undefined } });
 }
 function back() {
 	const query = { ...route.query };
@@ -300,8 +301,8 @@ watch(
 	}
 );
 
-// The top row of the article holds Show PDF while the PDF is closed, and the way back to
-// the page list on a narrow screen.
+// The top row of the article holds Show PDF while the PDF is closed, and on a narrow screen
+// also the way back to the page list.
 const articleBar = computed(() => (isNarrow.value ? Boolean(selected.value) : !props.pdfOpen));
 
 const pageRange = computed(() => {
@@ -450,6 +451,14 @@ function readTreeOpen() {
 						:tooltip="`Hide tree (${treeShortcut})`"
 						@click="treeOpen = false"
 					/>
+					<Button
+						v-else-if="hasPdf"
+						variant="ghost"
+						size="sm"
+						icon-left="lucide-file-text"
+						label="Show PDF"
+						@click="emit('show-pdf')"
+					/>
 				</div>
 				<div ref="nav" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-10">
 					<div v-if="treeLoading" class="flex justify-center py-10">
@@ -553,11 +562,11 @@ function readTreeOpen() {
 						@click="back"
 					/>
 					<Button
-						v-else
+						v-if="!isNarrow || hasPdf"
 						class="ml-auto"
 						variant="ghost"
 						size="sm"
-						icon-left="lucide-panel-right-open"
+						:icon-left="isNarrow ? 'lucide-file-text' : 'lucide-panel-right-open'"
 						label="Show PDF"
 						@click="emit('show-pdf')"
 					/>
