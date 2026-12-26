@@ -108,7 +108,7 @@ function clearSpot() {
 function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
 	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
-	if (issue.first_page && !sheetOpen.value) showPdfPage(issue.first_page);
+	if (issue.first_page && !route.query.pdf) showPdfPage(issue.first_page);
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
 }
 
@@ -119,9 +119,10 @@ function selectPageSpot(pageNo) {
 	if (issue) selectSpot(issue.id);
 }
 
-// The open spot's page shows where the spot is, not where the page starts.
+// The open spot's page shows where the spot is, not where the page starts. A page asked for with
+// ?pdf= wins until the user picks a wiki page or a spot, which drops it.
 function onSourcePage(page) {
-	if (sheetOpen.value) return;
+	if (route.query.pdf) return;
 	const spot = spotId.value && issues.value.find((found) => found.id === spotId.value);
 	const pageNo =
 		spot?.first_page && spot.target.wiki_document === page.name
