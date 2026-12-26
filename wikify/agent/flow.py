@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 from functools import partial
 
 import frappe
@@ -24,6 +25,7 @@ CHANGE_EVENT = "wikify_agent_mutation"
 VIEW_EVENT = "wikify_current_view"
 VIEW_TIMEOUT = 20
 CARD_LIFETIME = 24 * 60 * 60
+FLOW_WAIT = 120
 
 
 def agents() -> list[Agent]:
@@ -116,13 +118,21 @@ def as_flow_tool(tool: registry.Tool) -> Tool:
 
 
 def show_card(tool: registry.Tool, call: dict) -> str:
+	started = time.monotonic()
 	try:
 		card = tool.card(call)
 	except Exception:
 		# Flow would replace a card that fails with one that its Auto mode can approve.
 		return json.dumps(call, indent=2, default=str)
-	frappe.cache.set_value(shown_card_key(tool, call), card, expires_in_sec=CARD_LIFETIME)
+	if reaches_flow_in_time(time.monotonic() - started):
+		frappe.cache.set_value(shown_card_key(tool, call), card, expires_in_sec=CARD_LIFETIME)
 	return card
+
+
+def reaches_flow_in_time(seconds: float) -> bool:
+	"""Flow replaces a late card with its own, which its Auto mode can approve for the user. A
+	quarter of its wait, because `asks` builds the card too and the server can be busy."""
+	return seconds < (frappe.conf.flow_callback_timeout or FLOW_WAIT) / 4
 
 
 def assert_approved(tool: registry.Tool, args: dict, session: str) -> None:

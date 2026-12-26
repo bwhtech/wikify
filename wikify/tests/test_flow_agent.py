@@ -399,6 +399,24 @@ class TestCards(ToolTestCase):
 		self.assertFalse(run()["is_error"])
 		self.assertEqual(self.content(), "Staff get 15 days.")
 
+	def test_a_card_that_comes_too_late_for_flow_does_not_count(self):
+		args = {"wiki_document": self.page, "content": "Staff get 15 days."}
+		with patch.object(flow, "time") as clock:
+			clock.monotonic.side_effect = [0, flow.FLOW_WAIT / 4]
+			self.card("edit_wiki_page", args)
+		result = self.call(self.manager, "edit_wiki_page", args, approval="Auto")
+		self.assertIn("did not see a card", result["content"])
+		self.assertIn("12 days", self.content())
+
+	def test_a_long_page_does_not_make_the_card_late(self):
+		rows = [text for number in range(500) for text in (f"row {number}", "")]
+		frappe.db.set_value("Wiki Document", self.page, "content", "\n".join(rows))
+		rows[0], rows[-2] = "first", "last"
+		with patch.object(cards, "SequenceMatcher") as slow:
+			card = self.card("edit_wiki_page", {"wiki_document": self.page, "content": "\n".join(rows)})
+		slow.assert_not_called()
+		self.assertIn("\n\n- row 0\n- row 499\n+ first\n+ last\n\n", card)
+
 	def test_a_wrong_place_gets_no_card(self):
 		page = {"wiki_document": self.page}
 		for args in (page, {**page, "new_parent": self.top(), "index": "first"}):
@@ -634,7 +652,8 @@ class TestAskAboutSpot(FlowTestCase):
 		sent = new_session.return_value.chat.call_args.args[0]
 		self.assertTrue(sent.startswith("Close the code block"))
 		self.assertIn(self.spot["id"], sent)
-		self.assertIn(f"({self.document})", sent)
+		self.assertIn(f"Document: {self.document}", sent)
+		self.assertNotIn("Flow Handbook", sent)
 
 	def test_an_empty_message_is_refused(self):
 		frappe.set_user(self.manager)
