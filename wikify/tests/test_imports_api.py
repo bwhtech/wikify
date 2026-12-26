@@ -4,16 +4,23 @@ import json
 from unittest.mock import patch
 
 import frappe
+from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
 
+from wikify import source_pdf
 from wikify.api import imports as imports_api
 from wikify.categories import PROJECT, get_values, set_values
 from wikify.jobs._util import import_job_id
-from wikify.tests._projects import make_file
+from wikify.roles import WIKIFY_MANAGER
+from wikify.tests._projects import make_file, make_pdf, make_role_user
 
 
 def _files(n: int) -> list[dict]:
 	return [{"file_url": make_file(f"doc{i}.pdf"), "title": f"Doc {i}"} for i in range(n)]
+
+
+def upload_text(file_name: str) -> Document:
+	return frappe.new_doc("File", file_name=file_name, content="Not a PDF", is_private=1).insert()
 
 
 class TestImportsApi(IntegrationTestCase):
@@ -165,9 +172,83 @@ class TestImportsApi(IntegrationTestCase):
 		frappe.set_user(outsider.name)
 		try:
 			with self.assertRaises(frappe.PermissionError):
-				imports_api.assert_readable_file(file_url)
+				source_pdf.assert_importable(file_url)
 		finally:
 			frappe.set_user("Administrator")
+
+	def test_only_a_private_pdf_can_be_imported(self):
+		public_pdf = frappe.get_doc("File", {"file_url": make_file("public.pdf")})
+		public_pdf.is_private = 0
+		public_pdf.save()
+		text = upload_text("notes.txt")
+		renamed = upload_text("renamed.txt")
+		renamed.file_name = "renamed.pdf"
+		renamed.save()
+
+		for file, reason in (
+			(public_pdf, "is a public file"),
+			(text, "is not a PDF"),
+			(renamed, "is not a PDF"),
+		):
+			values = {"import_title": "Refused", "project": self.project.name, "pdf": file.file_url}
+			with self.subTest(file=file.file_name), patch.object(frappe, "enqueue") as enqueue:
+				with self.assertRaisesRegex(frappe.ValidationError, reason):
+					imports_api.start_import(file.file_url, "Refused", self.project.name)
+				with self.assertRaisesRegex(frappe.ValidationError, reason):
+					frappe.get_doc({"doctype": "Wikify Import", **values}).insert()
+				enqueue.assert_not_called()
+
+	def test_a_url_that_differs_only_in_case_is_another_file(self):
+		theirs, own = self.make_files_that_differ_in_case()
+		with patch.object(frappe, "enqueue"):
+			with self.assertRaises(frappe.PermissionError):
+				imports_api.start_import(theirs.file_url, "Theirs", self.project.name)
+			name = imports_api.start_import(own.file_url, "Own", self.project.name)
+		self.assertEqual(source_pdf.find_import_file(name).get_full_path(), own.get_full_path())
+
+	def make_files_that_differ_in_case(self) -> tuple[Document, Document]:
+		"""The other user's File is the newer one, so a plain lookup by URL finds it first."""
+		stem = frappe.generate_hash(length=6)
+		files = []
+		self.addCleanup(frappe.set_user, "Administrator")
+		for user, file_name, creation in (
+			("wikify-user", f"Report-{stem}.pdf", "2026-01-02"),
+			("wikify-manager", f"report-{stem}.pdf", "2026-01-01"),
+		):
+			frappe.set_user(make_role_user(user, WIKIFY_MANAGER))
+			content = make_pdf(f"{user} {stem}")
+			file = frappe.new_doc("File", file_name=file_name, content=content, is_private=1).insert()
+			file.db_set("creation", creation, update_modified=False)
+			files.append(file)
+			frappe.set_user("Administrator")
+		frappe.set_user(files[1].owner)
+		return tuple(files)
+
+	def test_two_imports_of_one_upload_each_keep_their_file(self):
+		file_url = make_file("shared.pdf")
+		with patch.object(frappe, "enqueue"):
+			first, second = imports_api.start_imports([{"file_url": file_url}] * 2, self.project.name)
+		frappe.db.set_value("Wikify Import", first, "status", "Failed")
+		frappe.delete_doc("Wikify Import", first)
+		file = source_pdf.find_import_file(second)
+		self.assertEqual((file.attached_to_name, file.file_url), (second, file_url))
+		self.assertTrue(source_pdf.is_pdf(file))
+
+	def test_an_import_does_not_take_a_later_file_at_the_same_url(self):
+		frappe.set_user(make_role_user("wikify-manager", WIKIFY_MANAGER))
+		self.addCleanup(frappe.set_user, "Administrator")
+		file_url = make_file("reused.pdf")
+		with patch.object(frappe, "enqueue"):
+			name = imports_api.start_import(file_url, "Reused", self.project.name)
+		file = source_pdf.find_import_file(name)
+		self.assertEqual((file.attached_to_name, file.file_url), (name, file_url))
+
+		# Older imports have no attached File.
+		frappe.db.set_value("File", file.name, {"attached_to_doctype": None, "attached_to_name": None})
+		self.assertEqual(source_pdf.find_import_file(name).name, file.name)
+
+		frappe.db.set_value("File", file.name, "owner", "Administrator")
+		self.assertIsNone(source_pdf.find_import_file(name))
 
 	def make_import(self, status: str) -> str:
 		source_document = (

@@ -43,15 +43,19 @@ def make_role_user(prefix: str, *roles: str) -> str:
 	return user.name
 
 
-def make_file(file_name: str, pages: int = 1) -> str:
+def make_pdf(text: str, pages: int = 1) -> bytes:
 	document = pymupdf.open()
 	for _ in range(pages):
-		document.new_page().insert_text((72, 90), file_name, fontsize=12)
+		document.new_page().insert_text((72, 90), text, fontsize=12)
+	return document.tobytes()
+
+
+def make_file(file_name: str, pages: int = 1) -> str:
 	uploaded = frappe.get_doc(
 		{
 			"doctype": "File",
 			"file_name": f"{frappe.generate_hash(length=6)}-{file_name}",
-			"content": document.tobytes(),
+			"content": make_pdf(file_name, pages),
 			"is_private": 1,
 		}
 	).insert(ignore_permissions=True)
