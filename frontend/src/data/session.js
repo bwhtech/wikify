@@ -34,7 +34,7 @@ function readCookie(name) {
 	return cookies.get(name);
 }
 
-function getSessionUserFromCookie() {
+export function getSessionUserFromCookie() {
 	let user = readCookie("user_id");
 	if (user === "Guest") {
 		user = null;

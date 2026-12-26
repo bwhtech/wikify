@@ -14,7 +14,7 @@ dependencies = [
     "pymupdf4llm>=2.2,<3",       # baseline page -> markdown parse
     "lancedb>=0.42.1,<0.43",     # embedded vector + FTS store for retrieval (no server)
     "model2vec>=0.13.0,<0.14",   # static sentence embeddings (numpy-only; no torch)
-    "onnxruntime>=1.27,<2",      # cross-encoder rerank on CPU (no torch, no GPU); same range as Frappe
+    "onnxruntime>=1.27,<2",      # cross-encoder rerank on CPU (no torch, no GPU)
     "tokenizers>=0.23,<1",       # pair encoding for the cross-encoder
     "huggingface-hub>=2.7,<3",   # fetches + caches the reranker weights on first use
 ]

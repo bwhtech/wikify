@@ -29,6 +29,8 @@ jobs:
           python-version: '3.14'
           cache: pip
       - uses: pre-commit/action@v3.0.1
+        env:
+          SKIP: gitleaks # It scans staged changes only. The Secret Scan job covers CI.
 
       - name: Download Semgrep rules
         run: git clone --depth 1 https://github.com/frappe/semgrep-rules.git frappe-semgrep-rules
