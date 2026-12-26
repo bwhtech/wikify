@@ -75,7 +75,7 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 	if len(files) > MAX_BATCH:
 		frappe.throw(f"Import at most {MAX_BATCH} PDFs at a time (got {len(files)}).")
 
-	if any(not f.get("file_url") for f in files):
+	if any(not f.get("file_url") or not isinstance(f["file_url"], str) for f in files):
 		frappe.throw(_("Every file needs a file_url."))
 
 	for uploaded_file in files:

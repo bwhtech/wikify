@@ -126,12 +126,11 @@ class TestImportsApi(IntegrationTestCase):
 		self.assertEqual(enqueue.call_count, 1)
 
 	def test_file_without_a_url_is_rejected(self):
+		ok = {"file_url": make_file("ok.pdf"), "title": "Ok"}
 		with patch.object(frappe, "enqueue") as enqueue:
-			with self.assertRaises(frappe.ValidationError):
-				imports_api.start_imports(
-					[{"file_url": make_file("ok.pdf"), "title": "Ok"}, {"title": "No URL"}],
-					project=self.project.name,
-				)
+			for bad in ({"title": "No URL"}, {"file_url": ["like", "%"], "title": "A filter"}):
+				with self.assertRaisesRegex(frappe.ValidationError, "Every file needs a file_url"):
+					imports_api.start_imports([ok, bad], project=self.project.name)
 			enqueue.assert_not_called()
 		self.assertEqual(frappe.db.count("Wikify Import", {"project": self.project.name}), 0)
 

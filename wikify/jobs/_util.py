@@ -15,6 +15,10 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 
 IMPORT_JOB_TIMEOUT = 6 * 60 * 60
 LOG_SEQ_TTL = 24 * 60 * 60
+# A script, because a counter that is lost between two commands would restart at 1.
+NEXT_IF_COUNTING = """
+if redis.call("EXPIRE", KEYS[1], ARGV[1]) == 1 then return redis.call("INCR", KEYS[1]) end
+"""
 
 
 class SupersededRunError(Exception):
@@ -88,17 +92,23 @@ def start_run() -> str:
 
 
 def next_log_seq(import_name: str) -> int:
-	last = frappe.db.get_value(
-		"Import Log Entry", {"import": import_name}, "idx_seq", order_by="idx_seq desc"
-	)
-	last = -1 if last is None else last
 	key = frappe.cache.make_key(f"wikify_import_log_seq:{import_name}")
 	try:
-		# One transaction, so a cleared cache cannot restart the counter below the saved lines.
+		seq = frappe.cache.eval(NEXT_IF_COUNTING, 1, key, LOG_SEQ_TTL)
+		if seq is not None:
+			return seq
+		last = last_log_seq(import_name)
 		with frappe.cache.pipeline(transaction=True) as pipe:
 			return pipe.set(key, last, nx=True).expire(key, LOG_SEQ_TTL).incr(key).execute()[-1]
 	except RedisConnectionError:
-		return last + 1
+		return last_log_seq(import_name) + 1
+
+
+def last_log_seq(import_name: str) -> int:
+	last = frappe.db.get_value(
+		"Import Log Entry", {"import": import_name}, "idx_seq", order_by="idx_seq desc"
+	)
+	return -1 if last is None else last
 
 
 def log(
