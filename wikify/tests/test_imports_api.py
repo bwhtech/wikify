@@ -11,6 +11,7 @@ from wikify import source_pdf
 from wikify.api import imports as imports_api
 from wikify.categories import PROJECT, get_values, set_values
 from wikify.jobs._util import import_job_id
+from wikify.patches.v1_9 import attach_import_pdfs
 from wikify.roles import WIKIFY_MANAGER
 from wikify.tests._projects import make_file, make_pdf, make_role_user
 
@@ -243,12 +244,30 @@ class TestImportsApi(IntegrationTestCase):
 		file = source_pdf.find_import_file(name)
 		self.assertEqual((file.attached_to_name, file.file_url), (name, file_url))
 
-		# Older imports have no attached File.
-		frappe.db.set_value("File", file.name, {"attached_to_doctype": None, "attached_to_name": None})
-		self.assertEqual(source_pdf.find_import_file(name).name, file.name)
-
-		frappe.db.set_value("File", file.name, "owner", "Administrator")
+		# The owner of the import can read the later file, and it must still not be used.
+		file.delete()
+		later = frappe.get_doc("File", {"file_url": make_file("later.pdf")})
+		later.db_set("file_url", file_url)
+		self.assertEqual(source_pdf.find_readable_file(file_url).name, later.name)
 		self.assertIsNone(source_pdf.find_import_file(name))
+
+	def test_the_patch_attaches_the_pdf_of_an_older_import(self):
+		with patch.object(frappe, "enqueue"):
+			name = imports_api.start_import(make_file("older.pdf"), "Older", self.project.name)
+		file = source_pdf.find_import_file(name)
+		file.db_set({"attached_to_doctype": None, "attached_to_name": None, "attached_to_field": None})
+		self.assertIsNone(source_pdf.find_import_file(name))
+		for _run in range(2):
+			attach_import_pdfs.execute()
+			self.assertEqual(source_pdf.find_import_file(name).name, file.name)
+
+	def test_a_pdf_attached_in_desk_is_not_copied(self):
+		file_url = make_file("desk.pdf")
+		upload = frappe.get_doc("File", {"file_url": file_url})
+		upload.db_set({"attached_to_doctype": "Wikify Import", "attached_to_name": "new-wikify-import-abc"})
+		with patch.object(frappe, "enqueue"):
+			name = imports_api.start_import(file_url, "Desk", self.project.name)
+		self.assertEqual(source_pdf.find_import_file(name).name, upload.name)
 
 	def make_import(self, status: str) -> str:
 		source_document = (

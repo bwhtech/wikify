@@ -33,7 +33,7 @@ def attach_to_import(import_name: str) -> None:
 	file = find_readable_file(file_url, owner)
 	if not file:
 		return
-	if file.attached_to_name or file.owner != owner:
+	if belongs_to_a_document(file) or file.owner != owner:
 		file.create_attachment_copy("Wikify Import", import_name, "pdf", ignore_permissions=True)
 		return
 	file.db_set(
@@ -45,11 +45,17 @@ def attach_to_import(import_name: str) -> None:
 	)
 
 
+def belongs_to_a_document(file: File) -> bool:
+	if file.attached_to_doctype != "Wikify Import":
+		return bool(file.attached_to_name)
+	# A Desk upload is attached to the temporary name of the unsaved form.
+	return bool(frappe.db.exists("Wikify Import", file.attached_to_name))
+
+
 def find_import_file(import_name: str) -> File | None:
-	"""The File attached to the import. Older imports have none, so fall back to their owner's access."""
-	file_url, owner = frappe.db.get_value("Wikify Import", import_name, ["pdf", "owner"])
+	file_url = frappe.db.get_value("Wikify Import", import_name, "pdf")
 	attached = files_at(file_url, attached_to_doctype="Wikify Import", attached_to_name=import_name)
-	return frappe.get_doc("File", attached[0]) if attached else find_readable_file(file_url, owner)
+	return frappe.get_doc("File", attached[0]) if attached else None
 
 
 def find_readable_file(file_url: str, user: str | None = None) -> File | None:
@@ -62,7 +68,7 @@ def find_readable_file(file_url: str, user: str | None = None) -> File | None:
 def files_at(file_url: str, **filters) -> list[str]:
 	rows = frappe.get_all(
 		"File",
-		filters={"file_url": file_url, **filters},
+		filters={"file_url": file_url, "is_folder": 0, **filters},
 		fields=["name", "file_url"],
 		order_by="creation desc",
 	)
