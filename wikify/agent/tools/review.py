@@ -17,6 +17,7 @@ from wikify.jobs.review import fix_with
 LIST_LIMIT = 100
 RE_READ = "reparse"
 RETRY_VISION = "retry_vision"
+REPLACES_PAGE = {RE_READ, "use_candidate", "rebuild_from_pages"}
 PAID_FIX_DETAILS = {
 	RE_READ: "Reads the PDF page again and writes the new reading to the wiki page. Slow, costs money, and asks the user first.",
 	RETRY_VISION: "Reads every failed page again in the background. The wiki does not change. Costs money, and asks the user first.",
@@ -138,14 +139,18 @@ def _fix_card(tool_args: dict) -> str:
 	if fix["id"] == RE_READ:
 		return _(
 			"Read PDF page {0} again with the vision model and use the new reading on the wiki page {1}. "
-			"Takes 10 to 30 seconds and costs money. You can undo it from Done."
+			"Earlier edits to the page are lost. Takes 10 to 30 seconds and costs money. You can undo it "
+			"from Done."
 		).format(found["pages"][0], page)
+	before, after = queue.section_of(found).content, fix["make"]()
+	if after == before:
+		frappe.throw(_("This fix would not change the wiki page."))
 	return "\n\n".join(
 		[
 			_("Fix the review spot {0} on the wiki page {1}: {2}.").format(
 				cards.quote(found["title"]), page, fix["label"]
 			),
-			cards.diff(queue.section_of(found).content, fix["make"]()),
+			cards.diff(before, after),
 			_("You can undo it from Done."),
 		]
 	)
@@ -158,19 +163,25 @@ def _place(found: dict) -> str:
 
 
 def _auto_fix_card(tool_args: dict) -> str:
-	queue = _queue(tool_args)
 	_import(tool_args, "write")
+	queue = _queue(tool_args)
 	spots = queue.fixable()
 	if not spots:
 		frappe.throw(_("No open spot has a fix to run."))
 	fixes = [(_place(found), queue.recommended(found)) for found in spots]
 	paid = sum(fix["id"] in PAID_FIX_DETAILS for _page, fix in fixes)
 	cost = _("{0} of them use the vision model, which costs money.").format(paid) + " " if paid else ""
+	replaced = sum(fix["id"] in REPLACES_PAGE for _page, fix in fixes)
+	lost = (
+		_("{0} of them replace the whole page, so earlier edits to it are lost.").format(replaced) + " "
+		if replaced
+		else ""
+	)
 	return "\n\n".join(
 		[
 			_("Apply the suggested fix to {0} open spot(s):").format(len(spots)),
 			cards.bullets([f"{place}: {fix['label']}" for place, fix in fixes]),
-			cost + _("You can undo each change to the wiki from Done."),
+			cost + lost + _("You can undo each change to the wiki from Done."),
 		]
 	)
 

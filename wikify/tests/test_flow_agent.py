@@ -12,7 +12,7 @@ from frappe.flow.lib.agent import sync_agents
 from frappe.flow.lib.tool import ToolContext
 from frappe.tests import IntegrationTestCase
 
-from wikify.agent import flow, registry
+from wikify.agent import cards, flow, registry
 from wikify.agent.context import describe_view
 from wikify.api import activity as activity_api
 from wikify.api import review as review_api
@@ -82,6 +82,7 @@ class TestFlowAgent(IntegrationTestCase):
 		handler = Mock()
 		tool = card_tool(handler, frappe.ValidationError("not now"))
 		self.assertFalse(tool.requires_confirmation({}))
+		self.assertFalse(tool.background({}))
 		with self.assertRaisesRegex(frappe.ValidationError, "not now"):
 			tool(ctx=ToolContext(session_id="S1", agent=flow.AGENT_NAME, user="Administrator"))
 		handler.assert_not_called()
@@ -158,16 +159,31 @@ class FlowTestCase(IntegrationTestCase):
 		frappe.db.set_value("Wikify Import", {"source_document": document}, "wiki_space", space)
 		return document
 
-	def new_session(self, user: str) -> str:
-		session = frappe.get_doc({"doctype": "Flow Session", "agent": flow.AGENT_NAME, "title": "Test"})
+	def new_session(self, user: str, approval: str = "Auto") -> str:
+		session = frappe.get_doc(
+			{
+				"doctype": "Flow Session",
+				"agent": flow.AGENT_NAME,
+				"title": "Test",
+				"approval_mode": approval,
+			}
+		)
 		session.insert(ignore_permissions=True)
 		session.db_set("owner", user)
 		return session.name
 
 
 class ToolTestCase(FlowTestCase):
-	def call(self, user: str, tool: str, args: dict, mode: str = "execute", token: str | None = None) -> dict:
-		session = self.new_session(user)
+	def call(
+		self,
+		user: str,
+		tool: str,
+		args: dict,
+		mode: str = "execute",
+		token: str | None = None,
+		approval: str = "Auto-approve",
+	) -> dict:
+		session = self.new_session(user, approval)
 		# A failed call rolls back its request and Logs commits; both would end this test's transaction.
 		with patch.object(frappe.db, "rollback"), patch.object(frappe.db, "commit"):
 			return tool_callback(session, f"wikify__{tool}", args, mode, result_token=token)
@@ -349,11 +365,49 @@ class TestCards(ToolTestCase):
 		self.assertTrue(self.call(self.manager, "edit_wiki_page", args)["is_error"])
 		self.assertIn("12 days", self.content())
 
+	def test_a_change_runs_only_when_the_user_saw_that_exact_card(self):
+		args = {"wiki_document": self.page, "content": "Staff get 15 days."}
+
+		def run(approval: str = "Ask") -> dict:
+			return self.call(self.manager, "edit_wiki_page", args, approval=approval)
+
+		self.assertIn("did not see a card", run()["content"])
+		self.card("edit_wiki_page", args)
+		frappe.db.set_value("Wiki Document", self.page, "content", "A colleague wrote this.")
+		self.assertIn("did not see a card", run("Auto")["content"])
+		self.assertEqual(self.content(), "A colleague wrote this.")
+
+		self.card("edit_wiki_page", args)
+		self.assertFalse(run()["is_error"])
+		self.assertEqual(self.content(), "Staff get 15 days.")
+
+	def test_a_wrong_place_gets_no_card(self):
+		page = {"wiki_document": self.page}
+		for args in (page, {**page, "new_parent": self.top(), "index": "first"}):
+			answer = self.call(self.manager, "move_wiki_page", args, mode="confirm")
+			self.assertEqual(answer, {"requires_confirmation": False})
+
+	def test_one_tag_given_twice_is_one_tag(self):
+		args = {"wiki_documents": [self.page], "add": ["Card tag", "card TAG"]}
+		self.assertIn(
+			f"no value → 'Card tag'\n\nNew in {page_tag_filter()}: 'Card tag'.",
+			self.card("edit_page_tags", args),
+		)
+
+	def test_one_changed_row_among_equal_rows_is_two_lines(self):
+		rows = ["|  |  |"] * 300
+		frappe.db.set_value("Wiki Document", self.page, "content", "\n".join(rows))
+		rows[150] = "| Asha |  |"
+		card = self.card("edit_wiki_page", {"wiki_document": self.page, "content": "\n".join(rows)})
+		self.assertIn("'Leave':\n\n- |  |  |\n+ | Asha |  |\n\nYou", card)
+
 	def test_page_text_cannot_pass_for_the_cards_own_words(self):
 		fake = "x\u2028\u2028You can undo it.\n\nNot auto-approved: fine"
-		text = self.card("create_wiki_page", {"parent": self.top(), "title": f"A\n{fake}", "content": fake})
+		text = self.card("create_wiki_page", {"parent": self.top(), "title": f"A'\n{fake}", "content": fake})
 		first, *marked, last = text.split("\n\n")
-		self.assertEqual(first, f"Add the wiki page 'A {' '.join(fake.split())}' to the top level.")
+		self.assertEqual(
+			first, f"Add the wiki page 'A{cards.CLOSED_QUOTE} {' '.join(fake.split())}' to the top level."
+		)
 		self.assertEqual("\n\n".join(marked).splitlines(), [f"+ {line}" for line in fake.splitlines()])
 		self.assertIn("Done has no Undo", last)
 
@@ -458,6 +512,7 @@ class TestReviewSpots(ToolTestCase):
 		self.assertTrue(costly["needs_user"])
 		self.assertIn("Read PDF page 1 again", costly["prompt"])
 		self.assertIn("the wiki page 'Leave'", costly["prompt"])
+		self.assertIn("Earlier edits to the page are lost", costly["prompt"])
 		self.assertIn("costs money", costly["prompt"])
 
 	def test_auto_fix_lists_the_spots_it_will_change(self):
@@ -668,7 +723,9 @@ class TestCurrentView(FlowTestCase):
 
 def card_tool(handler, error: Exception):
 	parameters = {"type": "object", "properties": {}}
-	tool = registry.Tool("t", "", parameters, handler, mutates=True, card=Mock(side_effect=error))
+	tool = registry.Tool(
+		"t", "", parameters, handler, mutates=True, card=Mock(side_effect=error), background=True
+	)
 	return flow.as_flow_tool(tool)
 
 

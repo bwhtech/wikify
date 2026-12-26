@@ -41,7 +41,7 @@ export async function finishTurn(
 	prompt: string,
 	timeout: number,
 ): Promise<Row> {
-	const approve = page.getByRole("button", { name: "Approve", exact: true });
+	const approve = page.getByRole("button", { name: "Approve", exact: true }).first();
 	const deadline = Date.now() + timeout;
 	let run = await waitForTurn(api, prompt, timeout);
 	while (run.status === "Paused" && Date.now() < deadline) {

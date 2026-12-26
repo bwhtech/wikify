@@ -8,10 +8,12 @@ from difflib import SequenceMatcher
 from frappe import _
 
 CONTEXT = 40
+CLOSED_QUOTE = "\N{RIGHT SINGLE QUOTATION MARK}"
 
 
 def quote(text: str) -> str:
-	return f"'{' '.join(str(text or '').split())}'"
+	inner = " ".join(str(text or "").split()).replace("'", CLOSED_QUOTE)
+	return f"'{inner}'"
 
 
 def quote_all(texts: list[str]) -> str:
@@ -28,9 +30,10 @@ def marked(mark: str, text: str) -> list[str]:
 
 def diff(before: str, after: str) -> str:
 	"""Every line that goes (-) and comes (+). Lines that stay are left out."""
-	old, new = before.splitlines(), after.splitlines()
+	old, new = _without_shared_ends(before.splitlines(), after.splitlines())
 	lines = []
-	for kind, old_from, old_to, new_from, new_to in SequenceMatcher(None, old, new).get_opcodes():
+	matcher = SequenceMatcher(None, old, new, autojunk=False)
+	for kind, old_from, old_to, new_from, new_to in matcher.get_opcodes():
 		if kind == "equal":
 			continue
 		removed, added = old[old_from:old_to], new[new_from:new_to]
@@ -41,11 +44,23 @@ def diff(before: str, after: str) -> str:
 	return "\n".join(lines) or _("Only line breaks change.")
 
 
-def _near_change(old: str, new: str) -> tuple[str, str]:
-	"""Both lines without the far text they share, because a paragraph is often one long line."""
+def _without_shared_ends(old: list[str], new: list[str]) -> tuple[list[str], list[str]]:
+	"""SequenceMatcher pairs the wrong lines when many are equal, such as the empty rows of a form."""
+	start, end = _shared_ends(old, new)
+	return old[start : len(old) - end], new[start : len(new) - end]
+
+
+def _shared_ends(old: str | list[str], new: str | list[str]) -> tuple[int, int]:
+	"""How many characters or lines both have in common at the start, and at the end."""
 	shortest = min(len(old), len(new))
 	start = next((i for i in range(shortest) if old[i] != new[i]), shortest)
 	end = next((i for i in range(shortest - start) if old[-1 - i] != new[-1 - i]), shortest - start)
+	return start, end
+
+
+def _near_change(old: str, new: str) -> tuple[str, str]:
+	"""Both lines without the far text they share, because a paragraph is often one long line."""
+	start, end = _shared_ends(old, new)
 	head, tail = max(start - CONTEXT, 0), max(end - CONTEXT, 0)
 
 	def cut(line: str) -> str:

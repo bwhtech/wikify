@@ -99,8 +99,18 @@ class TestFilterTools(FilterToolTestCase):
 
 	def test_edit_refuses_one_value_while_a_document_has_two(self):
 		self.set_values(self.campus, ["North", "South"])
-		said = self.error("edit_filter", {"filter": self.campus, "allow_multiple": False})
-		self.assertIn("more than one", said)
+		args = {"filter": self.campus, "allow_multiple": False}
+		self.assertEqual(self.card("edit_filter", args), {"requires_confirmation": False})
+		self.assertIn("more than one", self.error("edit_filter", args))
+
+	def test_settings_that_would_not_be_saved_get_no_card(self):
+		label = f"Audience {self.suffix}"
+		for tool, args in (
+			("create_filter", {"label": label, "level": "Page", "set_on_project": True}),
+			("create_filter", {"label": label, "level": "Chapter"}),
+			("edit_filter", {"filter": self.campus, "new_label": self.department}),
+		):
+			self.assertEqual(self.card(tool, args), {"requires_confirmation": False})
 
 	def test_only_an_empty_filter_can_be_deleted(self):
 		args = {"filter": self.campus}

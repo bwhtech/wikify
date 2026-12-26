@@ -105,18 +105,18 @@ def _new_label(tool_args: dict, key: str) -> str:
 
 
 def _create_filter(tool_args: dict) -> str:
-	label = _new_filter_label(tool_args)
-	level = tool_args.get("level") or categories.DOCUMENT_LEVEL
-	name = categories_api.save_filter(values={**_settings_from(tool_args), "label": label, "level": level})
+	values = _new_filter(tool_args)
+	name = categories_api.save_filter(values=values)
 	created = _("Created the filter.") + "\n" + _saved_settings(name)
 	return f"{created}\n{_add_values(name, tool_args)}" if as_texts(tool_args.get("values")) else created
 
 
 def _create_filter_card(tool_args: dict) -> str:
-	holder = _("wiki pages") if tool_args.get("level") == categories.PAGE_LEVEL else _("documents")
+	filter_values = _new_filter(tool_args)
+	holder = _("wiki pages") if filter_values["level"] == categories.PAGE_LEVEL else _("documents")
 	values = as_texts(tool_args.get("values"))
 	lines = [
-		_("Create the filter {0} for {1}.").format(cards.quote(_new_filter_label(tool_args)), holder),
+		_("Create the filter {0} for {1}.").format(cards.quote(filter_values["label"]), holder),
 		_("Its values: {0}").format(cards.quote_all(values)) if values else "",
 		cards.bullets(
 			[f"{_setting(key)}: {_state(key, value)}" for key, value in _settings_from(tool_args).items()]
@@ -125,11 +125,26 @@ def _create_filter_card(tool_args: dict) -> str:
 	return "\n\n".join(line for line in lines if line)
 
 
-def _new_filter_label(tool_args: dict) -> str:
-	label = _new_label(tool_args, "label")
+def _new_filter(tool_args: dict) -> dict:
+	label, level = _new_label(tool_args, "label"), tool_args.get("level") or categories.DOCUMENT_LEVEL
+	if level not in (categories.DOCUMENT_LEVEL, categories.PAGE_LEVEL):
+		frappe.throw(
+			_("`level` must be {0} or {1}.").format(categories.DOCUMENT_LEVEL, categories.PAGE_LEVEL)
+		)
+	_assert_free(label)
+	settings = _settings_from(tool_args)
+	_assert_fits_level(settings, level)
+	return {**settings, "label": label, "level": level}
+
+
+def _assert_free(label: str) -> None:
 	if existing := frappe.db.get_value("Wikify Filter", label):
 		frappe.throw(_("The filter '{0}' already exists.").format(existing))
-	return label
+
+
+def _assert_fits_level(settings: dict, level: str) -> None:
+	if level == categories.PAGE_LEVEL and settings.get("set_on_project"):
+		frappe.throw(_("A filter for wiki pages cannot be set on a project."))
 
 
 def _setting(key: str) -> str:
@@ -159,10 +174,16 @@ def _edit_filter_card(tool_args: dict) -> str:
 def _filter_edit(tool_args: dict) -> tuple[str, dict]:
 	name = find_filter(tool_args.get("filter")).name
 	settings = _settings_from(tool_args)
+	doc = frappe.get_doc("Wikify Filter", name)
 	if tool_args.get("new_label"):
 		settings["label"] = _new_label(tool_args, "new_label")
+		if settings["label"].casefold() != name.casefold():
+			_assert_free(settings["label"])
 	if not settings:
 		frappe.throw(_("Provide at least one setting to change."))
+	_assert_fits_level(settings, doc.level)
+	if doc.allow_multiple and settings.get("allow_multiple") == 0:
+		doc.check_single_values()
 	return name, settings
 
 
@@ -299,7 +320,7 @@ def _delete_filter_card(tool_args: dict) -> str:
 
 def _with_usage(values: list[frappe._dict]) -> str:
 	counts = _counts()
-	return ", ".join(f"'{value.label}' ({_usage(value.name, counts)})" for value in values)
+	return ", ".join(f"{cards.quote(value.label)} ({_usage(value.name, counts)})" for value in values)
 
 
 def _parameters(required: list[str], **properties: dict) -> dict:

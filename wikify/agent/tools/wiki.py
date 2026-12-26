@@ -68,7 +68,7 @@ def import_of_page(wiki_document: str, or_top_level: bool = False):
 	holds the pages, so it is a place to put one but never a page to change."""
 	from wiki.api.wiki_space import _get_wiki_space_for_document
 
-	if not frappe.db.exists("Wiki Document", wiki_document):
+	if not (wiki_document and frappe.db.exists("Wiki Document", wiki_document)):
 		raise Refused(_("Wiki page {0} not found. Use the ids from read_wiki_tree.").format(wiki_document))
 	space = _get_wiki_space_for_document(wiki_document)
 	name = space and frappe.db.get_value("Wikify Import", {"wiki_space": space})
@@ -501,7 +501,11 @@ def _new_place(tool_args: dict) -> tuple:
 		pluck="name",
 	)
 	index = tool_args.get("index")
-	return imp, siblings, len(siblings) if index is None else max(0, min(int(index), len(siblings)))
+	try:
+		index = len(siblings) if index is None else max(0, min(int(index), len(siblings)))
+	except TypeError, ValueError:
+		raise Refused(_("`index` must be a number. 0 is the first place.")) from None
+	return imp, siblings, index
 
 
 def _create_wiki_page(tool_args: dict) -> str:
@@ -673,8 +677,8 @@ def _rename_card(tool_args: dict) -> str:
 
 
 def _move_card(tool_args: dict) -> str:
-	name, parent = tool_args["wiki_document"], tool_args["new_parent"]
 	_imp, _siblings, index = _new_place(tool_args)
+	name, parent = tool_args["wiki_document"], tool_args["new_parent"]
 	return _("Move the wiki page {0} from {1} to {2}, at position {3}. {4}").format(
 		_page(name),
 		_place(frappe.db.get_value("Wiki Document", name, "parent_wiki_document")),
@@ -705,11 +709,14 @@ def _bulk_edit_card(tool_args: dict) -> str:
 	found = _replace_in_pages(tool_args, dry_run=True)
 	any_case = "" if tool_args.get("case_sensitive", True) else " " + _("Capital letters do not matter.")
 	change = [*cards.marked("-", tool_args["find"]), *cards.marked("+", tool_args["replace"])]
+	what = (
+		_("Replace this text in {0} place(s) on {1} wiki page(s).{2}")
+		if tool_args["replace"]
+		else _("Remove this text in {0} place(s) on {1} wiki page(s).{2}")
+	)
 	return "\n\n".join(
 		[
-			_("Replace this text in {0} place(s) on {1} wiki page(s).{2}").format(
-				found["total_matches"], found["matched_pages"], any_case
-			),
+			what.format(found["total_matches"], found["matched_pages"], any_case),
 			"\n".join(change),
 			cards.bullets([f"{cards.quote(page['title'])}: {page['matches']}" for page in found["pages"]]),
 			_("You can undo each page from Done."),

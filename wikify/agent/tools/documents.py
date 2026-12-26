@@ -190,16 +190,15 @@ def _values_card(doctype: str, holders: dict[str, str], tool_args: dict) -> str:
 	labels = _value_labels(filter_name)
 	if not changed:
 		frappe.throw(_("Nothing changed: {0} already has these values there.").format(filter_name))
+
+	def change(name: str, values: list[str]) -> str:
+		now = before.get(name, {}).get(filter_name, [])
+		return f"{holders[name]}: {_shown(now, labels)} → {_shown(values, labels)}"
+
 	return "\n\n".join(
 		[
 			_("Change {0} in {1} place(s):").format(cards.quote(filter_name), len(changed)),
-			cards.bullets(
-				[
-					f"{holders[name]}: {_shown(before.get(name, {}).get(filter_name, []), labels)}"
-					f" → {_shown(values, labels)}"
-					for name, values in changed.items()
-				]
-			),
+			cards.bullets([change(name, values) for name, values in changed.items()]),
 			_("Done has no Undo for this."),
 		]
 	)

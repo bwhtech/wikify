@@ -117,22 +117,21 @@ def _resolve_tag_tokens(
 ) -> tuple[list[str], list[str], str | None]:
 	"""Resolve tag IDs or labels into `(category_names, labels, error)`. A dry run leaves out the
 	names of tags it would create."""
-	names: list[str] = []
-	labels: list[str] = []
+	resolved: dict[str, tuple[str | None, str]] = {}
 	can_manage = can_manage_wikify()
+
+	def add(name: str | None, label: str) -> None:
+		resolved.setdefault(categories.normalize(label), (name, label))
+
 	for token in tokens:
 		found = match_value(filter_name, token)
 		if found:
-			names.append(found.name)
-			labels.append(found.label)
-			continue
-		if create_missing and can_manage and dry_run:
-			labels.append(token)
+			add(found.name, found.label)
+		elif create_missing and can_manage and dry_run:
+			add(None, token)
 		elif create_missing and can_manage:
 			new_name, _created = categories.ensure_value(filter_name, token)
-			stored = frappe.db.get_value("Wikify Category", new_name, "label") or token
-			names.append(new_name)
-			labels.append(stored)
+			add(new_name, frappe.db.get_value("Wikify Category", new_name, "label") or token)
 		elif create_missing and not can_manage:
 			return (
 				[],
@@ -143,7 +142,8 @@ def _resolve_tag_tokens(
 			)
 		else:
 			return [], [], _("Tag '{0}' not found under {1}.").format(token, filter_name)
-	return names, labels, None
+	names = [name for name, _label in resolved.values() if name]
+	return names, [label for _name, label in resolved.values()], None
 
 
 def _format_tag_edit_summary(labels: dict[str, list[str]]) -> str:
