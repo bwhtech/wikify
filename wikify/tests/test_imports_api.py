@@ -60,6 +60,7 @@ class TestImportsApi(IntegrationTestCase):
 			self.assertEqual(call.kwargs["queue"], "long")
 			self.assertEqual(call.kwargs["import_name"], names[i])
 			self.assertEqual(call.kwargs["job_id"], import_job_id(names[i]))
+			self.assertTrue(call.kwargs["enqueue_after_commit"])
 
 	def test_import_count_tracks_the_batch(self):
 		with patch.object(frappe, "enqueue"):

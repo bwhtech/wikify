@@ -50,6 +50,8 @@ def _enqueue_parse(import_name: str) -> None:
 		timeout=IMPORT_JOB_TIMEOUT,
 		job_id=import_job_id(import_name),
 		import_name=import_name,
+		# A free worker starts within milliseconds, before the request has saved the import.
+		enqueue_after_commit=True,
 	)
 
 
@@ -93,7 +95,7 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 
 @frappe.whitelist(methods=["POST"])
 def retry(import_name: str) -> str:
-	imp = frappe.get_doc("Wikify Import", import_name)
+	imp = frappe.get_doc("Wikify Import", import_name, for_update=True)
 	imp.check_permission("write")
 	if imp.status != "Failed":
 		frappe.throw(_("Only a failed import can be retried."))
