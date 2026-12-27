@@ -15,6 +15,7 @@ from wikify.engine import llm, settings, spend
 from wikify.engine.loader.context import context_block
 from wikify.engine.loader.sectionizer import PREAMBLE_TITLE, Section, _section_number
 from wikify.engine.store import resolve_parent_indexes
+from wikify.errors import AiStoppedError
 
 FALLBACK_PAGE_NUMBER_DEPTH = 3
 FALLBACK_PAGE_TREE_DEPTH = 1
@@ -450,6 +451,8 @@ def ask_for_pages(
 		if isinstance(pages, str):
 			# The Claude CLI backend's open object schema returns the list JSON-encoded.
 			pages = json.loads(pages)
+	except AiStoppedError:
+		raise
 	except Exception:
 		frappe.log_error(title="Wikify page plan failed")
 		pages = None

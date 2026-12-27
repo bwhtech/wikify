@@ -8,6 +8,7 @@ import requests
 from frappe.tests import IntegrationTestCase
 
 from wikify.engine import llm, settings
+from wikify.errors import KeyRejectedError, reader_message
 
 
 def response(status, body=None, reason="Not Found"):
@@ -38,6 +39,25 @@ class TestChatCompletionErrors(IntegrationTestCase):
 		self.assertEqual(
 			self.call(response(502, reason="Bad Gateway")), "gone/model failed with 502: Bad Gateway"
 		)
+
+	def test_a_rejected_key_gives_readers_a_plain_message_without_the_key(self):
+		key = "sk-or-v1-secret"
+		answer = response(401, {"error": {"message": f"User not found for {key}.", "code": 401}})
+		with (
+			patch("wikify.engine.llm.settings.openrouter_key", return_value=key),
+			patch("wikify.engine.llm.claude_cli.is_enabled", return_value=False),
+			patch("wikify.engine.llm.requests.post", return_value=answer) as post,
+		):
+			try:
+				llm.chat_completion("some/model", [])
+			except KeyRejectedError as error:
+				shown, traceback = reader_message(error), frappe.get_traceback()
+		self.assertEqual(post.call_count, 1)
+		self.assertIn("rejected the OpenRouter key", shown)
+		self.assertIn("Wikify Settings", shown)
+		self.assertNotIn("User not found", shown)
+		self.assertIn("failed with 401: User not found", traceback)
+		self.assertNotIn(key, shown + traceback)
 
 
 class TestChatCompletionRetries(IntegrationTestCase):

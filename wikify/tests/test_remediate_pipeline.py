@@ -169,6 +169,23 @@ class TestRemediatePipeline(IntegrationTestCase):
 		self.assertTrue(page.remediation_adopted)
 		self.assertIn("vlm failed", page.remediation_notes or "")
 
+	def test_a_made_up_logo_is_left_out_of_the_page_and_of_the_version_offered_in_review(self):
+		sd, path = self._parse()
+		read = "| ![Acorn logo](logo.png) | Policy |\n| --- | --- |\n\n" + "Real text of the page. " * 5
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.clean_markdown", return_value=read),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=read),
+		):
+			remediate_pdf(sd, path, scope="all")
+		fields = ["canonical_markdown", "remediation_markdown"]
+		for page in frappe.get_all("Source Page", {"source_document": sd}, fields):
+			self.assertIn("| Acorn | Policy |", page.remediation_markdown)
+			for text in page.values():
+				self.assertNotIn("logo.png", text)
+				self.assertNotIn("| ![", text)
+
 	def test_retry_of_failed_pages_records_candidates_without_adopting(self):
 		sd, path = self._parse()
 		down = RuntimeError("Failed to resolve 'openrouter.ai'")

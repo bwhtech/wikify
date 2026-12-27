@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 from wikify.engine import config, llm, settings
 from wikify.engine.verify import deterministic as det
 from wikify.engine.verify.judge import judge_page
-from wikify.errors import note_failure
+from wikify.errors import AiStoppedError, note_failure
 
 
 @dataclass
@@ -41,6 +41,8 @@ def _run_judge(image_data_url: str, markdown: str, notes: list[str]) -> float | 
 	for _attempt in range(2):
 		try:
 			jr = judge_page(image_data_url, markdown)
+		except AiStoppedError:
+			raise
 		except Exception as e:
 			notes.append(f"judge failed: {note_failure(e)}")
 			return None

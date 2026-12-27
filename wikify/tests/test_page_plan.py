@@ -8,6 +8,7 @@ from frappe.tests import IntegrationTestCase
 from wikify.engine.loader import page_plan
 from wikify.engine.loader.page_plan import plan_pages
 from wikify.engine.loader.sectionizer import Section
+from wikify.errors import KeyRejectedError
 
 
 def _sec(path, page_start, page_end=None, markdown=None):
@@ -217,6 +218,13 @@ class TestLlmPagePlan(IntegrationTestCase):
 			pages = plan_pages(_outline(), use_llm=True)
 		self.assertEqual(_titles(pages), _titles(plan_pages(_outline())))
 		log_error.assert_called_once()
+
+	def test_a_rejected_key_stops_the_plan(self):
+		with (
+			patch.object(page_plan.llm, "chat_completion", side_effect=KeyRejectedError("rejected")),
+			self.assertRaises(KeyRejectedError),
+		):
+			plan_pages(_outline(), use_llm=True)
 
 	def test_large_outlines_are_sent_per_chapter(self):
 		replies = [_llm_reply({"pages": [2]}), _llm_reply({"pages": [10]})]

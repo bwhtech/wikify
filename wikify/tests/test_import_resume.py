@@ -13,8 +13,10 @@ from frappe.tests import IntegrationTestCase
 
 from wikify import categories, source_pdf
 from wikify.api import imports as imports_api
+from wikify.api.activity import get_activity
 from wikify.engine import llm, parse_pdf, remediate_pdf, spend, store
 from wikify.engine.parsers import pymupdf as baseline
+from wikify.errors import KeyRejectedError
 from wikify.jobs import parse as parse_job
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project
@@ -260,6 +262,94 @@ class TestImportResume(IntegrationTestCase):
 
 		self._track_space(imp_name)
 		self.assertTrue(all(page_methods()))
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
+
+	def _page_states(self, import_name: str) -> list[tuple]:
+		document = frappe.db.get_value("Wikify Import", import_name, "source_document")
+		fields = ["remediation_method", "canonical_source", "llm_cost"]
+		rows = frappe.get_all("Source Page", {"source_document": document}, fields, order_by="page_no")
+		return [tuple(row.values()) for row in rows]
+
+	def _run_with_answers(self, import_name: str, rejects) -> list[str]:
+		"""Run the job. The key is rejected from the first call that `rejects(label, calls)` picks."""
+		calls: list[str] = []
+		rejected = []
+
+		def answer(model, messages, label="", **kwargs):
+			calls.append(label)
+			if rejected or rejects(label, calls):
+				rejected.append(label)
+				raise KeyRejectedError("The AI service rejected the OpenRouter key.")
+			llm.record_metrics(label, model, 0, {"cost": 1})
+			reply = _fake_chat(model, messages, label, **kwargs)
+			if label != "judge":
+				reply["choices"][0]["message"]["content"] = _MERMAID
+			return reply
+
+		with (
+			patch("wikify.engine.settings.openrouter_key", return_value="test-key"),
+			patch("wikify.engine.llm.chat_completion", side_effect=answer),
+			patch.object(imports_api, "is_job_enqueued", return_value=False),
+			patch.object(frappe, "enqueue"),
+		):
+			if frappe.db.get_value("Wikify Import", import_name, "status") == "Failed":
+				imports_api.retry(import_name)
+			parse_job.run(import_name)
+		self._track_space(import_name)
+		return calls
+
+	def test_a_rejected_key_stops_the_import_and_retry_reads_the_pages(self):
+		use_test_spending(self)
+		imp_name = self._make_import("Rejected key")
+		calls = self._run_with_answers(imp_name, lambda label, _calls: label != "judge")
+		# One worker has at most two pages in flight, and a rejected page is not sent again for cleanup.
+		self.assertLessEqual(len(calls) - calls.count("judge"), 2)
+		status, error = frappe.db.get_value("Wikify Import", imp_name, ["status", "error"])
+		self.assertEqual(status, "Failed")
+		self.assertIn("rejected the OpenRouter key", error)
+		self.assertEqual([state[:2] for state in self._page_states(imp_name)], [("", "baseline")] * 3)
+
+		lines = frappe.get_all("Import Log Entry", {"import": imp_name}, ["level", "message"])
+		[line] = [line.message for line in lines if line.level == "error"]
+		self.assertIn("rejected the OpenRouter key", line)
+		with patch("wikify.api.activity.readable_chats", return_value=set()):
+			steps = get_activity(imp_name)["runs"][-1]["steps"]
+		[stopped] = [step for step in steps if step["status"] == "error"]
+		self.assertEqual(stopped["title"], "Could not improve the pages")
+		self.assertIn("rejected the OpenRouter key", stopped["error"])
+		self.assertTrue(stopped["retry"])
+
+		self._run_with_answers(imp_name, lambda _label, _calls: False)
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
+		self.assertTrue(all(method for method, _source, _cost in self._page_states(imp_name)))
+
+	def test_a_page_paid_for_before_the_key_is_rejected_is_not_paid_for_again(self):
+		for rejected_label in ("vlm_parse", "cleanup", "judge"):
+			with self.subTest(rejected_label):
+				use_test_spending(self)
+				imp_name = self._make_import(f"Rejected at {rejected_label}")
+				# The judge of the parse, then a paid read of page 1. The next call of this kind is rejected.
+				self._run_with_answers(
+					imp_name,
+					lambda label, calls: label == rejected_label
+					and calls.count("vlm_parse") > (rejected_label == "vlm_parse"),
+				)
+				self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "Failed")
+				paid = [state for state in self._page_states(imp_name) if state[0]]
+				self.assertTrue(paid)
+
+				self._run_with_answers(imp_name, lambda _label, _calls: False)
+				self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
+				self.assertEqual(self._page_states(imp_name)[: len(paid)], paid)
+
+	def test_a_key_rejected_while_the_pages_are_read_stops_there_and_retry_judges_the_page(self):
+		use_test_spending(self)
+		imp_name = self._make_import("Rejected judge")
+		self.assertEqual(self._run_with_answers(imp_name, lambda *_args: True), ["judge"])
+		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "Failed")
+		calls = self._run_with_answers(imp_name, lambda _label, _calls: False)
+		self.assertEqual(calls[0], "judge")
+		self.assertEqual(len(self._page_states(imp_name)), 3)
 		self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
 
 	def test_the_job_refuses_a_pdf_over_a_limit_with_a_plain_message(self):

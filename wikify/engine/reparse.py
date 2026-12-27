@@ -64,8 +64,7 @@ def reparse_page(
 	new_md = images.place_figures(new_md, figures, page_no)
 	page_image = store.get_page_image(page["name"]) or ""
 	new_md, diagram_notes = diagrams.remove_unverified_diagrams(new_md, page_image)
-	new_md = remediate.repair_broken_image_tags(new_md, page_image)
-	new_md = remediate.with_page_crop(new_md, page_image)
+	new_md = remediate.finish_images(new_md, page_image)
 	new_ps = score_page(page_no, new_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind)
 	notes = "; ".join([*new_ps.notes, *diagram_notes]) or None
 

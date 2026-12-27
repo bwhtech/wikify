@@ -41,6 +41,18 @@ _CAPTION_RE = re.compile(
 _SKIPPED_MARKUP_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)|<[^<>]*>|&#?\w+;")
 _FENCE_RE = re.compile(r"^[ \t]*```", re.MULTILINE)
 _UNHOSTED_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\((?!/files/|/private/files/)[^)]*\)")
+_CODE_OR_IMAGE_RE = re.compile(
+	r"(?P<code>^[ \t]*```.*?(?:^[ \t]*```|\Z)|`[^`\n]+`)"
+	r"|!\[(?P<alt>[^\]]*)\]\((?P<url>[^)]*)\)"
+	r"|(?P<html><img\b[^<>]*>)",
+	re.MULTILINE | re.DOTALL | re.IGNORECASE,
+)
+_HTML_ATTRIBUTE_RE = re.compile(r"""\b(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_LOGO_WORD_RE = re.compile(r"\s*\b(?:logo|emblem|icon)\s*$", re.IGNORECASE)
+_EMPTY_ALT_RE = re.compile(
+	r"(?:the\s+)?(?:company|organi[sz]ation|brand|header|image|img|picture|photo|figure|graphic)?\s*\d*",
+	re.IGNORECASE,
+)
 
 
 @dataclass
@@ -449,6 +461,28 @@ def unhosted_images_to_tokens(markdown: str) -> str:
 		return f"[[FIGURE {next(numbers)}{': ' + title if title else ''}]]"
 
 	return _UNHOSTED_IMAGE_RE.sub(to_token, markdown)
+
+
+def drop_unhosted_images(markdown: str) -> str:
+	"""Replace each image link that does not lead to a stored file, so one the model made up, with the
+	part of its alt text that tells the reader something the page does not say yet."""
+	printed = searchable(markdown)[0]
+
+	def swap(match: re.Match) -> str:
+		alt, url = match["alt"], match["url"]
+		if match["html"]:
+			attributes = {
+				name.lower(): double or single
+				for name, double, single in _HTML_ATTRIBUTE_RE.findall(match["html"])
+			}
+			alt, url = attributes.get("alt", ""), attributes.get("src", "")
+		if match["code"] or url.startswith(("/files/", "/private/files/")):
+			return match[0]
+		text = _LOGO_WORD_RE.sub("", " ".join(alt.split()))
+		return "" if _EMPTY_ALT_RE.fullmatch(text) or normalized(text) in printed else text
+
+	cleaned = _CODE_OR_IMAGE_RE.sub(swap, markdown)
+	return markdown if cleaned == markdown else re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
 
 def place_figures(markdown: str, figures: list[Figure], page_no: int) -> str:

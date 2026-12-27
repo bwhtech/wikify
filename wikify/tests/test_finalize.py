@@ -19,7 +19,8 @@ class TestFinalizePersistsFurnitureRemoval(IntegrationTestCase):
 	def _parse_with_furniture(self) -> tuple[str, str, list[dict]]:
 		path = Path(tempfile.mkdtemp()) / "sample.pdf"
 		_make_sample_pdf(str(path))
-		sd = parse_pdf(str(path), title="Finalize Test")
+		with patch("wikify.engine.llm.has_openrouter", return_value=False):
+			sd = parse_pdf(str(path), title="Finalize Test")
 
 		pages = frappe.get_all(
 			"Source Page",

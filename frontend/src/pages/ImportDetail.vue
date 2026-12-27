@@ -231,7 +231,7 @@ useAgentChanges(() => {
 function onVisionDone(payload) {
 	if (payload.import !== props.name) return;
 	if (payload.error) {
-		toast.error("The vision pass failed again");
+		toast.error(`The vision pass failed again. ${payload.error}`);
 		return;
 	}
 	toast.success("Pages read again");

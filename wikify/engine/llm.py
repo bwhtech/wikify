@@ -4,9 +4,10 @@ import threading
 import time
 
 import requests
+from frappe import _
 
 from wikify.engine import claude_cli, settings, spend
-from wikify.errors import ReadableError
+from wikify.errors import KeyRejectedError, ReadableError
 
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 RETRIES = 3
@@ -89,9 +90,18 @@ def post(key: str, body: dict, label: str, timeout: int) -> dict:
 	)
 	dt = time.monotonic() - t0
 	if not resp.ok:
-		raise requests.HTTPError(
-			f"{body['model']} failed with {resp.status_code}: {error_message(resp)}", response=resp
+		details = error_message(resp).replace(key, "[key]")
+		error = requests.HTTPError(
+			f"{body['model']} failed with {resp.status_code}: {details}", response=resp
 		)
+		if resp.status_code == 401:
+			raise KeyRejectedError(
+				_(
+					"The AI service rejected the OpenRouter key. A Wikify Admin must check the key in "
+					"Wikify Settings. Then try again."
+				)
+			) from error
+		raise error
 	data = resp.json()
 
 	record_metrics(label, body["model"], dt, data.get("usage") or {})
