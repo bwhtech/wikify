@@ -123,7 +123,7 @@ function progressText(step) {
 								</p>
 								<p
 									v-if="step.error"
-									class="mt-0.5 text-sm text-ink-red-5 [overflow-wrap:anywhere]"
+									class="mt-0.5 text-sm text-ink-red-6 [overflow-wrap:anywhere]"
 								>
 									{{ step.error }}
 								</p>

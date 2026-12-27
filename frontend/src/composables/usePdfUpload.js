@@ -22,7 +22,7 @@ function titleFor(file) {
 }
 
 export function usePdfUpload() {
-	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, error, isBadFile, file }
+	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, error, isBadFile, isSent, file }
 	const rows = ref([]);
 	// In-flight `upload()` passes; see the re-entry note there.
 	let runs = 0;
@@ -57,6 +57,7 @@ export function usePdfUpload() {
 				file_url: null,
 				error: "",
 				isBadFile: false,
+				isSent: false,
 				file,
 			});
 		}
@@ -119,16 +120,20 @@ export function usePdfUpload() {
 	/** Create + enqueue an Import per uploaded row. Returns the new names, or [] with
 	 *  `error` set on failure. Errored uploads are left behind for a retry. */
 	async function start(project) {
-		const files = uploaded.value.map((r) => ({ file_url: r.file_url, title: r.title }));
-		if (!files.length) return [];
+		// Two passes can end close together, and a file sent twice is imported and paid for twice.
+		const batch = uploaded.value.filter((r) => !r.isSent);
+		if (!batch.length) return [];
+		batch.forEach((r) => (r.isSent = true));
+		const files = batch.map((r) => ({ file_url: r.file_url, title: r.title }));
 		starting.value = true;
 		error.value = "";
 		try {
 			const names = await call("wikify.api.imports.start_imports", { files, project });
 			// Drop the rows we just handed over; failures stay for retry.
-			rows.value = rows.value.filter((r) => r.status !== "uploaded");
+			rows.value = rows.value.filter((r) => !batch.includes(r));
 			return names || [];
 		} catch (e) {
+			batch.forEach((r) => (r.isSent = false));
 			error.value = e?.messages?.[0] || e?.message || "Could not start the import";
 			return [];
 		} finally {
