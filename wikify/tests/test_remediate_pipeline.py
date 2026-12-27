@@ -10,6 +10,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from wikify.engine import parse_pdf, remediate_pdf
+from wikify.errors import KeyRejectedError
 from wikify.tests.test_parse_pipeline import _make_sample_pdf
 
 # Sentinel: a remediation output the fake judge rates 5/5 (vs 2/5 for anything else),
@@ -352,6 +353,18 @@ class TestRemediatePipeline(IntegrationTestCase):
 		self.assertIn("MERMAID_OK", after.preview_markdown)
 		self.assertEqual(after.preview_composite, result["composite"])
 		self.assertEqual(after.preview_instruction, "Drop the footer")
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.verify.harness.judge_page", side_effect=KeyRejectedError("Key rejected.")),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID),
+		):
+			reparse_page(sd, path, 3, instruction="A paid read", adopt=False)
+		instruction, notes = frappe.db.get_value(
+			"Source Page", page, ["preview_instruction", "preview_notes"]
+		)
+		self.assertEqual(instruction, "A paid read")
+		self.assertIn("judge failed: Key rejected.", notes)
 
 
 class TestRemediateTargets(IntegrationTestCase):

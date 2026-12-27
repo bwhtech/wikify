@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 import frappe
 import pymupdf
 from frappe import _
+from frappe.core.api.file import get_max_file_size
 from frappe.utils import cint
-from pypdf.errors import PyPdfError
+from frappe.utils.pdf import pdf_contains_js
 
 from wikify.engine import pdf_utils, settings
 
@@ -27,26 +28,28 @@ class PdfRefusedError(frappe.ValidationError):
 
 
 def save_upload(file_name: str, content: bytes) -> File:
-	"""Save an uploaded PDF. Frappe also opens the PDF when it saves the file, but a damaged one makes
-	that crash with an error that tells the user nothing."""
-	if reason := find_upload_refusal(file_name, content):
+	# Frappe refuses a file over the size limit itself, before it opens the PDF.
+	is_small_enough = len(content) <= get_max_file_size()
+	if is_small_enough and (reason := find_upload_refusal(file_name, content)):
 		frappe.throw(reason, PdfRefusedError)
-	try:
-		return frappe.new_doc(
-			"File", file_name=file_name, content=content, folder="Home", is_private=1
-		).insert()
-	except PyPdfError:
-		frappe.throw(damaged_message(file_name), PdfRefusedError)
+	return frappe.new_doc("File", file_name=file_name, content=content, folder="Home", is_private=1).insert()
 
 
 def find_upload_refusal(file_name: str, content: bytes) -> str | None:
+	if not file_name.lower().endswith(".pdf"):
+		return _("The name of {0} must end in .pdf. Rename the file, then upload it again.").format(file_name)
 	if PDF_HEADER not in content[:HEADER_SEARCH_BYTES]:
 		return damaged_message(file_name)
 	try:
 		with pymupdf.open(stream=content, filetype="pdf") as document:
-			return find_refusal(document, file_name)
+			if reason := find_refusal(document, file_name):
+				return reason
+		# Frappe checks this too when it saves the file, but there a damaged PDF is only a server error.
+		if pdf_contains_js(content):
+			return _("{0} contains scripts. Print it to a new PDF, then upload that.").format(file_name)
 	except Exception:
 		return damaged_message(file_name)
+	return None
 
 
 def damaged_message(file_name: str) -> str:

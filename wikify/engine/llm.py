@@ -116,9 +116,10 @@ def is_transient(error: requests.RequestException) -> bool:
 
 def error_message(resp) -> str:
 	try:
-		return resp.json()["error"]["message"]
+		message = resp.json()["error"]["message"]
 	except (ValueError, KeyError, TypeError):
-		return resp.reason or "no details"
+		message = None
+	return str(message or resp.reason or "no details")
 
 
 def record_metrics(label: str, model: str, seconds: float, usage: dict) -> None:

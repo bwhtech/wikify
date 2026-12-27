@@ -92,6 +92,15 @@ class TestFinishImages(unittest.TestCase):
 				('<img src="logo.png" alt="Acorn Travel">', "Acorn Travel"),
 				("<img alt='' src='image1.png'/>", ""),
 				("![Travel policy](image1.png)", ""),
+				("![Yes](check.png)", "Yes"),
+				("![✓](check.png)", "✓"),
+				("![5](star.png)", "5"),
+				("![Chart [2023]](chart.png)", "Chart [2023]"),
+				(r"![Acorn \[TM\] logo](logo.png)", r"Acorn \[TM\]"),
+				('![Acorn logo](logo(1).png "Acorn (UK)")', "Acorn"),
+				("[![Logo](logo.png)](https://example.com)", ""),
+				("[![Acorn logo](logo.png)](https://example.com)", "[Acorn](https://example.com)"),
+				('<img src="logo.png" data-src="/files/logo.png" alt=Acorn>', "Acorn"),
 			):
 				with self.subTest(tag, page=page[:6]):
 					self.assertEqual(finish_images(page.format(tag), PAGE_SCAN), page.format(kept).strip())
@@ -111,6 +120,7 @@ class TestFinishImages(unittest.TestCase):
 		for text in (
 			"![Crop](/private/files/crop.png)",
 			f'{GOOD_MARKDOWN}\n<table><tr><td><img src="/files/crop.png" alt="Logo"></td></tr></table>',
+			f"{GOOD_MARKDOWN}\n<img src=/files/crop.png data-src=crop.png>",
 			f'{GOOD_MARKDOWN}\n```html\n<img src="logo.png">\n\n\n![a](b.png)\n```\n',
 			f'{GOOD_MARKDOWN}\nWrite `<img src="logo.png">` in the page.',
 			GOOD_MARKDOWN,

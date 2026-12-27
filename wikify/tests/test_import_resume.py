@@ -338,9 +338,11 @@ class TestImportResume(IntegrationTestCase):
 				paid = [state for state in self._page_states(imp_name) if state[0]]
 				self.assertTrue(paid)
 
-				self._run_with_answers(imp_name, lambda _label, _calls: False)
+				retried = self._run_with_answers(imp_name, lambda _label, _calls: False)
 				self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "In Review")
-				self.assertEqual(self._page_states(imp_name)[: len(paid)], paid)
+				self.assertEqual(retried.count("vlm_parse"), 3 - len(paid))
+				# Page 3 needs the judge, so its paid read is only adopted once the key works again.
+				self.assertEqual(self._page_states(imp_name)[2][:2], ("vlm", "vlm"))
 
 	def test_a_key_rejected_while_the_pages_are_read_stops_there_and_retry_judges_the_page(self):
 		use_test_spending(self)

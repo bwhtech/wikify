@@ -20,7 +20,7 @@ ADOPTION_COMPOSITE_RATIO = 0.9
 MIN_CANONICAL_CHARS = 40
 # Every page that is being read is still paid for after a spending stop.
 MAX_WORKERS = 16
-_IMAGE_EMBED_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)|<img\b[^<>]*>", re.IGNORECASE)
+_IMAGE_EMBED_RE = re.compile(rf"{images.IMAGE_PATTERN}|<img\b[^<>]*>", re.IGNORECASE)
 _MARKUP_RE = re.compile(r"[\s#*_>|`~\-]+")
 
 
@@ -77,15 +77,21 @@ def is_target(page: dict, scope: str) -> bool:
 	return page["verdict"] != "pass"
 
 
+def paid_read(page: dict) -> str:
+	"""A vision read that was stored without a score, because the key was rejected before the judge."""
+	is_unjudged = page.get("remediation_method") == "vlm" and is_target(page, "failed")
+	return (page.get("remediation_markdown") or "") if is_unjudged else ""
+
+
 def read_page(
-	site: str, data_url: str, base_md: str, with_cleanup: bool, **hints: str
+	site: str, data_url: str, base_md: str, with_cleanup: bool, paid_md: str, **hints: str
 ) -> tuple[dict, list[dict]]:
 	"""A page's VLM read and cleanup, run on a pool thread with its own site context."""
 	frappe.init(site, force=True)
 	frappe.connect()
 	try:
 		llm.reset_metrics()
-		reads = {"vlm": attempt(vlm.parse_page_image, data_url, **hints)}
+		reads = {"vlm": paid_md or attempt(vlm.parse_page_image, data_url, **hints)}
 		if with_cleanup and not isinstance(reads["vlm"], KeyRejectedError):
 			reads["cleanup"] = attempt(
 				clean_markdown,
@@ -233,6 +239,7 @@ def remediate_pdf(  # noqa: C901
 							data_url,
 							base_md,
 							with_cleanup=p["kind"] != "visual",
+							paid_md=paid_read(p),
 							project_context=project_context,
 							instruction=instruction,
 							shape_hint=regions.shape_hint(page_regions),
@@ -286,6 +293,8 @@ def remediate_pdf(  # noqa: C901
 							vlm_md, diagram_notes = diagrams.remove_unverified_diagrams(vlm_md, page_image)
 							errors.extend(diagram_notes)
 							vlm_ps = score(p, vlm_md, gt, data_url)
+							if key_error and kind == "visual" and vlm_ps.judge_score is None:
+								errors.append(f"vlm failed: {note_failure(key_error)}")
 							candidates.append(("vlm", vlm_md, vlm_ps, vlm_ps.composite > base_ps.composite))
 						except Exception as e:
 							errors.append(f"vlm failed: {note_failure(e)}")

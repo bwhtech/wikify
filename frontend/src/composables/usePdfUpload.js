@@ -24,10 +24,8 @@ function titleFor(file) {
 export function usePdfUpload() {
 	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, error, isBadFile, isSent, file }
 	const rows = ref([]);
-	// In-flight `upload()` passes; see the re-entry note there.
-	let runs = 0;
-	const uploading = ref(false);
-	const starting = ref(false);
+	const uploading = computed(() => rows.value.some((r) => r.status === "uploading"));
+	const starting = computed(() => rows.value.some((r) => r.isSent));
 	// Last `start_imports` failure — surfaced inline by the dialog, toasted by the list.
 	const error = ref("");
 
@@ -90,31 +88,23 @@ export function usePdfUpload() {
 		row.isBadFile = isBadFile;
 	}
 
-	/** Upload every pending/errored row, `CONCURRENCY` at a time. Never rejects — a
-	 *  failed row is marked and left in the queue. A bad file is not sent again. */
+	/** A bad file is not sent again. */
+	function isWaiting(row) {
+		return row.status === "pending" || (row.status === "error" && !row.isBadFile);
+	}
+
+	/** Upload every waiting row, `CONCURRENCY` at a time. Never rejects: a failed row is
+	 *  marked and left in the queue. */
 	async function upload() {
-		const pending = rows.value.filter(
-			(r) => r.status === "pending" || (r.status === "error" && !r.isBadFile)
-		);
-		if (!pending.length) return;
-		// A retry can start a second pass while the first is still running — only the
-		// last one out flips `uploading` back off.
-		runs += 1;
-		uploading.value = true;
-		try {
-			let next = 0;
-			const worker = async () => {
-				while (next < pending.length) {
-					await uploadRow(pending[next++]);
-				}
-			};
-			await Promise.all(
-				Array.from({ length: Math.min(CONCURRENCY, pending.length) }, worker)
-			);
-		} finally {
-			runs -= 1;
-			if (runs === 0) uploading.value = false;
-		}
+		const waiting = rows.value.filter(isWaiting);
+		const worker = async () => {
+			while (waiting.length) {
+				const row = waiting.shift();
+				// Another pass can have taken this row, or the user can have closed the dialog.
+				if (isWaiting(row) && rows.value.includes(row)) await uploadRow(row);
+			}
+		};
+		await Promise.all(Array.from({ length: CONCURRENCY }, worker));
 	}
 
 	/** Create + enqueue an Import per uploaded row. Returns the new names, or [] with
@@ -125,7 +115,6 @@ export function usePdfUpload() {
 		if (!batch.length) return [];
 		batch.forEach((r) => (r.isSent = true));
 		const files = batch.map((r) => ({ file_url: r.file_url, title: r.title }));
-		starting.value = true;
 		error.value = "";
 		try {
 			const names = await call("wikify.api.imports.start_imports", { files, project });
@@ -136,8 +125,6 @@ export function usePdfUpload() {
 			batch.forEach((r) => (r.isSent = false));
 			error.value = e?.messages?.[0] || e?.message || "Could not start the import";
 			return [];
-		} finally {
-			starting.value = false;
 		}
 	}
 
@@ -149,9 +136,6 @@ export function usePdfUpload() {
 
 	function reset() {
 		rows.value = [];
-		runs = 0;
-		uploading.value = false;
-		starting.value = false;
 		error.value = "";
 	}
 

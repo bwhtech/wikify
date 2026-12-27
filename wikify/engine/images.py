@@ -38,19 +38,26 @@ _CAPTION_RE = re.compile(
 	r"^(?:fig(?:ure)?|chart|graph|diagram|photo(?:graph)?|image|illustration|plate|exhibit)\.?\s*[\dA-Za-z]",
 	re.IGNORECASE,
 )
-_SKIPPED_MARKUP_RE = re.compile(r"!\[[^\]]*\]\([^)]*\)|<[^<>]*>|&#?\w+;")
+# The alt text can hold escaped brackets or one inner pair, and the URL one inner pair.
+IMAGE_PATTERN = (
+	r"!\[(?P<alt>(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*)\]"
+	r"\((?P<url>(?:\\.|[^()\\\n]|\([^()\n]*\))*)\)"
+)
+_SKIPPED_MARKUP_RE = re.compile(rf"{IMAGE_PATTERN}|<[^<>]*>|&#?\w+;")
 _FENCE_RE = re.compile(r"^[ \t]*```", re.MULTILINE)
 _UNHOSTED_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\((?!/files/|/private/files/)[^)]*\)")
 _CODE_OR_IMAGE_RE = re.compile(
-	r"(?P<code>^[ \t]*```.*?(?:^[ \t]*```|\Z)|`[^`\n]+`)"
-	r"|!\[(?P<alt>[^\]]*)\]\((?P<url>[^)]*)\)"
+	r"(?P<code>^[ \t]*```.*?(?:^[ \t]*```[ \t]*$|\Z)|`[^`\n]+`)"
+	rf"|(?P<open>\[\s*)?{IMAGE_PATTERN}(?P<close>\s*\]\([^()\n]*\))?"
 	r"|(?P<html><img\b[^<>]*>)",
 	re.MULTILINE | re.DOTALL | re.IGNORECASE,
 )
-_HTML_ATTRIBUTE_RE = re.compile(r"""\b(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.IGNORECASE)
+_HTML_ATTRIBUTE_RE = re.compile(
+	r"""(?<![\w-])(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.IGNORECASE
+)
 _LOGO_WORD_RE = re.compile(r"\s*\b(?:logo|emblem|icon)\s*$", re.IGNORECASE)
 _EMPTY_ALT_RE = re.compile(
-	r"(?:the\s+)?(?:company|organi[sz]ation|brand|header|image|img|picture|photo|figure|graphic)?\s*\d*",
+	r"(?:(?:the\s+)?(?:company|organi[sz]ation|brand|header|image|img|picture|photo|figure|graphic)\s*\d*)?",
 	re.IGNORECASE,
 )
 
@@ -472,14 +479,20 @@ def drop_unhosted_images(markdown: str) -> str:
 		alt, url = match["alt"], match["url"]
 		if match["html"]:
 			attributes = {
-				name.lower(): double or single
-				for name, double, single in _HTML_ATTRIBUTE_RE.findall(match["html"])
+				name.lower(): double or single or bare
+				for name, double, single, bare in _HTML_ATTRIBUTE_RE.findall(match["html"])
 			}
 			alt, url = attributes.get("alt", ""), attributes.get("src", "")
 		if match["code"] or url.startswith(("/files/", "/private/files/")):
 			return match[0]
-		text = _LOGO_WORD_RE.sub("", " ".join(alt.split()))
-		return "" if _EMPTY_ALT_RE.fullmatch(text) or normalized(text) in printed else text
+		alt = " ".join(alt.split())
+		text = _LOGO_WORD_RE.sub("", alt)
+		# A short alt text such as "Yes" can be the value of a table cell, so it stays.
+		can_repeat = text != alt or len(normalized(text)) >= MIN_ANCHOR_CHARS
+		if _EMPTY_ALT_RE.fullmatch(text) or (can_repeat and normalized(text) in printed):
+			text = ""
+		link = match["open"], match["close"]
+		return "" if all(link) and not text else f"{link[0] or ''}{text}{link[1] or ''}"
 
 	cleaned = _CODE_OR_IMAGE_RE.sub(swap, markdown)
 	return markdown if cleaned == markdown else re.sub(r"\n{3,}", "\n\n", cleaned).strip()

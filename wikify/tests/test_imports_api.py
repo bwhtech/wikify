@@ -5,6 +5,8 @@ from unittest.mock import patch
 
 import frappe
 import pymupdf
+from frappe.core.api.file import get_max_file_size
+from frappe.core.doctype.file.exceptions import MaxFileSizeReachedError
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
 
@@ -171,6 +173,19 @@ class TestImportsApi(IntegrationTestCase):
 			):
 				self.upload("report.pdf", content)
 		self.assertEqual(frappe.db.count("File"), files)
+
+	def test_a_pdf_that_crashes_the_script_check_of_frappe_is_damaged(self):
+		for crash in (KeyError("/Root"), TypeError("unsupported operand")):
+			with (
+				patch.object(source_pdf, "pdf_contains_js", side_effect=crash),
+				self.assertRaisesRegex(source_pdf.PdfRefusedError, "is damaged"),
+			):
+				self.upload("report.pdf", make_pdf("Handbook"))
+
+	def test_a_file_over_the_size_limit_is_never_called_damaged(self):
+		limit = get_max_file_size()
+		with self.assertRaises(MaxFileSizeReachedError):
+			self.upload("report.pdf", b"x" * (limit + 1))
 
 	def test_an_upload_keeps_the_messages_for_locked_and_long_pdfs(self):
 		document = pymupdf.open()
