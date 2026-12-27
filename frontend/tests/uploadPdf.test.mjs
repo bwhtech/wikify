@@ -2,11 +2,13 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { uploadPdf } from "../src/utils/uploadPdf.js";
 
+const SIGNED_IN = "system_user=yes; user_id=reader%40example.com";
 const FILE = new File(["%PDF-1.7"], "report.pdf");
 
 /** Answer the next upload the way the browser does. Status 0 means the request never arrived. */
-function answerWith(status, body = {}) {
+function answerWith(status, body = {}, cookie = SIGNED_IN) {
   globalThis.window = { csrf_token: "token" };
+  globalThis.document = { cookie };
   globalThis.XMLHttpRequest = class {
     upload = {};
     open() {}
@@ -29,8 +31,8 @@ function serverSays(exc_type, message) {
   };
 }
 
-async function failure(status, body) {
-  answerWith(status, body);
+async function failure(status, body, cookie) {
+  answerWith(status, body, cookie);
   return uploadPdf(FILE, () => {}).then(
     () => assert.fail("the upload did not fail"),
     (error) => error
@@ -39,6 +41,7 @@ async function failure(status, body) {
 
 afterEach(() => {
   delete globalThis.window;
+  delete globalThis.document;
   delete globalThis.XMLHttpRequest;
 });
 
@@ -79,6 +82,13 @@ test("only a bad file is called a bad file", async () => {
     assert.match(error.text, text);
     assert.equal(error.isBadFile, false);
     assert.doesNotMatch(error.text, /damaged|real PDF/);
+  }
+});
+
+test("a refusal after the session ended asks the user to sign in", async () => {
+  for (const cookie of ["", "sid=x; user_id=Guest", "user_id=Guest; lang=en"]) {
+    const error = await failure(403, { exc_type: "PermissionError" }, cookie);
+    assert.match(error.text, /session has ended/);
   }
 });
 

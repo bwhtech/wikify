@@ -44,7 +44,7 @@ function readFailure(status, body) {
 function failureText(status, type, hasServerMessage) {
 	if (!status)
 		return "Could not reach the server. Check your internet connection, then try again.";
-	if (type === "CSRFTokenError" || type === "SessionExpired" || status === 401)
+	if (hasNoSession(status, type))
 		return "Your session has ended. Reload the page, sign in and upload the file again.";
 	if (status === 403)
 		return "You are not allowed to upload documents. Ask a Wikify Admin for access.";
@@ -54,6 +54,12 @@ function failureText(status, type, hasServerMessage) {
 		return "The server is not available right now. Try again in a few minutes.";
 	if (status < 500 && hasServerMessage) return "";
 	return "The server could not save this file. Try again. If it fails again, tell an admin.";
+}
+
+/** An ended session answers 403, like a missing permission. Only the cookie tells them apart. */
+function hasNoSession(status, type) {
+	if (type === "CSRFTokenError" || type === "SessionExpired" || status === 401) return true;
+	return status === 403 && !/(^|; )user_id=(?!Guest(;|$))[^;]/.test(document.cookie);
 }
 
 function parseJson(text) {
