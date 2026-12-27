@@ -1,3 +1,4 @@
+import plugin from "tailwindcss/plugin";
 import frappeUIPreset from "frappe-ui/tailwind";
 
 /** @type {import('tailwindcss').Config} */
@@ -24,6 +25,7 @@ export default {
 		"lucide-folder",
 		"lucide-book-open",
 	],
+	plugins: [plugin(({ addVariant }) => addVariant("touch", "@media (pointer: coarse)"))],
 	theme: {
 		extend: {
 			transitionTimingFunction: {

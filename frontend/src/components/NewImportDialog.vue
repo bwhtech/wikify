@@ -1,9 +1,15 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
-import { Dialog, FormControl, Button, ErrorMessage, toast, useList } from "frappe-ui";
+import { Dialog, FormControl, Button, toast } from "frappe-ui";
+import { useFileDrop } from "@/composables/useFileDrop";
+import { useIsTouch } from "@/composables/useMediaQuery";
 import { usePdfUpload } from "@/composables/usePdfUpload";
+import DropOverlay from "@/components/DropOverlay.vue";
+import ProjectField from "@/components/ProjectField.vue";
 import UploadQueue from "@/components/UploadQueue.vue";
+import { canCreateProject } from "@/data/permissions";
+import { plural } from "@/utils/plural";
 
 const open = defineModel("open", { type: Boolean, default: false });
 const props = defineProps({
@@ -11,52 +17,76 @@ const props = defineProps({
 });
 
 const pickedProject = ref("");
-const projects = useList({
-	doctype: "Wikify Project",
-	fields: ["name", "project_name"],
-	filters: { status: ["!=", "Archived"] },
-	orderBy: "project_name asc",
-	limit: 500,
-	immediate: !props.project,
-});
-const projectOptions = computed(() =>
-	(projects.data || []).map((project) => ({ label: project.project_name, value: project.name }))
-);
+const projectState = ref(props.project ? "ready" : "loading");
+const hasNoProjects = computed(() => projectState.value === "empty");
 const targetProject = computed(() => props.project || pickedProject.value);
 
 const router = useRouter();
+const isTouch = useIsTouch();
+const form = ref(null);
 const fileInput = ref(null);
-const dragging = ref(false);
 
-// One upload path shared with the document list's drop zone.
-const {
-	rows,
-	uploaded,
-	busy,
-	starting,
-	error: startError,
-	addFiles,
-	removeRow,
-	upload,
-	start,
-	reset: resetQueue,
-} = usePdfUpload();
+// Each time the dialog opens it gets a new queue, because the last one can still be at work.
+const queue = shallowRef(newQueue());
+let current = queue.value;
+const rows = computed(() => queue.value.rows);
+const usable = computed(() => queue.value.usable);
+const importable = computed(() => usable.value.filter((row) => row.status !== "error"));
+const canOnlyRetry = computed(() => usable.value.length > 0 && !importable.value.length);
 
-// A single PDF keeps the old flow — editable title, route to the detail page. A batch
-// takes filenames as titles and stays put.
-const single = computed(() => rows.value.length === 1);
+// Import was pressed while files still upload. It starts when the last one is there.
+const hold = shallowRef(null);
+const isLocked = computed(() => !!hold.value || queue.value.starting);
+const canPick = computed(() => ["ready", "loading"].includes(projectState.value));
 const canStart = computed(
-	() =>
-		!busy.value &&
-		!!targetProject.value &&
-		uploaded.value.length > 0 &&
-		(!single.value || !!rows.value[0].title)
+	() => projectState.value === "ready" && !isLocked.value && importable.value.length > 0
 );
+
+const { dragDepth } = useFileDrop(take, {
+	isAllowed: () => open.value && !isLocked.value && canPick.value,
+	anywhere: true,
+});
+
+// A single PDF gets an editable title. A batch takes the file names as titles.
+const single = computed(() => (usable.value.length === 1 ? usable.value[0] : null));
+
+// Said after the first try to import, not while the user still fills the form.
+const showsMissing = ref(false);
+const projectError = computed(() =>
+	showsMissing.value && !targetProject.value ? "Pick a project." : ""
+);
+const titleError = computed(() =>
+	showsMissing.value && single.value && !single.value.title.trim() ? "Add a title." : ""
+);
+
+const startLabel = computed(() =>
+	rows.value.length > 1 && importable.value.length
+		? `Import ${plural(importable.value.length, "PDF")}`
+		: "Import"
+);
+
+function newQueue() {
+	return reactive(usePdfUpload());
+}
+
+watch(open, (isOpen) => {
+	if (!isOpen) return leave();
+	showsMissing.value = false;
+	hold.value = null;
+	queue.value = current = newQueue();
+});
+onUnmounted(leave);
+
+/** The rows stay while the dialog closes, so that it does not change shape on the way out. */
+function leave() {
+	if (!hold.value) queue.value.cancel();
+	else if (current && queue.value.uploading) queue.value.sayItGoesOn();
+	current = null;
+}
 
 /** Queue the picked/dropped files and start uploading right away. */
 function take(fileList) {
-	if (!addFiles(fileList)) return;
-	upload();
+	if (queue.value.addFiles(fileList)) queue.value.upload();
 }
 
 function onPick(e) {
@@ -65,21 +95,57 @@ function onPick(e) {
 	e.target.value = "";
 }
 
-function onDrop(e) {
-	dragging.value = false;
-	take(e.dataTransfer?.files);
+/** The user changed their mind about a file, so they also decide again about the import. */
+function removeRow(id) {
+	if (hold.value) hold.value.isReleased = true;
+	hold.value = null;
+	queue.value.removeRow(id);
 }
 
-async function submit() {
-	const wasSingle = single.value;
-	const names = await start(targetProject.value);
-	if (!names.length) return;
-	open.value = false;
-	resetQueue();
-	if (wasSingle) {
+async function submit(event) {
+	// The second click of a double click on Retry lands here, where Import took its place.
+	if (!canStart.value || event.detail > 1) return;
+	showsMissing.value = true;
+	if (projectError.value || titleError.value) {
+		await nextTick();
+		form.value.querySelector("[aria-invalid=true]")?.focus();
+		return;
+	}
+	const batch = queue.value;
+	const project = targetProject.value;
+	if (batch.uploading && !(await canGoOn(batch, project))) return;
+	const names = await batch.start(project);
+	if (batch === current) hold.value = null;
+	finish(names, batch);
+}
+
+/** Wait for the uploads. False when the import was taken over, taken back or has to be checked. */
+async function canGoOn(batch, project) {
+	const expected = importable.value;
+	const mine = { isReleased: false };
+	hold.value = mine;
+	await batch.settled();
+	if (mine.isReleased) return false;
+	if (batch !== current) {
+		batch.startAway(project);
+		return false;
+	}
+	if (expected.every((row) => row.status === "uploaded")) return true;
+	hold.value = null;
+	return false;
+}
+
+function finish(names, batch) {
+	const isStillOpen = batch === current;
+	if (!names.length) {
+		if (!isStillOpen) toast.error(batch.error);
+		return;
+	}
+	if (isStillOpen) open.value = false;
+	if (isStillOpen && names.length === 1) {
 		router.push({ name: "ImportDetail", params: { name: names[0] } });
 	} else {
-		toast.success(`${names.length} documents queued`);
+		toast.success(`${plural(names.length, "document")} queued`);
 	}
 }
 </script>
@@ -87,80 +153,141 @@ async function submit() {
 <template>
 	<Dialog
 		v-model:open="open"
-		:title="rows.length > 1 ? 'New Documents' : 'New Document'"
-		@close="resetQueue"
+		:title="rows.length > 1 && !single ? 'New Documents' : 'New Document'"
+		:dismissible="!rows.length || isLocked"
+		padding-top="12dvh"
 	>
 		<template #default>
-			<div class="space-y-4">
-				<FormControl
+			<div ref="form" class="relative flex flex-col gap-4">
+				<DropOverlay
+					:show="dragDepth > 0"
+					label="Drop PDFs to add them"
+					class="absolute inset-0"
+				/>
+				<ProjectField
 					v-if="!project"
 					v-model="pickedProject"
-					label="Project"
-					type="select"
-					placeholder="Pick a project"
-					:options="projectOptions"
+					v-model:state="projectState"
+					:error="projectError"
+					:disabled="isLocked"
 				/>
-				<div>
-					<span class="mb-1.5 block text-xs text-ink-gray-5">PDFs</span>
-					<input
-						ref="fileInput"
-						type="file"
-						accept="application/pdf"
-						multiple
-						class="hidden"
-						@change="onPick"
+				<input
+					ref="fileInput"
+					type="file"
+					accept="application/pdf"
+					multiple
+					class="hidden"
+					@change="onPick"
+				/>
+				<div
+					v-if="!rows.length && canPick"
+					class="flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-outline-gray-2 px-4 py-10 text-center touch:border-0 touch:p-0"
+					:class="{ 'opacity-0': dragDepth > 0 }"
+				>
+					<Button
+						variant="solid"
+						theme="gray"
+						label="Choose PDFs"
+						icon-left="lucide-upload"
+						class="touch:h-10 touch:w-full"
+						autofocus
+						@click="fileInput?.click()"
 					/>
-					<div
-						class="flex flex-col items-center justify-center gap-2 rounded-md border border-dashed px-4 py-6 text-center"
-						:class="
-							dragging
-								? 'border-outline-gray-3 bg-surface-gray-2'
-								: 'border-outline-gray-2'
-						"
-						@dragenter.prevent="dragging = true"
-						@dragover.prevent="dragging = true"
-						@dragleave="dragging = false"
-						@drop.prevent="onDrop"
-					>
-						<Button
-							label="Choose PDFs"
-							icon-left="lucide-upload"
-							:disabled="busy"
-							@click="fileInput?.click()"
-						/>
-						<p class="text-xs text-ink-gray-5">or drop the files here</p>
-					</div>
+					<p class="text-sm text-ink-gray-6 touch:hidden">or drop them here</p>
 				</div>
-
 				<UploadQueue
 					v-if="rows.length"
 					:rows="rows"
-					:removable="!busy"
 					@remove="removeRow"
-					@retry="upload()"
+					:hides-retry="canOnlyRetry"
+					@remove-refused="queue.removeRefused()"
+					@retry="queue.upload($event)"
 				/>
 
 				<FormControl
 					v-if="single"
-					v-model="rows[0].title"
+					v-model="single.title"
 					label="Title"
 					type="text"
+					:size="isTouch ? 'lg' : 'sm'"
 					placeholder="Document title"
+					:error="titleError"
+					:disabled="isLocked"
+					@keydown.enter.prevent="submit"
 				/>
 
-				<ErrorMessage :message="startError" />
+				<p
+					v-if="queue.error"
+					class="flex items-start gap-2 text-p-sm text-ink-red-8"
+					role="alert"
+				>
+					<span class="lucide-circle-alert mt-0.5 size-4 shrink-0" aria-hidden="true" />
+					{{ queue.error }}
+				</p>
 			</div>
 		</template>
 
-		<template #actions>
-			<Button
-				variant="solid"
-				theme="gray"
-				:label="rows.length > 1 ? `Upload (${uploaded.length})` : 'Upload'"
-				:loading="starting"
-				:disabled="!canStart"
-				@click="submit"
-			/>
+		<template v-if="hasNoProjects ? canCreateProject() : rows.length" #actions>
+			<div class="flex items-center justify-end gap-2">
+				<Button
+					v-if="hasNoProjects"
+					variant="solid"
+					theme="gray"
+					label="New Project"
+					icon-left="lucide-plus"
+					class="touch:h-10 max-sm:flex-1"
+					:route="{ name: 'Projects', query: { new: 1 } }"
+				/>
+				<Button
+					v-else-if="!usable.length"
+					variant="solid"
+					theme="gray"
+					:label="rows.length > 1 ? 'Choose other PDFs' : 'Choose another PDF'"
+					icon-left="lucide-upload"
+					class="touch:h-10 max-sm:flex-1"
+					@click="fileInput?.click()"
+				/>
+				<template v-else>
+					<p
+						v-if="hold"
+						class="-my-2 flex-1 text-balance text-p-sm text-ink-gray-6 touch:-my-3"
+						role="status"
+					>
+						<template v-if="!queue.starting"
+							>The import starts after the upload.</template
+						>
+						You can close this window.
+					</p>
+					<Button
+						v-else
+						label="Add more PDFs"
+						icon-left="lucide-plus"
+						class="touch:h-10 max-sm:flex-1 sm:mr-auto"
+						:disabled="isLocked"
+						@click="fileInput?.click()"
+					/>
+					<Button
+						v-if="canOnlyRetry"
+						variant="solid"
+						theme="gray"
+						:label="usable.length > 1 ? 'Retry all' : 'Retry'"
+						class="touch:h-10 max-sm:flex-1"
+						@click="queue.upload()"
+					/>
+					<Button
+						v-else
+						variant="solid"
+						theme="gray"
+						:label="startLabel"
+						class="touch:h-10"
+						:class="!hold && 'max-sm:flex-1'"
+						:loading="isLocked"
+						:loading-text="queue.starting ? 'Starting' : 'Uploading'"
+						:disabled="!canStart && !isLocked"
+						@click="submit"
+					/>
+				</template>
+			</div>
 		</template>
 	</Dialog>
 </template>

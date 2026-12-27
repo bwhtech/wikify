@@ -8,6 +8,7 @@ import pymupdf
 from frappe.core.api.file import get_max_file_size
 from frappe.core.doctype.file.exceptions import MaxFileSizeReachedError
 from frappe.model.document import Document
+from frappe.realtime import get_doc_room
 from frappe.tests import IntegrationTestCase
 
 from wikify import source_pdf
@@ -61,6 +62,15 @@ class TestImportsApi(IntegrationTestCase):
 			self.assertEqual(call.kwargs["import_name"], names[i])
 			self.assertEqual(call.kwargs["job_id"], import_job_id(names[i]))
 			self.assertTrue(call.kwargs["enqueue_after_commit"])
+
+	def test_the_document_list_hears_of_the_batch_before_a_worker_starts(self):
+		with patch.object(frappe, "enqueue"), patch.object(frappe, "publish_realtime") as publish:
+			imports_api.start_imports(_files(2), project=self.project.name)
+		sent = [call for call in publish.call_args_list if call.args[0].startswith("wikify_")]
+		self.assertEqual(len(sent), 1)
+		self.assertEqual(sent[0].args, ("wikify_project_imports_changed",))
+		room = get_doc_room("Wikify Project", self.project.name)
+		self.assertEqual(sent[0].kwargs, {"room": room, "after_commit": True})
 
 	def test_import_count_tracks_the_batch(self):
 		with patch.object(frappe, "enqueue"):
@@ -135,7 +145,7 @@ class TestImportsApi(IntegrationTestCase):
 		locked.new_page()
 		encryption = {"encryption": pymupdf.PDF_ENCRYPT_AES_256, "owner_pw": "owner"}
 		for content, reason in (
-			(locked.tobytes(user_pw="secret", **encryption), "is protected with a password"),
+			(locked.tobytes(user_pw="secret", **encryption), "has a password"),
 			(b"%PDF-1.7 and nothing else", "is damaged and cannot be opened"),
 		):
 			# Frappe opens a .pdf at upload and stops most damaged ones, so this one is renamed later.
@@ -169,7 +179,7 @@ class TestImportsApi(IntegrationTestCase):
 			with (
 				self.subTest(name),
 				self.assertRaisesRegex(
-					source_pdf.PdfRefusedError, "report.pdf is damaged or is not a real PDF. Open it"
+					source_pdf.PdfRefusedError, "report.pdf is damaged or is not a real PDF. Upload"
 				),
 			):
 				self.upload("report.pdf", content)
@@ -193,7 +203,7 @@ class TestImportsApi(IntegrationTestCase):
 		locked = document.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="o", user_pw="u")
 		with self.change_settings("Wikify Settings", max_pdf_pages=2):
 			for content, reason in (
-				(locked, "is protected with a password"),
+				(locked, "has a password"),
 				(make_pdf("Long", pages=3), "has 3 pages. The limit is 2 pages"),
 			):
 				with self.subTest(reason), self.assertRaisesRegex(source_pdf.PdfRefusedError, reason):

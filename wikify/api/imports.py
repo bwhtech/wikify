@@ -18,6 +18,7 @@ from wikify.engine.review import ReviewQueue
 from wikify.jobs import stalled
 from wikify.jobs._util import (
 	IMPORT_JOB_TIMEOUT,
+	announce_imports_changed,
 	import_job_id,
 	invalidate_import_run,
 	log,
@@ -90,7 +91,10 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 	for uploaded_file in files:
 		assert_importable(uploaded_file["file_url"])
 
-	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
+	names = [_create_import(f["file_url"], f.get("title"), project) for f in files]
+	# The first event of a job can take minutes when the queue is busy.
+	announce_imports_changed(project, after_commit=True)
+	return names
 
 
 @frappe.whitelist(methods=["POST"])

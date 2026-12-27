@@ -2,9 +2,11 @@ const UPLOAD_URL = "/api/method/upload_file";
 const TOO_LARGE = 413;
 const BAD_FILE_TYPES = ["PdfRefusedError", "MaxFileSizeReachedError"];
 
+export const NO_CONNECTION = "Could not reach the server. Check your connection, then try again.";
+
 /** Upload one PDF and resolve with its File. frappe-ui's `useFileUpload` hides the HTTP status, so
  *  with it a bad file, a lost connection and a server error all look the same. */
-export function uploadPdf(file, onProgress) {
+export function uploadPdf(file, onProgress, signal) {
 	return new Promise((resolve, reject) => {
 		const request = new XMLHttpRequest();
 		request.upload.onprogress = (event) => {
@@ -16,6 +18,8 @@ export function uploadPdf(file, onProgress) {
 			else reject(readFailure(request.status, body));
 		};
 		request.onerror = () => reject(readFailure(0, {}));
+		request.onabort = () => reject(signal.reason);
+		signal?.addEventListener("abort", () => request.abort());
 		request.open("POST", UPLOAD_URL);
 		request.setRequestHeader("Accept", "application/json");
 		request.setRequestHeader("X-Frappe-CSRF-Token", window.csrf_token || "");
@@ -42,8 +46,7 @@ function readFailure(status, body) {
 
 /** Our own words for a failure, or "" when the message of the server says it best. */
 function failureText(status, type, hasServerMessage) {
-	if (!status)
-		return "Could not reach the server. Check your internet connection, then try again.";
+	if (!status) return NO_CONNECTION;
 	if (hasNoSession(status, type))
 		return "Your session has ended. Reload the page, sign in and upload the file again.";
 	if (status === 403)

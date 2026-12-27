@@ -57,10 +57,7 @@ def find_upload_refusal(file_name: str, content: bytes) -> str | None:
 
 
 def damaged_message(file_name: str) -> str:
-	return _(
-		"{0} is damaged or is not a real PDF. Open it on your computer to check it. Then save or "
-		"download it again and upload the new copy."
-	).format(file_name)
+	return _("{0} is damaged or is not a real PDF. Upload a new copy.").format(file_name)
 
 
 def assert_importable(file_url: str) -> File:
@@ -97,9 +94,7 @@ def assert_within_limits(file: File, page_sizes: bool = False) -> None:
 
 def find_refusal(document: pymupdf.Document, file_name: str) -> str | None:
 	if document.needs_pass:
-		return _("{0} is protected with a password. Remove the password, then upload it again.").format(
-			file_name
-		)
+		return _("{0} has a password. Remove the password, then upload the file again.").format(file_name)
 	limit = cint(settings.get("max_pdf_pages")) or settings.DEFAULTS["max_pdf_pages"]
 	if document.page_count > limit:
 		return _("{0} has {1} pages. The limit is {2} pages per PDF. Split it into smaller PDFs.").format(

@@ -103,3 +103,20 @@ test("a file over the limit of the server is not offered again", async () => {
   );
   assert.deepEqual(frappe, { messages: [limit], isBadFile: true, text: "" });
 });
+
+test("an aborted upload stops the request", async () => {
+  answerWith(200);
+  const requests = [];
+  globalThis.XMLHttpRequest.prototype.send = function () {
+    requests.push(this);
+  };
+  globalThis.XMLHttpRequest.prototype.abort = function () {
+    this.isAborted = true;
+    this.onabort();
+  };
+  const abort = new AbortController();
+  const upload = uploadPdf(FILE, () => {}, abort.signal);
+  abort.abort();
+  await assert.rejects(upload, { name: "AbortError" });
+  assert.equal(requests[0].isAborted, true);
+});

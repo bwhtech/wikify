@@ -7,7 +7,7 @@ import ImportList from "@/pages/ImportList.vue";
 import NewImportDialog from "@/components/NewImportDialog.vue";
 import ProjectSettingsDialog from "@/components/ProjectSettingsDialog.vue";
 import { useIsMobile } from "@/composables/useMediaQuery";
-import { actionButtonProps } from "@/utils/actionButton";
+import { HEADER_ICON_CLASS, actionButtonProps } from "@/utils/actionButton";
 import { recordRecent } from "@/data/commandPalette";
 import { useCurrentProject } from "@/data/currentProject";
 import { useCurrentView } from "@/data/currentView";
@@ -54,7 +54,14 @@ watch(
 	<div>
 		<AppPageHeader>
 			<div class="flex min-w-0 items-center gap-2">
-				<Button variant="ghost" icon="lucide-arrow-left" :route="{ name: 'Projects' }" />
+				<Button
+					variant="ghost"
+					icon="lucide-arrow-left"
+					label="Back to projects"
+					tooltip="Back to projects"
+					:class="HEADER_ICON_CLASS"
+					:route="{ name: 'Projects' }"
+				/>
 				<nav class="flex min-w-0 items-center gap-1.5 text-base">
 					<RouterLink
 						:to="{ name: 'Projects' }"
@@ -62,9 +69,9 @@ watch(
 						>Projects</RouterLink
 					>
 					<span class="hidden text-ink-gray-4 sm:block" aria-hidden="true">/</span>
-					<span class="truncate text-ink-gray-9">{{
-						project.doc?.project_name || name
-					}}</span>
+					<h1 class="truncate text-md text-ink-gray-9">
+						{{ project.doc?.project_name || name }}
+					</h1>
 				</nav>
 			</div>
 			<template #actions>
@@ -84,13 +91,15 @@ watch(
 						variant="ghost"
 						icon="lucide-settings"
 						label="Project settings"
+						tooltip="Project settings"
+						:class="HEADER_ICON_CLASS"
 						@click="showSettings = true"
 					/>
 				</div>
 			</template>
 		</AppPageHeader>
 
-		<ImportList :project="name" />
+		<ImportList :project="name" @create="showNewImport = true" />
 
 		<NewImportDialog v-if="canUpload" v-model:open="showNewImport" :project="name" />
 		<ProjectSettingsDialog

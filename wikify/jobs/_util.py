@@ -92,10 +92,16 @@ def publish_progress(
 	)
 	project = status and frappe.db.get_value("Wikify Import", import_name, "project")
 	if project:
-		# Empty, because a reader of the project may not read every import in it.
-		frappe.publish_realtime(
-			"wikify_project_imports_changed", room=get_doc_room("Wikify Project", project)
-		)
+		announce_imports_changed(project)
+
+
+def announce_imports_changed(project: str, after_commit: bool = False) -> None:
+	# Empty, because a reader of the project may not read every import in it.
+	frappe.publish_realtime(
+		"wikify_project_imports_changed",
+		room=get_doc_room("Wikify Project", project),
+		after_commit=after_commit,
+	)
 
 
 def save_failure(imp, error: Exception) -> str:

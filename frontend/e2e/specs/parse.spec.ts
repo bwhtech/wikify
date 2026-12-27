@@ -41,7 +41,7 @@ test.describe("parse", () => {
 			await dialog.getByRole("button", { name: "Choose PDFs" }).click();
 			await (await chooser).setFiles(WHAT_IS_WIKIFY_PDF);
 			await dialog.getByLabel("Title").fill(title);
-			await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+			await dialog.getByRole("button", { name: "Import", exact: true }).click();
 
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-[\d-]+$/);
 			const importName = decodeURIComponent(page.url().split("/").pop()!);
