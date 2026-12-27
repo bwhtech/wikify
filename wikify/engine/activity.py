@@ -314,7 +314,7 @@ def improve_stage(run: Run) -> dict:
 			"Could not improve the pages",
 		),
 		"finished": run.has("sections.done", "sections.cached", "remediate.done")
-		or bool(total is not None and len(pages) >= total),
+		or bool(total is not None and len(pages) >= total and not run.has("import.error")),
 		"end": last_time(run, "remediate.page") or (start and start["creation"]),
 		"progress": {"done": len(pages), "total": total} if total else None,
 		"summary": f"{cached} of {total_all} pages reused from earlier" if cached and total_all else None,

@@ -293,9 +293,11 @@ def remediate_pdf(  # noqa: C901
 							vlm_md, diagram_notes = diagrams.remove_unverified_diagrams(vlm_md, page_image)
 							errors.extend(diagram_notes)
 							vlm_ps = score(p, vlm_md, gt, data_url)
-							if key_error and kind == "visual" and vlm_ps.judge_score is None:
+							is_unjudged = key_error and kind == "visual" and vlm_ps.judge_score is None
+							if is_unjudged:
 								errors.append(f"vlm failed: {note_failure(key_error)}")
-							candidates.append(("vlm", vlm_md, vlm_ps, vlm_ps.composite > base_ps.composite))
+							is_better = not is_unjudged and vlm_ps.composite > base_ps.composite
+							candidates.append(("vlm", vlm_md, vlm_ps, is_better))
 						except Exception as e:
 							errors.append(f"vlm failed: {note_failure(e)}")
 						if kind != "visual":

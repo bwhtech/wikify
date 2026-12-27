@@ -174,13 +174,12 @@ class TestImportsApi(IntegrationTestCase):
 				self.upload("report.pdf", content)
 		self.assertEqual(frappe.db.count("File"), files)
 
-	def test_a_pdf_that_crashes_the_script_check_of_frappe_is_damaged(self):
-		for crash in (KeyError("/Root"), TypeError("unsupported operand")):
-			with (
-				patch.object(source_pdf, "pdf_contains_js", side_effect=crash),
-				self.assertRaisesRegex(source_pdf.PdfRefusedError, "is damaged"),
-			):
-				self.upload("report.pdf", make_pdf("Handbook"))
+	def test_a_good_pdf_with_too_many_links_is_not_called_damaged(self):
+		document = pymupdf.open()
+		document.new_page()
+		document.set_toc([[1, f"Heading {number}", 1] for number in range(2000)])
+		with self.assertRaisesRegex(source_pdf.PdfRefusedError, "has too many links"):
+			self.upload("report.pdf", document.tobytes())
 
 	def test_a_file_over_the_size_limit_is_never_called_damaged(self):
 		limit = get_max_file_size()

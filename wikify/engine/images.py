@@ -55,9 +55,9 @@ _CODE_OR_IMAGE_RE = re.compile(
 _HTML_ATTRIBUTE_RE = re.compile(
 	r"""(?<![\w-])(src|alt)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.IGNORECASE
 )
-_LOGO_WORD_RE = re.compile(r"\s*\b(?:logo|emblem|icon)\s*$", re.IGNORECASE)
+_LOGO_WORD_RE = re.compile(r"\s*\b(?:logo|emblem)\s*$", re.IGNORECASE)
 _EMPTY_ALT_RE = re.compile(
-	r"(?:(?:the\s+)?(?:company|organi[sz]ation|brand|header|image|img|picture|photo|figure|graphic)\s*\d*)?",
+	r"(?:(?:the\s+)?(?:company|organi[sz]ation|brand|header|image|img|picture|photo|figure|graphic|chart|icon)\s*\d*)?",
 	re.IGNORECASE,
 )
 
@@ -460,7 +460,7 @@ def insert_at(markdown: str, position: int, tag: str) -> str:
 
 def unhosted_images_to_tokens(markdown: str) -> str:
 	if FIGURE_TOKEN_RE.search(markdown):
-		return _UNHOSTED_IMAGE_RE.sub("", markdown)
+		return drop_unhosted_images(markdown)
 	numbers = count(1)
 
 	def to_token(match: re.Match) -> str:

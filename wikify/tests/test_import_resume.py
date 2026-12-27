@@ -298,6 +298,12 @@ class TestImportResume(IntegrationTestCase):
 		self._track_space(import_name)
 		return calls
 
+	def _stopped_step(self, import_name: str) -> dict:
+		with patch("wikify.api.activity.readable_chats", return_value=set()):
+			steps = get_activity(import_name)["runs"][-1]["steps"]
+		[stopped] = [step for step in steps if step["status"] == "error"]
+		return stopped
+
 	def test_a_rejected_key_stops_the_import_and_retry_reads_the_pages(self):
 		use_test_spending(self)
 		imp_name = self._make_import("Rejected key")
@@ -312,9 +318,7 @@ class TestImportResume(IntegrationTestCase):
 		lines = frappe.get_all("Import Log Entry", {"import": imp_name}, ["level", "message"])
 		[line] = [line.message for line in lines if line.level == "error"]
 		self.assertIn("rejected the OpenRouter key", line)
-		with patch("wikify.api.activity.readable_chats", return_value=set()):
-			steps = get_activity(imp_name)["runs"][-1]["steps"]
-		[stopped] = [step for step in steps if step["status"] == "error"]
+		stopped = self._stopped_step(imp_name)
 		self.assertEqual(stopped["title"], "Could not improve the pages")
 		self.assertIn("rejected the OpenRouter key", stopped["error"])
 		self.assertTrue(stopped["retry"])
@@ -335,6 +339,7 @@ class TestImportResume(IntegrationTestCase):
 					and calls.count("vlm_parse") > (rejected_label == "vlm_parse"),
 				)
 				self.assertEqual(frappe.db.get_value("Wikify Import", imp_name, "status"), "Failed")
+				self.assertEqual(self._stopped_step(imp_name)["title"], "Could not improve the pages")
 				paid = [state for state in self._page_states(imp_name) if state[0]]
 				self.assertTrue(paid)
 

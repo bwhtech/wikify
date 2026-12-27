@@ -95,6 +95,7 @@ class TestFinishImages(unittest.TestCase):
 				("![Yes](check.png)", "Yes"),
 				("![✓](check.png)", "✓"),
 				("![5](star.png)", "5"),
+				("![Travel icon](plane.png)", "Travel icon"),
 				("![Chart [2023]](chart.png)", "Chart [2023]"),
 				(r"![Acorn \[TM\] logo](logo.png)", r"Acorn \[TM\]"),
 				('![Acorn logo](logo(1).png "Acorn (UK)")', "Acorn"),
