@@ -8,6 +8,7 @@ import frappe
 import pymupdf
 from frappe import _
 from frappe.utils import cint
+from pypdf.errors import PyPdfError
 
 from wikify.engine import pdf_utils, settings
 
@@ -23,6 +24,36 @@ MAX_PAGE_AREA = 50_000_000
 
 class PdfRefusedError(frappe.ValidationError):
 	pass
+
+
+def save_upload(file_name: str, content: bytes) -> File:
+	"""Save an uploaded PDF. Frappe also opens the PDF when it saves the file, but a damaged one makes
+	that crash with an error that tells the user nothing."""
+	if reason := find_upload_refusal(file_name, content):
+		frappe.throw(reason, PdfRefusedError)
+	try:
+		return frappe.new_doc(
+			"File", file_name=file_name, content=content, folder="Home", is_private=1
+		).insert()
+	except PyPdfError:
+		frappe.throw(damaged_message(file_name), PdfRefusedError)
+
+
+def find_upload_refusal(file_name: str, content: bytes) -> str | None:
+	if PDF_HEADER not in content[:HEADER_SEARCH_BYTES]:
+		return damaged_message(file_name)
+	try:
+		with pymupdf.open(stream=content, filetype="pdf") as document:
+			return find_refusal(document, file_name)
+	except Exception:
+		return damaged_message(file_name)
+
+
+def damaged_message(file_name: str) -> str:
+	return _(
+		"{0} is damaged or is not a real PDF. Open it on your computer to check it. Then save or "
+		"download it again and upload the new copy."
+	).format(file_name)
 
 
 def assert_importable(file_url: str) -> File:

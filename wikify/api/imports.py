@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
@@ -21,7 +23,10 @@ from wikify.jobs._util import (
 	log,
 	publish_progress,
 )
-from wikify.source_pdf import assert_importable
+from wikify.source_pdf import assert_importable, save_upload
+
+if TYPE_CHECKING:
+	from frappe.core.doctype.file.file import File
 
 MAX_BATCH = 25
 
@@ -46,6 +51,16 @@ def _enqueue_parse(import_name: str) -> None:
 		job_id=import_job_id(import_name),
 		import_name=import_name,
 	)
+
+
+@frappe.whitelist(methods=["POST"])
+def upload_pdf() -> File:
+	"""Frappe's `upload_file` receives the file and calls this as its `method`."""
+	frappe.has_permission("Wikify Import", "create", throw=True)
+	content = getattr(frappe.local, "uploaded_file", None)
+	if content is None:
+		frappe.throw(_("No file was uploaded."))
+	return save_upload(frappe.local.uploaded_filename, content)
 
 
 @frappe.whitelist(methods=["POST"])

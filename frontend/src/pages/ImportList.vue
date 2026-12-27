@@ -54,7 +54,6 @@ const {
 	error: uploadError,
 	addFiles,
 	removeRow,
-	upload,
 	uploadAndStart,
 } = usePdfUpload();
 // dragenter/dragleave fire per child element, so count them instead of toggling.
@@ -74,10 +73,13 @@ function onDragLeave() {
 	dragDepth.value = Math.max(0, dragDepth.value - 1);
 }
 
-async function onDrop(e) {
+function onDrop(e) {
 	dragDepth.value = 0;
 	if (!canUpload || !hasFiles(e)) return;
-	if (!addFiles(e.dataTransfer.files)) return;
+	if (addFiles(e.dataTransfer.files)) importDropped();
+}
+
+async function importDropped() {
 	// The project comes from the route, so there's nothing to ask — upload and go.
 	const names = await uploadAndStart(props.project);
 	if (!names.length) {
@@ -159,7 +161,7 @@ function actions(row) {
 			:removable="!uploadBusy"
 			class="mb-3"
 			@remove="removeRow"
-			@retry="upload()"
+			@retry="importDropped"
 		/>
 
 		<div v-if="imports.loading && !imports.data" :class="GRID">

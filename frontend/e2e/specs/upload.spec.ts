@@ -207,7 +207,7 @@ test.describe("upload", () => {
 
 			const retry = dialog.getByRole("button", { name: "Retry" });
 			await expect(retry).toHaveCount(3);
-			await expect(dialog.getByText("Upload failed")).toHaveCount(3);
+			await expect(dialog.getByText("Could not reach the server.")).toHaveCount(3);
 			await expect(dialog.getByRole("button", { name: "Upload (0)" })).toBeDisabled();
 
 			await page.context().setOffline(false);

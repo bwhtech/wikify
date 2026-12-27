@@ -33,7 +33,12 @@ const emit = defineEmits(["remove", "retry"]);
 			<span v-else-if="row.status === 'pending'" class="shrink-0 text-xs text-ink-gray-5">
 				Waiting
 			</span>
-			<Button v-else label="Retry" size="sm" @click="emit('retry', row.id)" />
+			<Button
+				v-else-if="!row.isBadFile"
+				label="Retry"
+				size="sm"
+				@click="emit('retry', row.id)"
+			/>
 
 			<Button
 				v-if="removable && row.status !== 'uploading'"

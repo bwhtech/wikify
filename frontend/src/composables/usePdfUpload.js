@@ -1,9 +1,11 @@
 // The single upload path behind both batch surfaces — the drop zone on the document
 // list and the multi-select dialog. frappe-ui's <FileUploader> is click-only and
-// single-file, so we drive its underlying `useFileUpload()` helper directly: one
-// instance per queued file, a small concurrency cap, then one `start_imports` call.
+// single-file, so files go up one request each with a small concurrency cap, then one
+// `start_imports` call.
 import { computed, ref } from "vue";
-import { call, toast, useFileUpload } from "frappe-ui";
+import { call, fileSizeLimitMessage, toast } from "frappe-ui";
+import { serverMessage } from "@/utils/format";
+import { uploadPdf } from "@/utils/uploadPdf";
 
 // Parallel XHRs. A 20-file drop shouldn't open 20 sockets at once.
 const CONCURRENCY = 3;
@@ -20,7 +22,7 @@ function titleFor(file) {
 }
 
 export function usePdfUpload() {
-	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, error, file }
+	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, error, isBadFile, file }
 	const rows = ref([]);
 	// In-flight `upload()` passes; see the re-entry note there.
 	let runs = 0;
@@ -54,6 +56,7 @@ export function usePdfUpload() {
 				progress: 0,
 				file_url: null,
 				error: "",
+				isBadFile: false,
 				file,
 			});
 		}
@@ -65,30 +68,33 @@ export function usePdfUpload() {
 	}
 
 	async function uploadRow(row) {
-		const uploader = useFileUpload();
 		row.status = "uploading";
 		row.progress = 0;
 		row.error = "";
+		const tooLarge = fileSizeLimitMessage(row.file);
+		if (tooLarge) return refuse(row, tooLarge, true);
 		try {
-			const file = await uploader.upload(row.file, {
-				private: true,
-				onProgress: ({ percent }) => {
-					row.progress = percent;
-				},
-			});
+			const file = await uploadPdf(row.file, (percent) => (row.progress = percent));
 			row.file_url = file.file_url;
 			row.progress = 100;
 			row.status = "uploaded";
-		} catch (e) {
-			row.status = "error";
-			row.error = e?.message || "Upload failed";
+		} catch (failure) {
+			refuse(row, failure.text || serverMessage(failure), failure.isBadFile);
 		}
 	}
 
+	function refuse(row, message, isBadFile) {
+		row.status = "error";
+		row.error = message;
+		row.isBadFile = isBadFile;
+	}
+
 	/** Upload every pending/errored row, `CONCURRENCY` at a time. Never rejects — a
-	 *  failed row is marked and left in the queue for retry. */
+	 *  failed row is marked and left in the queue. A bad file is not sent again. */
 	async function upload() {
-		const pending = rows.value.filter((r) => r.status === "pending" || r.status === "error");
+		const pending = rows.value.filter(
+			(r) => r.status === "pending" || (r.status === "error" && !r.isBadFile)
+		);
 		if (!pending.length) return;
 		// A retry can start a second pass while the first is still running — only the
 		// last one out flips `uploading` back off.

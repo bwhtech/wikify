@@ -13,7 +13,7 @@ from wikify.api import imports as imports_api
 from wikify.categories import PROJECT, get_values, set_values
 from wikify.jobs._util import import_job_id
 from wikify.patches.v1_9 import attach_import_pdfs
-from wikify.roles import WIKIFY_MANAGER
+from wikify.roles import WIKIFY_MANAGER, WIKIFY_USER
 from wikify.tests._projects import make_file, make_pdf, make_role_user
 
 
@@ -144,6 +144,57 @@ class TestImportsApi(IntegrationTestCase):
 		readable = locked.tobytes(user_pw="", **encryption)
 		file = frappe.new_doc("File", file_name="no-printing.pdf", content=readable, is_private=1).insert()
 		self.assertTrue(self.insert_import(file.file_url).name)
+
+	def upload(self, file_name: str, content: bytes) -> Document:
+		"""What Frappe's `upload_file` does before it calls our method."""
+		uploaded = {"uploaded_file": content, "uploaded_filename": file_name}
+		for name, value in uploaded.items():
+			setattr(frappe.local, name, value)
+			self.addCleanup(setattr, frappe.local, name, None)
+		return imports_api.upload_pdf()
+
+	def test_an_upload_that_is_not_a_readable_pdf_says_so_and_saves_nothing(self):
+		real = make_pdf("Handbook", pages=3)
+		files = frappe.db.count("File")
+		for name, content in {
+			"web page": b"<html>Sign in to download</html>",
+			"empty": b"",
+			"header only": b"%PDF-1.7\n" + bytes(range(256)),
+			"first half": real[: len(real) // 2],
+			"end cut off, which only the check of Frappe refuses": real[: int(len(real) * 0.97)],
+		}.items():
+			with (
+				self.subTest(name),
+				self.assertRaisesRegex(
+					source_pdf.PdfRefusedError, "report.pdf is damaged or is not a real PDF. Open it"
+				),
+			):
+				self.upload("report.pdf", content)
+		self.assertEqual(frappe.db.count("File"), files)
+
+	def test_an_upload_keeps_the_messages_for_locked_and_long_pdfs(self):
+		document = pymupdf.open()
+		document.new_page()
+		locked = document.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="o", user_pw="u")
+		with self.change_settings("Wikify Settings", max_pdf_pages=2):
+			for content, reason in (
+				(locked, "is protected with a password"),
+				(make_pdf("Long", pages=3), "has 3 pages. The limit is 2 pages"),
+			):
+				with self.subTest(reason), self.assertRaisesRegex(source_pdf.PdfRefusedError, reason):
+					self.upload("report.pdf", content)
+
+	def test_an_uploaded_pdf_is_private_and_ready_to_import(self):
+		file = self.upload("handbook.pdf", make_pdf("Handbook"))
+		self.assertTrue(file.is_private)
+		with patch.object(frappe, "enqueue"):
+			self.assertTrue(imports_api.start_import(file.file_url, "Handbook", self.project.name))
+
+	def test_only_a_user_who_may_import_can_upload(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(make_role_user("wikify-user", WIKIFY_USER))
+		with self.assertRaises(frappe.PermissionError):
+			self.upload("handbook.pdf", make_pdf("Handbook"))
 
 	def test_a_page_limit_of_zero_means_the_default(self):
 		with (
