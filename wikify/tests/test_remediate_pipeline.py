@@ -10,6 +10,7 @@ import frappe
 from frappe.tests import IntegrationTestCase
 
 from wikify.engine import parse_pdf, remediate_pdf
+from wikify.errors import KeyRejectedError
 from wikify.tests.test_parse_pipeline import _make_sample_pdf
 
 # Sentinel: a remediation output the fake judge rates 5/5 (vs 2/5 for anything else),
@@ -168,6 +169,23 @@ class TestRemediatePipeline(IntegrationTestCase):
 		self.assertEqual(page.remediation_method, "cleanup")
 		self.assertTrue(page.remediation_adopted)
 		self.assertIn("vlm failed", page.remediation_notes or "")
+
+	def test_a_made_up_logo_is_left_out_of_the_page_and_of_the_version_offered_in_review(self):
+		sd, path = self._parse()
+		read = "| ![Acorn logo](logo.png) | Policy |\n| --- | --- |\n\n" + "Real text of the page. " * 5
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.llm.chat_completion", side_effect=_fake_chat),
+			patch("wikify.engine.remediate.clean_markdown", return_value=read),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=read),
+		):
+			remediate_pdf(sd, path, scope="all")
+		fields = ["canonical_markdown", "remediation_markdown"]
+		for page in frappe.get_all("Source Page", {"source_document": sd}, fields):
+			self.assertIn("| Acorn | Policy |", page.remediation_markdown)
+			for text in page.values():
+				self.assertNotIn("logo.png", text)
+				self.assertNotIn("| ![", text)
 
 	def test_retry_of_failed_pages_records_candidates_without_adopting(self):
 		sd, path = self._parse()
@@ -335,6 +353,18 @@ class TestRemediatePipeline(IntegrationTestCase):
 		self.assertIn("MERMAID_OK", after.preview_markdown)
 		self.assertEqual(after.preview_composite, result["composite"])
 		self.assertEqual(after.preview_instruction, "Drop the footer")
+
+		with (
+			patch("wikify.engine.llm.has_openrouter", return_value=True),
+			patch("wikify.engine.verify.harness.judge_page", side_effect=KeyRejectedError("Key rejected.")),
+			patch("wikify.engine.remediate.vlm.parse_page_image", return_value=_MERMAID),
+		):
+			reparse_page(sd, path, 3, instruction="A paid read", adopt=False)
+		instruction, notes = frappe.db.get_value(
+			"Source Page", page, ["preview_instruction", "preview_notes"]
+		)
+		self.assertEqual(instruction, "A paid read")
+		self.assertIn("judge failed: Key rejected.", notes)
 
 
 class TestRemediateTargets(IntegrationTestCase):

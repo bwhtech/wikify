@@ -73,7 +73,7 @@ test.describe("upload", () => {
 
 			await page.getByRole("button", { name: "New Document" }).first().click();
 			await pickInDialog(page, pdf);
-			await page.getByRole("dialog").getByRole("button", { name: "Upload", exact: true }).click();
+			await page.getByRole("dialog").getByRole("button", { name: "Import", exact: true }).click();
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-/);
 
 			await page.goto("/wikify/projects");
@@ -111,7 +111,7 @@ test.describe("upload", () => {
 			await pickInDialog(page, pdf);
 			await expect(dialog.getByText("New Document", { exact: true })).toBeVisible();
 			await expect(dialog.getByLabel("Title")).toHaveValue(title);
-			await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+			await dialog.getByRole("button", { name: "Import", exact: true }).click();
 
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-[\d-]+$/);
 			const importName = decodeURIComponent(page.url().split("/").pop()!);
@@ -176,8 +176,8 @@ test.describe("upload", () => {
 			const dialog = page.getByRole("dialog");
 			for (const title of titles)
 				await expect(dialog.getByText(`${title}.pdf`, { exact: true })).toBeVisible();
-			const start = dialog.getByRole("button", { name: "Upload (25)" });
-			await expect(start).toBeEnabled({ timeout: 60_000 });
+			const start = dialog.getByRole("button", { name: "Import 25 PDFs" });
+			await expect(dialog.getByText("25 PDFs ready")).toBeVisible({ timeout: 60_000 });
 			await start.click();
 
 			await expect(dialog).toBeHidden({ timeout: 30_000 });
@@ -205,20 +205,21 @@ test.describe("upload", () => {
 			await page.context().setOffline(true);
 			await pickInDialog(page, files);
 
-			const retry = dialog.getByRole("button", { name: "Retry" });
-			await expect(retry).toHaveCount(3);
-			await expect(dialog.getByText("Upload failed")).toHaveCount(3);
-			await expect(dialog.getByRole("button", { name: "Upload (0)" })).toBeDisabled();
+			const retry = dialog.getByRole("button", { name: "Retry all" });
+			await expect(retry).toBeVisible();
+			await expect(dialog.getByText("3 uploads failed")).toBeVisible();
+			await expect(dialog.getByText("Could not reach the server.")).toHaveCount(1);
+			await expect(dialog.getByRole("button", { name: /^Import/ })).toHaveCount(0);
 
 			await page.context().setOffline(false);
-			await retry.first().click();
+			await retry.click();
 			await expect(retry).toHaveCount(0);
-			const start = dialog.getByRole("button", { name: "Upload (3)" });
-			await expect(start).toBeEnabled();
+			const start = dialog.getByRole("button", { name: "Import 3 PDFs" });
+			await expect(dialog.getByText("3 PDFs ready")).toBeVisible();
 
 			await page.context().setOffline(true);
 			await start.click();
-			await expect(dialog.getByText("Failed to fetch")).toBeVisible();
+			await expect(dialog.getByText("Could not reach the server.")).toBeVisible();
 			for (const title of titles)
 				await expect(dialog.getByText(`${title}.pdf`, { exact: true })).toBeVisible();
 			expect(await projectImports(api, project)).toHaveLength(0);
@@ -227,6 +228,10 @@ test.describe("upload", () => {
 			await start.click();
 			await expect(dialog).toBeHidden({ timeout: 30_000 });
 			await expect(page.getByText("3 documents queued")).toBeVisible();
+			for (const title of titles)
+				await expect(
+					page.getByRole("link", { name: new RegExp(escapeRegExp(title)) }),
+				).toBeVisible();
 			const rows = await projectImports(api, project);
 			expect(rows.map((row) => row.import_title).sort()).toEqual([...titles].sort());
 		},

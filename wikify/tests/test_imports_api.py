@@ -5,7 +5,10 @@ from unittest.mock import patch
 
 import frappe
 import pymupdf
+from frappe.core.api.file import get_max_file_size
+from frappe.core.doctype.file.exceptions import MaxFileSizeReachedError
 from frappe.model.document import Document
+from frappe.realtime import get_doc_room
 from frappe.tests import IntegrationTestCase
 
 from wikify import source_pdf
@@ -13,7 +16,7 @@ from wikify.api import imports as imports_api
 from wikify.categories import PROJECT, get_values, set_values
 from wikify.jobs._util import import_job_id
 from wikify.patches.v1_9 import attach_import_pdfs
-from wikify.roles import WIKIFY_MANAGER
+from wikify.roles import WIKIFY_MANAGER, WIKIFY_USER
 from wikify.tests._projects import make_file, make_pdf, make_role_user
 
 
@@ -58,6 +61,16 @@ class TestImportsApi(IntegrationTestCase):
 			self.assertEqual(call.kwargs["queue"], "long")
 			self.assertEqual(call.kwargs["import_name"], names[i])
 			self.assertEqual(call.kwargs["job_id"], import_job_id(names[i]))
+			self.assertTrue(call.kwargs["enqueue_after_commit"])
+
+	def test_the_document_list_hears_of_the_batch_before_a_worker_starts(self):
+		with patch.object(frappe, "enqueue"), patch.object(frappe, "publish_realtime") as publish:
+			imports_api.start_imports(_files(2), project=self.project.name)
+		sent = [call for call in publish.call_args_list if call.args[0].startswith("wikify_")]
+		self.assertEqual(len(sent), 1)
+		self.assertEqual(sent[0].args, ("wikify_project_imports_changed",))
+		room = get_doc_room("Wikify Project", self.project.name)
+		self.assertEqual(sent[0].kwargs, {"room": room, "after_commit": True})
 
 	def test_import_count_tracks_the_batch(self):
 		with patch.object(frappe, "enqueue"):
@@ -132,7 +145,7 @@ class TestImportsApi(IntegrationTestCase):
 		locked.new_page()
 		encryption = {"encryption": pymupdf.PDF_ENCRYPT_AES_256, "owner_pw": "owner"}
 		for content, reason in (
-			(locked.tobytes(user_pw="secret", **encryption), "is protected with a password"),
+			(locked.tobytes(user_pw="secret", **encryption), "has a password"),
 			(b"%PDF-1.7 and nothing else", "is damaged and cannot be opened"),
 		):
 			# Frappe opens a .pdf at upload and stops most damaged ones, so this one is renamed later.
@@ -144,6 +157,69 @@ class TestImportsApi(IntegrationTestCase):
 		readable = locked.tobytes(user_pw="", **encryption)
 		file = frappe.new_doc("File", file_name="no-printing.pdf", content=readable, is_private=1).insert()
 		self.assertTrue(self.insert_import(file.file_url).name)
+
+	def upload(self, file_name: str, content: bytes) -> Document:
+		"""What Frappe's `upload_file` does before it calls our method."""
+		uploaded = {"uploaded_file": content, "uploaded_filename": file_name}
+		for name, value in uploaded.items():
+			setattr(frappe.local, name, value)
+			self.addCleanup(setattr, frappe.local, name, None)
+		return imports_api.upload_pdf()
+
+	def test_an_upload_that_is_not_a_readable_pdf_says_so_and_saves_nothing(self):
+		real = make_pdf("Handbook", pages=3)
+		files = frappe.db.count("File")
+		for name, content in {
+			"web page": b"<html>Sign in to download</html>",
+			"empty": b"",
+			"header only": b"%PDF-1.7\n" + bytes(range(256)),
+			"first half": real[: len(real) // 2],
+			"end cut off, which only the check of Frappe refuses": real[: int(len(real) * 0.97)],
+		}.items():
+			with (
+				self.subTest(name),
+				self.assertRaisesRegex(
+					source_pdf.PdfRefusedError, "report.pdf is damaged or is not a real PDF. Upload"
+				),
+			):
+				self.upload("report.pdf", content)
+		self.assertEqual(frappe.db.count("File"), files)
+
+	def test_a_good_pdf_with_too_many_links_is_not_called_damaged(self):
+		document = pymupdf.open()
+		document.new_page()
+		document.set_toc([[1, f"Heading {number}", 1] for number in range(2000)])
+		with self.assertRaisesRegex(source_pdf.PdfRefusedError, "has too many links"):
+			self.upload("report.pdf", document.tobytes())
+
+	def test_a_file_over_the_size_limit_is_never_called_damaged(self):
+		limit = get_max_file_size()
+		with self.assertRaises(MaxFileSizeReachedError):
+			self.upload("report.pdf", b"x" * (limit + 1))
+
+	def test_an_upload_keeps_the_messages_for_locked_and_long_pdfs(self):
+		document = pymupdf.open()
+		document.new_page()
+		locked = document.tobytes(encryption=pymupdf.PDF_ENCRYPT_AES_256, owner_pw="o", user_pw="u")
+		with self.change_settings("Wikify Settings", max_pdf_pages=2):
+			for content, reason in (
+				(locked, "has a password"),
+				(make_pdf("Long", pages=3), "has 3 pages. The limit is 2 pages"),
+			):
+				with self.subTest(reason), self.assertRaisesRegex(source_pdf.PdfRefusedError, reason):
+					self.upload("report.pdf", content)
+
+	def test_an_uploaded_pdf_is_private_and_ready_to_import(self):
+		file = self.upload("handbook.pdf", make_pdf("Handbook"))
+		self.assertTrue(file.is_private)
+		with patch.object(frappe, "enqueue"):
+			self.assertTrue(imports_api.start_import(file.file_url, "Handbook", self.project.name))
+
+	def test_only_a_user_who_may_import_can_upload(self):
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.set_user(make_role_user("wikify-user", WIKIFY_USER))
+		with self.assertRaises(frappe.PermissionError):
+			self.upload("handbook.pdf", make_pdf("Handbook"))
 
 	def test_a_page_limit_of_zero_means_the_default(self):
 		with (

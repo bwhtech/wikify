@@ -6,7 +6,7 @@ from wikify.engine import diagrams, images, llm, pdf_utils, regions, remediate, 
 from wikify.engine.loader.cleanup_llm import clean_markdown
 from wikify.engine.parsers import vlm
 from wikify.engine.verify import score_page
-from wikify.errors import ReadableError
+from wikify.errors import KeyRejectedError, ReadableError, note_failure
 
 
 def _page_row(source_document: str, page_no: int) -> dict:
@@ -64,9 +64,13 @@ def reparse_page(
 	new_md = images.place_figures(new_md, figures, page_no)
 	page_image = store.get_page_image(page["name"]) or ""
 	new_md, diagram_notes = diagrams.remove_unverified_diagrams(new_md, page_image)
-	new_md = remediate.repair_broken_image_tags(new_md, page_image)
-	new_md = remediate.with_page_crop(new_md, page_image)
-	new_ps = score_page(page_no, new_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind)
+	new_md = remediate.finish_images(new_md, page_image)
+	try:
+		new_ps = score_page(page_no, new_md, gt, image_data_url=img, use_judge=use_judge, page_kind=kind)
+	except KeyRejectedError as error:
+		# The read is paid for, so it is kept without a judge score.
+		new_ps = score_page(page_no, new_md, gt, page_kind=kind)
+		new_ps.notes.append(f"judge failed: {note_failure(error)}")
 	notes = "; ".join([*new_ps.notes, *diagram_notes]) or None
 
 	if adopt:

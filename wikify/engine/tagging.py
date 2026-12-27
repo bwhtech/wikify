@@ -15,6 +15,7 @@ import frappe
 from wikify import categories
 from wikify.engine import llm, spend, store
 from wikify.engine.loader.tagger import tag_sections
+from wikify.errors import AiStoppedError
 
 BATCH_SIZE = 20
 
@@ -85,7 +86,7 @@ def tag_document(
 	Writes `Wikify Category Link` rows on each Source Section and returns
 	`{"sections": n, "tagged": m, "untagged": u, "created": c, "failed_batches": f, "by_tag": {...}}`.
 	A single failing batch is logged and skipped so later batches still complete. A spending
-	stop ends the run, and the finished batches keep their tags.
+	stop or a rejected key ends the run, and the finished batches keep their tags.
 	"""
 	filter_name = categories.page_tag_filter()
 	if not filter_name or (call_model is None and not llm.has_openrouter()):
@@ -103,15 +104,6 @@ def tag_document(
 	else:
 		sections = store.get_sections_to_tag(source_document)
 	total = len(sections)
-	if not total:
-		return {
-			"sections": 0,
-			"tagged": 0,
-			"untagged": 0,
-			"created": 0,
-			"failed_batches": 0,
-			"by_tag": {},
-		}
 
 	catalog = _TagCatalog(filter_name)
 	counts: Counter[str] = Counter()
@@ -139,6 +131,8 @@ def tag_document(
 					)
 					tagged += 1
 					counts.update(resolved_labels)
+		except AiStoppedError:
+			raise
 		except Exception:
 			failed_batches += 1
 			frappe.log_error(title=f"Wikify section tagging batch failed for {source_document}")

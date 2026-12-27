@@ -19,6 +19,7 @@ from wikify.engine.loader.sectionizer import Section
 from wikify.engine.loader.tagger import build_prompt, clean_batch, tag_sections
 from wikify.engine.sectionize import _tag_sections
 from wikify.engine.tagging import tag_document
+from wikify.errors import KeyRejectedError
 from wikify.tests._projects import make_project, make_user
 from wikify.tests.test_categories import make_import
 from wikify.tests.test_spend import use_test_spending
@@ -252,6 +253,16 @@ class TestTagDocument(IntegrationTestCase):
 		self.assertEqual(chat.call_count, 1)
 		names = [section["name"] for section in store.get_sections_to_tag(self.sd.name)]
 		self.assertEqual(len(store.get_tagged_section_names(names, categories.TAGS_FILTER)), 1)
+
+	def test_a_rejected_key_ends_tagging(self):
+		with (
+			patch("wikify.engine.tagging.BATCH_SIZE", 1),
+			patch("wikify.engine.settings.openrouter_key", return_value="test-key"),
+			patch("wikify.engine.llm.chat_completion", side_effect=KeyRejectedError("rejected")) as chat,
+			self.assertRaises(KeyRejectedError),
+		):
+			_tag_sections(self.sd.name, 2, None, "", None)
+		self.assertEqual(chat.call_count, 1)
 
 	def test_rebuild_sections_tag_helper_logs_success_and_error(self):
 		events: list[tuple[str, dict]] = []

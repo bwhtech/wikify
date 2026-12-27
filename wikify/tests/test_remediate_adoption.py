@@ -10,9 +10,8 @@ from wikify.engine import llm
 from wikify.engine.remediate import (
 	as_completed_within,
 	content_chars,
+	finish_images,
 	pick_winner,
-	repair_broken_image_tags,
-	with_page_crop,
 )
 from wikify.engine.verify import PageScore
 
@@ -78,41 +77,71 @@ class TestContentChars(unittest.TestCase):
 		self.assertGreater(content_chars(markdown), 40)
 
 
-class TestPageCropFallback(unittest.TestCase):
-	def test_a_near_empty_page_keeps_its_crop(self):
-		self.assertIn("![Source page](/files/p.png)", with_page_crop(OCR_NOISE, "/files/p.png"))
-
-	def test_a_page_with_content_is_left_alone(self):
-		self.assertEqual(with_page_crop(GOOD_MARKDOWN, "/files/p.png"), GOOD_MARKDOWN)
-
-	def test_no_image_means_no_change(self):
-		self.assertEqual(with_page_crop(OCR_NOISE, ""), OCR_NOISE)
+PAGE_SCAN = "/private/files/page-0001.png"
 
 
-class TestRepairBrokenImageTags(unittest.TestCase):
-	def test_a_hallucinated_tag_is_pointed_at_the_page_photo(self):
-		md = "Some text.\n\n![Figure 5.1: New Message](image1.png)\n\nMore text."
-		fixed = repair_broken_image_tags(md, "/private/files/page-0001.png")
-		self.assertIn("![Figure 5.1: New Message](/private/files/page-0001.png)", fixed)
-		self.assertNotIn("image1.png", fixed)
-		self.assertIn("Some text.", fixed)
-		self.assertIn("More text.", fixed)
+class TestFinishImages(unittest.TestCase):
+	def test_a_made_up_logo_never_becomes_the_page_scan(self):
+		cell = "<table><tr><td>{}</td><td>Travel policy</td></tr></table>\n\n" + GOOD_MARKDOWN
+		row = "| {} | Travel policy |\n| --- | --- |\n| 1 | 2 |\n\n" + GOOD_MARKDOWN
+		for page in (cell, row):
+			for tag, kept in (
+				("![Logo](logo.png)", ""),
+				("![The logo](logo.png)", ""),
+				('<img src="chart.png" alt="Sales > 5">', "Sales > 5"),
+				("![Company logo](https://example.com/logo.png)", ""),
+				("![Acorn logo](logo.png)", "Acorn"),
+				('<img src="logo.png" alt="Acorn Travel">', "Acorn Travel"),
+				("<img alt='' src='image1.png'/>", ""),
+				("![Travel policy](image1.png)", ""),
+				("![Yes](check.png)", "Yes"),
+				("![✓](check.png)", "✓"),
+				("![5](star.png)", "5"),
+				("![Travel icon](plane.png)", "Travel icon"),
+				("![Chart [2023]](chart.png)", "Chart [2023]"),
+				(r"![Acorn \[TM\] logo](logo.png)", r"Acorn \[TM\]"),
+				('![Acorn logo](logo(1).png "Acorn (UK)")', "Acorn"),
+				("[![Logo](logo.png)](https://example.com)", ""),
+				("[![Acorn logo](logo.png)](https://example.com)", "[Acorn](https://example.com)"),
+				('<img src="logo.png" data-src="/files/logo.png" alt=Acorn>', "Acorn"),
+			):
+				with self.subTest(tag, page=page[:6]):
+					self.assertEqual(finish_images(page.format(tag), PAGE_SCAN), page.format(kept).strip())
 
-	def test_duplicate_captions_are_each_fixed_independently(self):
-		md = "![Button](image2.png) and ![Button](image3.png)"
-		fixed = repair_broken_image_tags(md, "/files/p.png")
-		self.assertEqual(fixed, "![Button](/files/p.png) and ![Button](/files/p.png)")
+	def test_a_made_up_figure_leaves_its_caption_once(self):
+		text = f"{GOOD_MARKDOWN}\n![Figure 5.1: New Message](image1.png)\n\nMore text."
+		self.assertEqual(
+			finish_images(text, PAGE_SCAN), f"{GOOD_MARKDOWN}\nFigure 5.1: New Message\n\nMore text."
+		)
+		captioned = f"{text}\n\nFigure 5.1: New Message"
+		self.assertEqual(finish_images(captioned, PAGE_SCAN).count("Figure 5.1"), 1)
 
-	def test_a_tag_already_pointing_at_a_real_file_is_left_alone(self):
-		md = "![Crop](/private/files/existing-crop.png)"
-		self.assertEqual(repair_broken_image_tags(md, "/files/p.png"), md)
+	def test_no_made_up_link_is_left_when_the_page_has_no_scan(self):
+		self.assertEqual(finish_images("![Figure 1](image1.png)", ""), "")
 
-	def test_no_page_image_means_no_change(self):
-		md = "![Figure 1](image1.png)"
-		self.assertEqual(repair_broken_image_tags(md, ""), md)
+	def test_links_to_stored_files_and_code_stay_as_they_are(self):
+		for text in (
+			"![Crop](/private/files/crop.png)",
+			f'{GOOD_MARKDOWN}\n<table><tr><td><img src="/files/crop.png" alt="Logo"></td></tr></table>',
+			f"{GOOD_MARKDOWN}\n<img src=/files/crop.png data-src=crop.png>",
+			f'{GOOD_MARKDOWN}\n```html\n<img src="logo.png">\n\n\n![a](b.png)\n```\n',
+			f'{GOOD_MARKDOWN}\nWrite `<img src="logo.png">` in the page.',
+			GOOD_MARKDOWN,
+		):
+			with self.subTest(text):
+				self.assertEqual(finish_images(text, PAGE_SCAN), text)
 
-	def test_no_tags_means_no_change(self):
-		self.assertEqual(repair_broken_image_tags(GOOD_MARKDOWN, "/files/p.png"), GOOD_MARKDOWN)
+	def test_a_page_that_is_one_image_shows_its_scan(self):
+		scan = f"![Source page]({PAGE_SCAN})"
+		long_caption = "Certificate of incorporation with the seal of the registrar"
+		for text, expected in (
+			("", scan),
+			(OCR_NOISE, f"{OCR_NOISE}\n\n{scan}"),
+			("![Image](image1.png)", scan),
+			(f"![{long_caption}](image1.png)", f"{long_caption}\n\n{scan}"),
+		):
+			with self.subTest(text):
+				self.assertEqual(finish_images(text, PAGE_SCAN), expected)
 
 
 class TestConcurrentReads(unittest.TestCase):

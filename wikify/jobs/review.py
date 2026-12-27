@@ -205,15 +205,16 @@ def retry_vision(import_name: str) -> None:
 		)
 		frappe.publish_realtime("wikify_vision_done", {"import": import_name}, user=frappe.session.user)
 	except Exception as error:
+		message = reader_message(error)
 		log(
 			import_name,
 			"error",
 			"remediate",
-			"Reading the pages again failed, see error logs",
-			meta={"error": reader_message(error)},
+			f"Reading the pages again failed: {message}",
+			meta={"error": message},
 			event="vision.error",
 		)
 		frappe.publish_realtime(
-			"wikify_vision_done", {"import": import_name, "error": True}, user=frappe.session.user
+			"wikify_vision_done", {"import": import_name, "error": message}, user=frappe.session.user
 		)
 		raise

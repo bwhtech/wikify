@@ -22,14 +22,14 @@ from collections.abc import Callable
 import frappe
 
 from wikify import categories
-from wikify.engine import images, llm, spend, store
+from wikify.engine import images, llm, store
 from wikify.engine.lint import repair_markdown
 from wikify.engine.loader.cleanup import clean_pages
 from wikify.engine.loader.page_plan import plan_pages
 from wikify.engine.loader.sectionizer import _HEADING_RE, _clean_title, sectionize
 from wikify.engine.loader.toc import toc_level_map
 from wikify.engine.tagging import partition_sections, tag_document
-from wikify.errors import reader_message
+from wikify.errors import AiStoppedError, reader_message
 
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
@@ -115,7 +115,7 @@ def tag_document_sections(
 			project_context=project_context,
 			**extra,
 		)
-	except spend.SpendingStoppedError:
+	except AiStoppedError:
 		raise
 	except Exception as error:
 		if type(error).__name__ == "SupersededRunError":

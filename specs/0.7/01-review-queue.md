@@ -79,7 +79,7 @@ is two queries per document.
 | `doc_unclassified` | Source Document | At least 3, and 80% or more, of included non-group sections have `section_type` empty or `other`. | review | document |
 | `page_vision_failed` | Source Page | Same page condition as `doc_vision_failed`, when the document-level rule did not fire. | review | text |
 | `page_low_score` | Source Page | `canonical_composite < escalate_threshold` (0.70 by default, from `Wikify Settings`). | blocks if the canonical notes contain "low text recall", else review | text, or tables when the notes contain "table" |
-| `page_image_only` | Source Page | `kind = visual` and the canonical markdown has fewer than `MIN_CANONICAL_CHARS` (40) content characters besides the image. `with_page_crop` already embeds the page photo in this case. | review | visuals |
+| `page_image_only` | Source Page | `kind = visual` and the canonical markdown has fewer than `MIN_CANONICAL_CHARS` (40) content characters besides the image. `finish_images` already embeds the page photo in this case. | review | visuals |
 | `section_lint` | Source Section | `lint_issues` is not empty. One issue per section lists every code. | blocks | tables, or formatting for `unclosed_fence` |
 | `section_other_type` | Source Section | `include_in_wiki = 1`, `section_type` is empty or `other`, and `doc_unclassified` did not fire. | review | structure |
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import frappe
 from frappe import _
 from frappe.utils import now_datetime
@@ -16,12 +18,16 @@ from wikify.engine.review import ReviewQueue
 from wikify.jobs import stalled
 from wikify.jobs._util import (
 	IMPORT_JOB_TIMEOUT,
+	announce_imports_changed,
 	import_job_id,
 	invalidate_import_run,
 	log,
 	publish_progress,
 )
-from wikify.source_pdf import assert_importable
+from wikify.source_pdf import assert_importable, save_upload
+
+if TYPE_CHECKING:
+	from frappe.core.doctype.file.file import File
 
 MAX_BATCH = 25
 
@@ -45,7 +51,19 @@ def _enqueue_parse(import_name: str) -> None:
 		timeout=IMPORT_JOB_TIMEOUT,
 		job_id=import_job_id(import_name),
 		import_name=import_name,
+		# A free worker starts within milliseconds, before the request has saved the import.
+		enqueue_after_commit=True,
 	)
+
+
+@frappe.whitelist(methods=["POST"])
+def upload_pdf() -> File:
+	"""Frappe's `upload_file` receives the file and calls this as its `method`."""
+	frappe.has_permission("Wikify Import", "create", throw=True)
+	content = getattr(frappe.local, "uploaded_file", None)
+	if content is None:
+		frappe.throw(_("No file was uploaded."))
+	return save_upload(frappe.local.uploaded_filename, content)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -73,12 +91,15 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 	for uploaded_file in files:
 		assert_importable(uploaded_file["file_url"])
 
-	return [_create_import(f["file_url"], f.get("title"), project) for f in files]
+	names = [_create_import(f["file_url"], f.get("title"), project) for f in files]
+	# The first event of a job can take minutes when the queue is busy.
+	announce_imports_changed(project, after_commit=True)
+	return names
 
 
 @frappe.whitelist(methods=["POST"])
 def retry(import_name: str) -> str:
-	imp = frappe.get_doc("Wikify Import", import_name)
+	imp = frappe.get_doc("Wikify Import", import_name, for_update=True)
 	imp.check_permission("write")
 	if imp.status != "Failed":
 		frappe.throw(_("Only a failed import can be retried."))

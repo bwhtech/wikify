@@ -7,7 +7,9 @@ from typing import TYPE_CHECKING
 import frappe
 import pymupdf
 from frappe import _
+from frappe.core.api.file import get_max_file_size
 from frappe.utils import cint
+from frappe.utils.pdf import pdf_contains_js
 
 from wikify.engine import pdf_utils, settings
 
@@ -23,6 +25,39 @@ MAX_PAGE_AREA = 50_000_000
 
 class PdfRefusedError(frappe.ValidationError):
 	pass
+
+
+def save_upload(file_name: str, content: bytes) -> File:
+	# Frappe refuses a file over the size limit itself, before it opens the PDF.
+	is_small_enough = len(content) <= get_max_file_size()
+	if is_small_enough and (reason := find_upload_refusal(file_name, content)):
+		frappe.throw(reason, PdfRefusedError)
+	return frappe.new_doc("File", file_name=file_name, content=content, folder="Home", is_private=1).insert()
+
+
+def find_upload_refusal(file_name: str, content: bytes) -> str | None:
+	if not file_name.lower().endswith(".pdf"):
+		return _("The name of {0} must end in .pdf. Rename the file, then upload it again.").format(file_name)
+	if PDF_HEADER not in content[:HEADER_SEARCH_BYTES]:
+		return damaged_message(file_name)
+	try:
+		with pymupdf.open(stream=content, filetype="pdf") as document:
+			if reason := find_refusal(document, file_name):
+				return reason
+		# Frappe checks this too when it saves the file, but there a damaged PDF is only a server error.
+		if pdf_contains_js(content):
+			return _("{0} contains scripts. Print it to a new PDF, then upload that.").format(file_name)
+	except RecursionError:
+		return _(
+			"{0} has too many links to check it for scripts. Print it to a new PDF, then upload that."
+		).format(file_name)
+	except Exception:
+		return damaged_message(file_name)
+	return None
+
+
+def damaged_message(file_name: str) -> str:
+	return _("{0} is damaged or is not a real PDF. Upload a new copy.").format(file_name)
 
 
 def assert_importable(file_url: str) -> File:
@@ -59,9 +94,7 @@ def assert_within_limits(file: File, page_sizes: bool = False) -> None:
 
 def find_refusal(document: pymupdf.Document, file_name: str) -> str | None:
 	if document.needs_pass:
-		return _("{0} is protected with a password. Remove the password, then upload it again.").format(
-			file_name
-		)
+		return _("{0} has a password. Remove the password, then upload the file again.").format(file_name)
 	limit = cint(settings.get("max_pdf_pages")) or settings.DEFAULTS["max_pdf_pages"]
 	if document.page_count > limit:
 		return _("{0} has {1} pages. The limit is {2} pages per PDF. Split it into smaller PDFs.").format(

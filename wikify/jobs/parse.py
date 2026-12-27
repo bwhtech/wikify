@@ -12,9 +12,10 @@ from frappe import _
 from frappe.utils import now_datetime
 
 from wikify import categories
-from wikify.engine import activity, is_page_parsed, llm, parse_pdf, remediate_pdf, spend, store
+from wikify.engine import activity, is_page_parsed, llm, parse_pdf, remediate_pdf, store
 from wikify.engine.remediate import is_target
 from wikify.engine.sectionize import sectionize_document, tag_document_sections
+from wikify.errors import AiStoppedError
 from wikify.jobs._util import (
 	SupersededRunError,
 	assert_import_run_owner,
@@ -30,7 +31,7 @@ from wikify.jobs._util import (
 from wikify.jobs.generate import build_draft
 from wikify.source_pdf import PdfRefusedError, assert_within_limits, find_import_file
 
-STOPS = (spend.SpendingStoppedError, PdfRefusedError)
+STOPS = (AiStoppedError, PdfRefusedError)
 
 
 def run(import_name: str) -> None:
@@ -58,7 +59,7 @@ def run(import_name: str) -> None:
 			import_name,
 			"error",
 			"parse",
-			"Parse failed, see error on the import",
+			f"The import stopped: {message}",
 			meta={"error": message},
 			event="import.error",
 		)
@@ -334,8 +335,10 @@ class _ImportRunner:
 
 		self._stage("Building section tree")
 		llm.reset_metrics()
-		self.n_sections = sectionize_document(self.source_document, self.pdf_path, self.context)
-		store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
+		try:
+			self.n_sections = sectionize_document(self.source_document, self.pdf_path, self.context)
+		finally:
+			store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
 		self._event(
 			"sections.done",
 			{

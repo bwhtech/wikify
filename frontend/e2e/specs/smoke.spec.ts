@@ -85,7 +85,7 @@ test.describe("smoke", () => {
 			const dialog = page.getByRole("dialog");
 			await pickInDialog(page, pdf);
 			await dialog.getByLabel("Title").fill(uploadName);
-			await dialog.getByRole("button", { name: "Upload", exact: true }).click();
+			await dialog.getByRole("button", { name: "Import", exact: true }).click();
 			await expect(page).toHaveURL(/\/wikify\/import\/IMP-[\d-]+$/);
 			run.upload = decodeURIComponent(page.url().split("/").pop()!);
 			await expect(page.getByRole("heading", { name: uploadName })).toBeVisible();

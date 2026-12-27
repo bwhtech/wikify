@@ -11,12 +11,13 @@ from frappe import _
 from frappe.utils import flt, today
 
 from wikify.engine import claude_cli, settings
+from wikify.errors import AiStoppedError
 
 CACHE_KEY = "wikify_ai_spend"
 KEPT_SECONDS = 2 * 24 * 60 * 60
 
 
-class SpendingStoppedError(frappe.ValidationError):
+class SpendingStoppedError(AiStoppedError):
 	pass
 
 

@@ -13,6 +13,14 @@ class ReadableError(RuntimeError):
 	"""An error whose text is written for readers, so it never holds a path or a secret."""
 
 
+class AiStoppedError(frappe.ValidationError):
+	"""No AI call can work now, so the work stops. What is finished is kept, and Retry goes on from there."""
+
+
+class KeyRejectedError(AiStoppedError):
+	pass
+
+
 def reader_message(error: Exception) -> str:
 	return known_message(error) or _("Unexpected error ({0}). Ask an admin for the details.").format(
 		type(error).__name__

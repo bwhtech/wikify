@@ -1,12 +1,10 @@
 import { dayjs, dayjsLocal } from "frappe-ui";
 
+export { plural } from "./plural.js";
+
 export function pageRange(s) {
 	if (s.page_start == null) return "";
 	return s.page_start === s.page_end ? `p${s.page_start}` : `p${s.page_start}–${s.page_end}`;
-}
-
-export function plural(n, word, pluralWord = `${word}s`) {
-	return `${n} ${n === 1 ? word : pluralWord}`;
 }
 
 export function duration(start, end) {
@@ -29,6 +27,13 @@ export function ago(when) {
 	const months = Math.round(days / 30);
 	if (months < 12) return `${months}mo`;
 	return `${Math.round(days / 365)}y`;
+}
+
+/** "27 Dec", with the year when it is not this year. */
+export function shortDate(value) {
+	if (!value) return "";
+	const day = dayjsLocal(value);
+	return day.format(day.isSame(dayjs(), "year") ? "D MMM" : "D MMM YYYY");
 }
 
 export function clock(value) {
