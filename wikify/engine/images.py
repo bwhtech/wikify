@@ -43,13 +43,15 @@ IMAGE_PATTERN = (
 	r"!\[(?P<alt>(?:\\.|[^\[\]\\]|\[[^\[\]]*\])*)\]"
 	r"\((?P<url>(?:\\.|[^()\\\n]|\([^()\n]*\))*)\)"
 )
+# A quoted attribute can hold ">".
+HTML_IMAGE_PATTERN = r"""<img\b(?:(?:"[^"<\n]*"|'[^'<\n]*'|[^<>"'])*|[^<>]*)>"""
 _SKIPPED_MARKUP_RE = re.compile(rf"{IMAGE_PATTERN}|<[^<>]*>|&#?\w+;")
 _FENCE_RE = re.compile(r"^[ \t]*```", re.MULTILINE)
 _UNHOSTED_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\((?!/files/|/private/files/)[^)]*\)")
 _CODE_OR_IMAGE_RE = re.compile(
 	r"(?P<code>^[ \t]*```.*?(?:^[ \t]*```[ \t]*$|\Z)|`[^`\n]+`)"
 	rf"|(?P<open>\[\s*)?{IMAGE_PATTERN}(?P<close>\s*\]\([^()\n]*\))?"
-	r"|(?P<html><img\b[^<>]*>)",
+	rf"|(?P<html>{HTML_IMAGE_PATTERN})",
 	re.MULTILINE | re.DOTALL | re.IGNORECASE,
 )
 _HTML_ATTRIBUTE_RE = re.compile(
@@ -57,7 +59,7 @@ _HTML_ATTRIBUTE_RE = re.compile(
 )
 _LOGO_WORD_RE = re.compile(r"\s*\b(?:logo|emblem)\s*$", re.IGNORECASE)
 _EMPTY_ALT_RE = re.compile(
-	r"(?:(?:the\s+)?(?:company|organi[sz]ation|brand|header|image|img|picture|photo|figure|graphic|chart|icon)\s*\d*)?",
+	r"(?:the\s*)?(?:(?:company|organi[sz]ation|brand|header|image|img|picture|photo|figure|graphic|chart|icon)\s*\d*)?",
 	re.IGNORECASE,
 )
 

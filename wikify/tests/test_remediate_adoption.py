@@ -87,6 +87,8 @@ class TestFinishImages(unittest.TestCase):
 		for page in (cell, row):
 			for tag, kept in (
 				("![Logo](logo.png)", ""),
+				("![The logo](logo.png)", ""),
+				('<img src="chart.png" alt="Sales > 5">', "Sales > 5"),
 				("![Company logo](https://example.com/logo.png)", ""),
 				("![Acorn logo](logo.png)", "Acorn"),
 				('<img src="logo.png" alt="Acorn Travel">', "Acorn Travel"),

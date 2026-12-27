@@ -20,7 +20,7 @@ ADOPTION_COMPOSITE_RATIO = 0.9
 MIN_CANONICAL_CHARS = 40
 # Every page that is being read is still paid for after a spending stop.
 MAX_WORKERS = 16
-_IMAGE_EMBED_RE = re.compile(rf"{images.IMAGE_PATTERN}|<img\b[^<>]*>", re.IGNORECASE)
+_IMAGE_EMBED_RE = re.compile(rf"{images.IMAGE_PATTERN}|{images.HTML_IMAGE_PATTERN}", re.IGNORECASE)
 _MARKUP_RE = re.compile(r"[\s#*_>|`~\-]+")
 
 

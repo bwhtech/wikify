@@ -335,8 +335,10 @@ class _ImportRunner:
 
 		self._stage("Building section tree")
 		llm.reset_metrics()
-		self.n_sections = sectionize_document(self.source_document, self.pdf_path, self.context)
-		store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
+		try:
+			self.n_sections = sectionize_document(self.source_document, self.pdf_path, self.context)
+		finally:
+			store.add_document_cost(self.source_document, store.cost_of(llm.get_metrics()))
 		self._event(
 			"sections.done",
 			{
