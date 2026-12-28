@@ -7,7 +7,7 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.api import activity as activity_api
 from wikify.engine.activity import Context, fold
-from wikify.jobs._util import log, next_log_seq, start_run
+from wikify.jobs._util import last_log_seq, log, next_log_seq, start_run
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_project, make_user
 from wikify.tests.test_palette import make_import
@@ -394,7 +394,7 @@ class TestActivityApi(IntegrationTestCase):
 		log(self.imp, "info", "parse", "First line")
 		log(self.imp, "info", "parse", "Second line")
 		frappe.cache.delete_value(f"wikify_import_log_seq:{self.imp}")
-		self.assertEqual(next_log_seq(self.imp), 2)
+		self.assertEqual(next_log_seq(self.imp), last_log_seq(self.imp) + 1)
 
 	def test_a_user_without_access_cannot_read_the_activity(self):
 		frappe.set_user(make_user("activity-other@example.com"))
