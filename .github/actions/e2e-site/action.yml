@@ -82,7 +82,7 @@ runs:
         if ! output=$(bench --site wikify.localhost execute frappe.core.doctype.user.user.generate_keys --args "['e2e@example.com']") \
           || ! keys=$(tail -n 1 <<< "$output" | jq -e 'select(.api_key and .api_secret)'); then
           echo "::error::Could not create the API keys for e2e@example.com"
-          sed -E 's/("api_secret": *")[^"]*/\1***/g' <<< "$output"
+          grep -v api_secret <<< "$output"
           exit 1
         fi
         api_key=$(echo "$keys" | jq -r .api_key)
