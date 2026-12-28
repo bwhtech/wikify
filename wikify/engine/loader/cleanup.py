@@ -281,6 +281,10 @@ def strip_boilerplate(pages: list[tuple[int, str]], boilerplate: set[str]) -> li
 	return out
 
 
+def _has_text(md: str) -> bool:
+	return any(line.strip() and not _IMAGE_LINE.match(line) for line in md.splitlines())
+
+
 def markdown_heading(level: int, title: str) -> str:
 	return f"{'#' * min(6, level)} {title}"
 
@@ -509,10 +513,14 @@ def clean_pages(
 ) -> list[tuple[int, str]]:
 	pages = [(page_no, html_tables_to_markdown(md)) for page_no, md in pages]
 	page_texts = page_texts or {}
+	bodies = strip_boilerplate(pages, find_boilerplate(pages))
+	if not any(_has_text(md) for _, md in bodies):
+		# The same form on every page looks like a running header, but it is all the document says.
+		bodies = strip_boilerplate(pages, set())
 	stripped = breadcrumbs_to_headings(
 		[
 			(page_no, contents_lines_to_table(drop_transcribed_figures(md, page_texts.get(page_no, ""))))
-			for page_no, md in strip_boilerplate(pages, find_boilerplate(pages))
+			for page_no, md in bodies
 		]
 	)
 	stitched = stitch_cross_page_tables(stripped)

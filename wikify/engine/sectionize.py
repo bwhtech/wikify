@@ -20,6 +20,7 @@ import re
 from collections.abc import Callable
 
 import frappe
+from frappe import _
 
 from wikify import categories
 from wikify.engine import images, llm, store
@@ -29,7 +30,7 @@ from wikify.engine.loader.page_plan import plan_pages
 from wikify.engine.loader.sectionizer import _HEADING_RE, _clean_title, sectionize
 from wikify.engine.loader.toc import toc_level_map
 from wikify.engine.tagging import partition_sections, tag_document
-from wikify.errors import AiStoppedError, reader_message
+from wikify.errors import AiStoppedError, ReadableError, reader_message
 
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
@@ -39,8 +40,16 @@ def sectionize_document(source_document: str, pdf_path: str, project_context: st
 	pages = clean_pages(
 		images.drop_figure_echoes(store.get_canonical_pages(source_document), page_texts), page_texts
 	)
+	sections = sectionize(pages, level_map)
+	if not sections:
+		raise ReadableError(
+			_(
+				"No text was found in this PDF. If its pages are scans, a Wikify Admin must set the "
+				"OpenRouter key in Wikify Settings. Then try again."
+			)
+		)
 	sections = plan_pages(
-		sectionize(pages, level_map),
+		sections,
 		project_context,
 		use_llm=llm.has_openrouter() and not frappe.flags.in_test,
 	)

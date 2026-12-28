@@ -11,6 +11,8 @@ from frappe.tests import IntegrationTestCase
 
 from wikify.engine import parse_pdf
 from wikify.engine.verify import score_page
+from wikify.errors import ReadableError
+from wikify.tests._projects import make_pdf
 
 
 def _make_sample_pdf(path: str) -> None:
@@ -85,6 +87,24 @@ class TestParsePipeline(IntegrationTestCase):
 		self.assertGreater(text_page.text_recall, 0.9)
 		# Visual page has no judge (no key in test) -> composite 0 -> flagged for review.
 		self.assertEqual(pages[2].verdict, "review")
+
+	def parse_text(self, text: str, pages: int) -> str:
+		path = Path(tempfile.mkdtemp()) / "sample.pdf"
+		path.write_bytes(make_pdf(text, pages))
+		with patch("wikify.engine.llm.has_openrouter", return_value=False):
+			return parse_pdf(str(path), title="Sample")
+
+	def test_a_pdf_whose_pages_are_all_the_same_keeps_its_text(self):
+		document = self.parse_text("Leave by the nearest exit.", pages=4)
+		[section] = frappe.get_all(
+			"Source Section", {"source_document": document}, ["markdown", "page_start", "page_end"]
+		)
+		self.assertIn("Leave by the nearest exit.", section.markdown)
+		self.assertEqual((section.page_start, section.page_end), (1, 4))
+
+	def test_a_pdf_without_text_says_what_to_do(self):
+		with self.assertRaisesRegex(ReadableError, "No text was found in this PDF"):
+			self.parse_text("", pages=2)
 
 	def test_harness_scores_page_type_aware(self):
 		"""Deterministic harness behavior (no LLM): a faithful transcription passes;

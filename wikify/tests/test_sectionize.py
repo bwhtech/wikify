@@ -241,6 +241,13 @@ class TestSectionizer(IntegrationTestCase):
 		]
 		self.assertTrue(all("MANUAL" not in markdown for _, markdown in clean_pages(pages)))
 
+	def test_pages_that_are_all_the_same_keep_their_text(self):
+		form = "# Fire drill\n\nLeave by the nearest exit."
+		for page in (form, f"![Logo](/private/files/logo.png)\n\n{form}"):
+			with self.subTest(page=page):
+				cleaned = clean_pages([(number, page) for number in range(1, 5)])
+				self.assertTrue(all("Leave by the nearest exit." in markdown for _, markdown in cleaned))
+
 	def test_clean_pages_strips_signoff_footer_block(self):
 		footer = "|**Prepared by - Dr. A**|**Issued by: QMC**|**Approved by - Dr. B**|\n|---|---|---|"
 		pages = [(1, f"## 1. Intro\nreal body\n{footer}"), (2, f"## 2. Next\nmore body\n{footer}")]
