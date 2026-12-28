@@ -8,9 +8,14 @@
 // app on the site happens to have published `window.wikiGetMermaid`, we take it as a
 // free fast path, but nothing depends on it.
 
+import { DiagramCache } from "./diagramCache";
 import "./mermaid.css";
 
+const cache = new DiagramCache(50);
+// The source and theme of each figure on a page, so a theme change can draw it again.
+const drawn = new WeakMap();
 let mermaidPromise = null;
+let renderQueue = Promise.resolve();
 let counter = 0;
 
 async function getMermaid() {
@@ -22,10 +27,10 @@ async function getMermaid() {
 	return mermaidPromise;
 }
 
-function getThemeConfig() {
-	if (window.wikiMermaidThemeConfig) return window.wikiMermaidThemeConfig();
+function getTheme() {
+	if (window.wikiMermaidThemeConfig) return JSON.stringify(window.wikiMermaidThemeConfig());
 	const isDark = document.documentElement.getAttribute("data-theme") === "dark";
-	return { theme: isDark ? "dark" : "default" };
+	return JSON.stringify({ theme: isDark ? "dark" : "default" });
 }
 
 function formatFailure(source, message) {
@@ -48,29 +53,81 @@ function formatFailure(source, message) {
 	return figure;
 }
 
+// Mermaid keeps one global config, so a theme must not change while another diagram renders.
+function renderSvg(mermaid, source, theme) {
+	counter += 1;
+	const id = `wikify-mermaid-${counter}`;
+	const job = renderQueue.then(() =>
+		cache.svgFor(JSON.stringify([theme, source]), id, async () => {
+			mermaid.initialize({
+				startOnLoad: false,
+				securityLevel: "strict",
+				...JSON.parse(theme),
+			});
+			try {
+				return (await mermaid.render(id, source)).svg;
+			} finally {
+				// A failed render leaves mermaid's offscreen sandbox element behind.
+				document.getElementById(`d${id}`)?.remove();
+			}
+		})
+	);
+	renderQueue = job.catch(() => {});
+	return job;
+}
+
+async function drawFigure(mermaid, source) {
+	let theme;
+	let svg;
+	try {
+		do {
+			theme = getTheme();
+			svg = await renderSvg(mermaid, source, theme);
+		} while (theme !== getTheme());
+	} catch (error) {
+		return formatFailure(source, error.message || "invalid mermaid syntax");
+	}
+	const figure = document.createElement("div");
+	figure.className = "mermaid-figure";
+	figure.setAttribute("data-mermaid-done", "");
+	figure.innerHTML = svg;
+	drawn.set(figure, { source, theme });
+	return figure;
+}
+
+function claimBlocks(root) {
+	return [...root.querySelectorAll("code.language-mermaid, pre.mermaid")]
+		.filter((element) => !element.closest("[data-mermaid-done]"))
+		.map((element) => {
+			const host = element.closest("pre") || element;
+			host.setAttribute("data-mermaid-done", "");
+			return { host, source: element.textContent || "" };
+		});
+}
+
+function figuresInOldTheme(root) {
+	const theme = getTheme();
+	return [...root.querySelectorAll(".mermaid-figure")]
+		.filter((figure) => drawn.has(figure) && drawn.get(figure).theme !== theme)
+		.map((figure) => ({ host: figure, source: drawn.get(figure).source }));
+}
+
 /**
  * Find mermaid blocks inside `root` and replace each with its SVG. Handles both
  * `<pre><code class="language-mermaid">` and the wiki renderer's `<pre class="mermaid">`.
  * Idempotent per element; a block that cannot render shows its source plus an error chip.
+ * A figure drawn in another theme is drawn again.
  */
 export async function renderMermaidIn(root) {
 	if (!root) return;
-	const blocks = [...root.querySelectorAll("code.language-mermaid, pre.mermaid")].filter(
-		(element) => !element.closest("[data-mermaid-done]")
-	);
-	if (!blocks.length) return;
 	// Claim the blocks before the first await so a re-entrant call (content watcher firing
 	// mid-load) cannot pick up the same ones.
-	const targets = blocks.map((element) => {
-		const host = element.closest("pre") || element;
-		host.setAttribute("data-mermaid-done", "");
-		return { host, source: element.textContent || "" };
-	});
+	const targets = [...claimBlocks(root), ...figuresInOldTheme(root)];
+	if (!targets.length) return;
 
 	let mermaid;
 	try {
 		mermaid = await getMermaid();
-		mermaid.initialize({ startOnLoad: false, securityLevel: "strict", ...getThemeConfig() });
 	} catch (error) {
 		for (const { host, source } of targets) {
 			host.replaceWith(formatFailure(source, error.message || "mermaid failed to load"));
@@ -79,18 +136,7 @@ export async function renderMermaidIn(root) {
 	}
 
 	for (const { host, source } of targets) {
-		counter += 1;
-		try {
-			const { svg } = await mermaid.render(`wikify-mermaid-${counter}`, source);
-			const figure = document.createElement("div");
-			figure.className = "mermaid-figure";
-			figure.setAttribute("data-mermaid-done", "");
-			figure.innerHTML = svg;
-			host.replaceWith(figure);
-		} catch (error) {
-			host.replaceWith(formatFailure(source, error.message || "invalid mermaid syntax"));
-			// A failed render leaves mermaid's offscreen sandbox element behind.
-			document.getElementById(`dwikify-mermaid-${counter}`)?.remove();
-		}
+		if (!host.isConnected) continue;
+		host.replaceWith(await drawFigure(mermaid, source));
 	}
 }
