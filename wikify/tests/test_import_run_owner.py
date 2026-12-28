@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from itertools import count
+from threading import Event
 from unittest.mock import patch
 
 import frappe
@@ -10,8 +12,9 @@ from frappe.tests import IntegrationTestCase
 from rq.job import JobStatus
 
 from wikify.api import imports as imports_api
-from wikify.engine import generate, settings
-from wikify.jobs import parse, stalled
+from wikify.engine import generate, remediate, settings
+from wikify.errors import KeyRejectedError
+from wikify.jobs import _util, parse, stalled
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_file, make_project
 from wikify.tests.test_import_idempotency import run_together
@@ -27,7 +30,9 @@ class TestImportRunOwner(IntegrationTestCase):
 	def setUp(self):
 		read_setting = settings.get
 		self.reads = 0
+		self.read_numbers = count(1)
 		self.on_first_read: Callable[[], None] = lambda: None
+		self.on_second_read: Callable[[], None] = lambda: None
 		self.enqueue = self.start_patch(frappe, "enqueue")
 		self.start_patch(frappe, "publish_realtime")
 		self.start_patch(imports_api, "is_job_enqueued", return_value=False)
@@ -66,9 +71,11 @@ class TestImportRunOwner(IntegrationTestCase):
 		_cleanup.delete_project(self.project)
 
 	def read_page(self, *_args, **_kwargs) -> str:
-		self.reads += 1
-		if self.reads == 1:
+		self.reads = number = next(self.read_numbers)
+		if number == 1:
 			self.on_first_read()
+		elif number == 2:
+			self.on_second_read()
 		return "handbook.pdf"
 
 	def queued_job(self) -> dict:
@@ -125,6 +132,31 @@ class TestImportRunOwner(IntegrationTestCase):
 		self.assertEqual(self.saved("status", "error"), ("Failed", stalled.STALLED_ERROR))
 		self.assertEqual(self.improved_pages(), 0)
 
+	def test_a_retry_does_not_wait_for_the_open_reads_of_a_stopped_run(self):
+		is_refused = Event()
+		lock_current_run = _util.lock_current_run
+
+		def lock_and_notice(*owner):
+			try:
+				lock_current_run(*owner)
+			except _util.SupersededRunError:
+				is_refused.set()
+				raise
+
+		def retry_while_open():
+			self.assertTrue(is_refused.wait(timeout=20))
+			run_together(lambda: imports_api.retry(self.name))
+
+		self.on_first_read = lambda: run_together(self.stop_run)
+		self.on_second_read = retry_while_open
+		with (
+			patch.dict(PINNED_SETTINGS, remediation_workers=2),
+			patch.object(_util, "lock_current_run", side_effect=lock_and_notice),
+		):
+			parse.run(**self.queued_job())
+		self.assertEqual(self.saved("status", "stage_label", "error"), ("Processing", "Queued", None))
+		self.assertEqual(self.improved_pages(), 0)
+
 	def test_a_replaced_run_ends_quietly_when_the_database_refuses_its_lock(self):
 		self.refuse_changed_rows()
 		self.on_first_read = self.replace_run
@@ -169,11 +201,23 @@ class TestImportRunOwner(IntegrationTestCase):
 		self.assertEqual(self.saved("status", "started_at", "completed_at", "modified"), before)
 		self.assertEqual(self.count_lines(), lines)
 
-	def test_a_document_renamed_during_a_read_keeps_the_page(self):
-		def rename():
-			run_together(lambda: frappe.db.set_value("Wikify Import", self.name, "import_title", "Renamed"))
+	def rename(self) -> None:
+		run_together(lambda: frappe.db.set_value("Wikify Import", self.name, "import_title", "Renamed"))
 
-		self.on_first_read = rename
+	def test_a_document_renamed_before_the_ai_stops_says_why_it_stopped(self):
+		def reject(*_args, **_kwargs):
+			self.read_page()
+			raise KeyRejectedError("The key was rejected.")
+
+		self.on_first_read = self.rename
+		self.refuse_changed_rows()
+		self.start_patch(remediate, "clean_markdown", side_effect=reject)
+		self.start_patch(remediate.vlm, "parse_page_image", side_effect=reject)
+		parse.run(**self.queued_job())
+		self.assertEqual(self.saved("status", "error"), ("Failed", "The key was rejected."))
+
+	def test_a_document_renamed_during_a_read_keeps_the_page(self):
+		self.on_first_read = self.rename
 		self.refuse_changed_rows()
 		parse.run(**self.queued_job())
 

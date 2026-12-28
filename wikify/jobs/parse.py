@@ -58,7 +58,9 @@ def _import(import_name: str) -> None:
 	except Exception as error:
 		is_stop = isinstance(error, STOPS)
 		# A stop comes between two pages, so the finished pages and their cost are kept.
-		if not is_stop:
+		if is_stop:
+			commit_run()
+		else:
 			frappe.db.rollback()
 		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
 		status = "In Review" if wiki_space else "Failed"

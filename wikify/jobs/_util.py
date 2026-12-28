@@ -68,6 +68,8 @@ def lock_current_run(import_name: str, run_id: str) -> None:
 			raise
 		current = None
 	if current != run_id:
+		# Before the error, because the job then waits for its open AI reads, and a retry needs the lock.
+		frappe.db.rollback()
 		raise SupersededRunError(f"Run {run_id} of import {import_name} was replaced or stopped")
 
 
