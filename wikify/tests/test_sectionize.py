@@ -242,11 +242,23 @@ class TestSectionizer(IntegrationTestCase):
 		self.assertTrue(all("MANUAL" not in markdown for _, markdown in clean_pages(pages)))
 
 	def test_pages_that_are_all_the_same_keep_their_text(self):
-		form = "# Fire drill\n\nLeave by the nearest exit."
-		for page in (form, f"![Logo](/private/files/logo.png)\n\n{form}"):
-			with self.subTest(page=page):
-				cleaned = clean_pages([(number, page) for number in range(1, 5)])
-				self.assertTrue(all("Leave by the nearest exit." in markdown for _, markdown in cleaned))
+		drill = "# Fire drill\n\nLeave by the nearest exit."
+		fields = "\n\n".join(f"Field {letter}: ________" for letter in "ABCDEFGHIJKL")
+		pages = {
+			"short": drill,
+			"with a logo": f"![Logo](/private/files/logo.png)\n\n{drill}",
+			"with a divider": f"# Fire drill\n\n---\n\n________\n\n<br>\n\n{drill}",
+			"longer than the page edges": f"# Leave request\n\n{fields}",
+		}
+		for name, page in pages.items():
+			with self.subTest(name):
+				numbered = [(number, f"{page}\n\nPage {number} of 5") for number in range(1, 5)]
+				cleaned = clean_pages([*numbered, (5, "")])
+				self.assertEqual(cleaned, [*((number, page) for number in range(1, 5)), (5, "")])
+
+	def test_front_and_back_pages_that_repeat_keep_their_text(self):
+		pages = [(number, "Name: ____" if number % 2 else "Sign here") for number in range(1, 7)]
+		self.assertEqual(clean_pages(pages), pages)
 
 	def test_clean_pages_strips_signoff_footer_block(self):
 		footer = "|**Prepared by - Dr. A**|**Issued by: QMC**|**Approved by - Dr. B**|\n|---|---|---|"

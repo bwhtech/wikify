@@ -281,8 +281,10 @@ def strip_boilerplate(pages: list[tuple[int, str]], boilerplate: set[str]) -> li
 	return out
 
 
-def _has_text(md: str) -> bool:
-	return any(line.strip() and not _IMAGE_LINE.match(line) for line in md.splitlines())
+def _text_lines(md: str) -> tuple[str, ...]:
+	"""The lines that say something: no pictures, dividers, or blank lines to fill in."""
+	lines = [_norm(_HTML_TAG.sub(" ", line)) for line in md.splitlines() if not _IMAGE_LINE.match(line)]
+	return tuple(line for line in lines if line)
 
 
 def markdown_heading(level: int, title: str) -> str:
@@ -514,9 +516,11 @@ def clean_pages(
 	pages = [(page_no, html_tables_to_markdown(md)) for page_no, md in pages]
 	page_texts = page_texts or {}
 	bodies = strip_boilerplate(pages, find_boilerplate(pages))
-	if not any(_has_text(md) for _, md in bodies):
+	whole = strip_boilerplate(pages, set())
+	different_texts = {_text_lines(md) for _, md in whole} - {()}
+	if len(different_texts) == 1 or not any(_text_lines(md) for _, md in bodies):
 		# The same form on every page looks like a running header, but it is all the document says.
-		bodies = strip_boilerplate(pages, set())
+		bodies = whole
 	stripped = breadcrumbs_to_headings(
 		[
 			(page_no, contents_lines_to_table(drop_transcribed_figures(md, page_texts.get(page_no, ""))))

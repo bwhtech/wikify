@@ -42,12 +42,13 @@ def sectionize_document(source_document: str, pdf_path: str, project_context: st
 	)
 	sections = sectionize(pages, level_map)
 	if not sections:
-		raise ReadableError(
-			_(
-				"No text was found in this PDF. If its pages are scans, a Wikify Admin must set the "
-				"OpenRouter key in Wikify Settings. Then try again."
+		message = _("No text was found in this PDF.")
+		if not llm.has_openrouter():
+			message += " " + _(
+				"If its pages are scans, a Wikify Admin must set the OpenRouter key in Wikify Settings. "
+				"Then try again."
 			)
-		)
+		raise ReadableError(message)
 	sections = plan_pages(
 		sections,
 		project_context,
