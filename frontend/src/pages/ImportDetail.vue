@@ -29,6 +29,7 @@ const route = useRoute();
 const router = useRouter();
 
 const imp = useDoc({ doctype: "Wikify Import", name: props.name });
+const backLabel = computed(() => (imp.doc?.project ? "Back to project" : "Back to projects"));
 
 const tabs = [
 	{ label: "Overview", key: "overview" },
@@ -254,6 +255,8 @@ onUnmounted(() => {
 				<Button
 					variant="ghost"
 					icon="lucide-arrow-left"
+					:label="backLabel"
+					:tooltip="backLabel"
 					:route="
 						imp.doc?.project
 							? { name: 'ProjectDetail', params: { name: imp.doc.project } }

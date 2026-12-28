@@ -454,6 +454,7 @@ const rowFocus =
 						size="sm"
 						:icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'"
 						:label="expanded ? 'Collapse spots' : 'Expand spots'"
+						:aria-expanded="expanded"
 						@click="expanded = !expanded"
 					/>
 				</div>
