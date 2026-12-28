@@ -22,7 +22,7 @@ from wikify.agent import flow, registry
 from wikify.engine.verify import harness
 from wikify.errors import ReadableError, reader_message
 from wikify.jobs import generate, parse
-from wikify.jobs._util import log, publish_progress
+from wikify.jobs._util import log, next_log_seq, publish_progress
 from wikify.patches.v1_9 import hide_internal_errors
 from wikify.roles import WIKIFY_ADMIN, WIKIFY_MANAGER, WIKIFY_USER
 from wikify.tests._projects import make_project, make_role_user
@@ -54,9 +54,8 @@ class TestErrorExposure(IntegrationTestCase):
 	def make_log_entry(self, error: str) -> str:
 		values = {"level": "error", "message": f"Could not fix a spot: {error}"}
 		details = json.dumps({"event": "review.error", "error": error})
-		doc = frappe.get_doc(
-			{"doctype": "Import Log Entry", "import": self.imp, "details": details, **values}
-		)
+		doc = frappe.new_doc("Import Log Entry", idx_seq=next_log_seq(self.imp), details=details, **values)
+		doc.set("import", self.imp)
 		return doc.insert(ignore_permissions=True).name
 
 	def test_events_reach_only_users_who_can_read_the_import(self):

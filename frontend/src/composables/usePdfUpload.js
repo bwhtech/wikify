@@ -26,7 +26,7 @@ export function titleFor(file) {
 }
 
 export function usePdfUpload() {
-	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, error, isBadFile, isSent, isStarted, file, abort }
+	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, uploadId, error, isBadFile, isSent, isStarted, file, abort }
 	const rows = ref([]);
 	const uploading = computed(() =>
 		rows.value.some((r) => r.status === "pending" || r.status === "uploading")
@@ -93,6 +93,7 @@ export function usePdfUpload() {
 			const onProgress = (percent) => (row.progress = percent);
 			const file = await uploadPdf(row.file, onProgress, row.abort.signal);
 			row.file_url = file.file_url;
+			row.uploadId = file.name;
 			row.status = "uploaded";
 		} catch (failure) {
 			if (row.abort.signal.aborted) return;
@@ -144,7 +145,12 @@ export function usePdfUpload() {
 		const batch = uploaded.value.filter((r) => !r.isSent);
 		if (!batch.length) return [];
 		batch.forEach((r) => (r.isSent = true));
-		const files = batch.map((r) => ({ file_url: r.file_url, title: r.title }));
+		const files = batch.map((r) => ({
+			file_url: r.file_url,
+			title: r.title,
+			// The same on every try, because a start can be saved while its answer is lost.
+			request_key: `${r.uploadId}:${project}`,
+		}));
 		error.value = "";
 		try {
 			const request = () => call("wikify.api.imports.start_imports", { files, project });
@@ -232,6 +238,7 @@ function newRow(file) {
 		status: "pending",
 		progress: 0,
 		file_url: null,
+		uploadId: null,
 		error: "",
 		isBadFile: false,
 		isSent: false,

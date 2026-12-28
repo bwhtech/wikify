@@ -32,13 +32,49 @@ if TYPE_CHECKING:
 MAX_BATCH = 25
 
 
-def _create_import(pdf_file_url: str, title: str, project: str) -> str:
+def _start(files: list[dict], project: str) -> list[str]:
+	try:
+		return _find_or_create_imports(files, project)
+	except (frappe.UniqueValidationError, frappe.QueryDeadlockError):
+		# The same request was sent twice and the other one is saved. Only a new transaction sees it.
+		frappe.db.rollback()
+		frappe.clear_messages()
+		return _find_or_create_imports(files, project)
+
+
+def _find_or_create_imports(files: list[dict], project: str) -> list[str]:
+	names = _find_started([f["request_key"] for f in files if f.get("request_key")])
+	new = [f for f in files if f.get("request_key") not in names]
+	if new:
+		spend.assert_allowed()
+	for file in new:
+		assert_importable(file["file_url"])
+	return [
+		names.get(f.get("request_key"))
+		or _create_import(f["file_url"], f.get("title"), project, f.get("request_key"))
+		for f in files
+	]
+
+
+def _find_started(request_keys: list[str]) -> dict[str, str]:
+	if not request_keys:
+		return {}
+	rows = frappe.get_all(
+		"Wikify Import",
+		filters={"request_key": ["in", request_keys], "owner": frappe.session.user},
+		fields=["request_key", "name"],
+	)
+	return {row.request_key: row.name for row in rows}
+
+
+def _create_import(pdf_file_url: str, title: str, project: str, request_key: str | None) -> str:
 	imp = frappe.new_doc("Wikify Import")
 	imp.import_title = title or pdf_file_url.rsplit("/", 1)[-1].removesuffix(".pdf")
 	imp.pdf = pdf_file_url
 	imp.project = project
 	imp.status = "Processing"
 	imp.stage_label = "Queued"
+	imp.request_key = request_key
 	imp.insert()
 	_enqueue_parse(imp.name)
 	return imp.name
@@ -67,15 +103,15 @@ def upload_pdf() -> File:
 
 
 @frappe.whitelist(methods=["POST"])
-def start_import(pdf_file_url: str, title: str, project: str) -> str:
+def start_import(pdf_file_url: str, title: str, project: str, request_key: str | None = None) -> str:
+	"""A second call with the same `request_key` returns the import of the first one."""
 	frappe.has_permission("Wikify Import", "create", throw=True)
-	spend.assert_allowed()
-	assert_importable(pdf_file_url)
-	return _create_import(pdf_file_url, title, project)
+	return _start([{"file_url": pdf_file_url, "title": title, "request_key": request_key}], project)[0]
 
 
 @frappe.whitelist(methods=["POST"])
 def start_imports(files: list[dict] | str, project: str) -> list[str]:
+	"""A file with the `request_key` of an earlier call returns the import of that call."""
 	frappe.has_permission("Wikify Import", "create", throw=True)
 	if isinstance(files, str):
 		files = frappe.parse_json(files)
@@ -86,12 +122,10 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 
 	if any(not f.get("file_url") or not isinstance(f["file_url"], str) for f in files):
 		frappe.throw(_("Every file needs a file_url."))
+	if any(not isinstance(f.get("request_key") or "", str) for f in files):
+		frappe.throw(_("A request_key must be text."))
 
-	spend.assert_allowed()
-	for uploaded_file in files:
-		assert_importable(uploaded_file["file_url"])
-
-	names = [_create_import(f["file_url"], f.get("title"), project) for f in files]
+	names = _start(files, project)
 	# The first event of a job can take minutes when the queue is busy.
 	announce_imports_changed(project, after_commit=True)
 	return names

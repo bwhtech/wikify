@@ -3,6 +3,7 @@ from __future__ import annotations
 from textwrap import shorten
 
 import frappe
+from frappe.query_builder.functions import IfNull
 from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
@@ -91,21 +92,18 @@ def cost_of(metrics: list[dict]) -> float:
 
 def add_page_cost(page_name: str, metrics: list[dict]) -> float:
 	cost = cost_of(metrics)
-	if cost:
-		current = frappe.db.get_value("Source Page", page_name, "llm_cost") or 0
-		frappe.db.set_value(
-			"Source Page", page_name, "llm_cost", round(current + cost, 6), update_modified=False
-		)
+	add_cost("Source Page", page_name, cost)
 	return cost
 
 
 def add_document_cost(source_document: str, cost: float) -> None:
-	if not cost:
-		return
-	current = frappe.db.get_value("Source Document", source_document, "llm_cost") or 0
-	frappe.db.set_value(
-		"Source Document", source_document, "llm_cost", round(current + cost, 6), update_modified=False
-	)
+	add_cost("Source Document", source_document, cost)
+
+
+def add_cost(doctype: str, name: str, cost: float) -> None:
+	if cost:
+		total = IfNull(frappe.qb.DocType(doctype).llm_cost, 0) + round(cost, 6)
+		frappe.db.set_value(doctype, name, "llm_cost", total, update_modified=False)
 
 
 def get_page_states(source_document: str) -> list[dict]:
