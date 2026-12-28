@@ -5,6 +5,8 @@ from wikify.wikify.doctype.import_log_entry.import_log_entry import on_doctype_u
 
 def execute() -> None:
 	"""Number the lines again, in the order the Activity tab shows them, where two share a number."""
+	if not frappe.db.table_exists("Import Log Entry"):
+		return
 	imports = find_imports()
 	if imports:
 		renumber(imports)

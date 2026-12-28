@@ -148,8 +148,7 @@
    "hidden": 1,
    "label": "Request Key",
    "no_copy": 1,
-   "read_only": 1,
-   "unique": 1
+   "read_only": 1
   },
   {
    "fieldname": "categories_section",

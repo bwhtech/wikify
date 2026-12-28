@@ -8,6 +8,9 @@ from wikify.wikify.doctype.source_page.source_page import on_doctype_update
 
 def execute() -> None:
 	"""Merge the rows of a page into the most complete one. The others stay in Deleted Document."""
+	# The patch runs before the sync, so an old site can lack these tables and `llm_cost`.
+	if not frappe.db.table_exists("Source Page"):
+		return
 	for source_document, page_no in find_duplicates():
 		merge_pages(source_document, page_no)
 	on_doctype_update()
@@ -30,12 +33,14 @@ def merge_pages(source_document: str, page_no: int) -> None:
 	)
 	kept, *extra = sorted(pages, key=completeness, reverse=True)
 	for page in extra:
-		move_review_decisions(page.name, kept.name)
+		if frappe.db.table_exists("Wikify Review Decision"):
+			move_review_decisions(page.name, kept.name)
 		rename_dynamic_links("Source Page", page.name, kept.name)
 		update_attachments("Source Page", page.name, kept.name)
 		frappe.delete_doc("Source Page", page.name, force=True)
-	cost = sum(page.llm_cost or 0 for page in pages)
-	frappe.db.set_value("Source Page", kept.name, "llm_cost", cost, update_modified=False)
+	if frappe.db.has_column("Source Page", "llm_cost"):
+		cost = sum(page.llm_cost or 0 for page in pages)
+		frappe.db.set_value("Source Page", kept.name, "llm_cost", cost, update_modified=False)
 
 
 def completeness(page: dict) -> tuple:

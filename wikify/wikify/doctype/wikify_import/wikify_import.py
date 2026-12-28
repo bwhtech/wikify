@@ -24,6 +24,8 @@ PIPELINE_FIELDS = ("pdf", "status", "source_document", "wiki_space")
 
 class WikifyImport(Document):
 	def before_insert(self) -> None:
+		# The unique index allows many NULL keys, but only one empty key.
+		self.request_key = self.request_key or None
 		own = {row.filter for row in self.categories}
 		self.extend("categories", [row for row in project_defaults(self.project) if row.filter not in own])
 
@@ -82,6 +84,10 @@ class WikifyImport(Document):
 		if self.source_document:
 			frappe.delete_doc("Source Document", self.source_document, ignore_permissions=True, force=True)
 		update_import_count(self.project, excluding=self.name)
+
+
+def on_doctype_update() -> None:
+	frappe.db.add_unique("Wikify Import", ["owner", "request_key"])
 
 
 def update_import_count(project: str | None, excluding: str | None = None) -> None:

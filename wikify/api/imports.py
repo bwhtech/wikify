@@ -49,11 +49,14 @@ def _find_or_create_imports(files: list[dict], project: str) -> list[str]:
 		spend.assert_allowed()
 	for file in new:
 		assert_importable(file["file_url"])
-	return [
-		names.get(f.get("request_key"))
-		or _create_import(f["file_url"], f.get("title"), project, f.get("request_key"))
-		for f in files
-	]
+	started = []
+	for file in files:
+		key = file.get("request_key")
+		name = names.get(key) or _create_import(file["file_url"], file.get("title"), project, key)
+		if key:
+			names[key] = name
+		started.append(name)
+	return started
 
 
 def _find_started(request_keys: list[str]) -> dict[str, str]:
@@ -122,7 +125,7 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 
 	if any(not f.get("file_url") or not isinstance(f["file_url"], str) for f in files):
 		frappe.throw(_("Every file needs a file_url."))
-	if any(not isinstance(f.get("request_key") or "", str) for f in files):
+	if any(not isinstance(f.get("request_key"), str | None) for f in files):
 		frappe.throw(_("A request_key must be text."))
 
 	names = _start(files, project)

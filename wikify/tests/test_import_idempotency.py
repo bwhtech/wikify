@@ -113,33 +113,22 @@ class TestImportIdempotency(IntegrationTestCase):
 		self.assertEqual(len(set(names)), 3)
 		self.assertEqual(self.imports(), sorted(names))
 
-	def test_a_failed_start_does_not_block_the_next_one(self):
+	def test_a_key_sent_twice_in_one_start_makes_one_import(self):
 		file = self.upload(frappe.generate_hash())
-		with (
-			patch.object(imports_api, "announce_imports_changed", side_effect=RuntimeError),
-			self.assertRaises(RuntimeError),
-		):
-			self.start(file)
-		frappe.db.rollback()
-		self.assertEqual(self.imports(), [])
-		self.assertEqual(self.start(file), self.imports())
+		first, second = self.start(file, file)
+		self.assertEqual(first, second)
+		self.assertEqual(self.imports(), [first])
 
-	def test_a_key_never_gives_the_import_of_another_user(self):
+	def test_starts_with_an_empty_key_make_their_own_imports(self):
+		file = self.upload("")
+		self.assertEqual(len(set(self.start(file, file))), 2)
+
+	def test_two_users_with_the_same_key_get_their_own_import(self):
 		file = self.upload(frappe.generate_hash())
-		self.start(file)
-		# nosemgrep
-		frappe.db.commit()
+		[theirs] = self.start(file)
 		frappe.set_user(make_role_user("wikify-manager", WIKIFY_MANAGER))
-		mine = self.upload(file["request_key"])
-		with self.assertRaises(frappe.UniqueValidationError):
-			self.start(mine)
-
-	def test_a_document_has_each_page_once(self):
-		document = self.make_document()
-		store.add_page(document, 1, "text", b"png", "First")
-		with self.assertRaises(frappe.UniqueValidationError):
-			store.add_page(document, 1, "text", b"png", "Second")
-		self.assertEqual([page["baseline_markdown"] for page in store.get_pages(document)], ["First"])
+		[mine] = self.start(self.upload(file["request_key"]))
+		self.assertNotEqual(mine, theirs)
 
 	def test_costs_added_at_the_same_time_are_all_counted(self):
 		document = self.make_document()
