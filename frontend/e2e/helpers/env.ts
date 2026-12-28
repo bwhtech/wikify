@@ -21,10 +21,6 @@ export const PREFIX = "[test]";
 export const FIXTURE_PREFIX = "[fixture]";
 
 export const STATE_DIR = path.resolve(import.meta.dirname, "../.state");
-export const WHAT_IS_WIKIFY_PDF = path.resolve(
-	import.meta.dirname,
-	"../../../docs/what-is-wikify.pdf",
-);
 export const FIXTURE_PDF_OVERRIDDEN = !!process.env.E2E_FIXTURE_PDF;
 export const FIXTURE_PDF = FIXTURE_PDF_OVERRIDDEN
 	? path.resolve(import.meta.dirname, "../..", process.env.E2E_FIXTURE_PDF!)

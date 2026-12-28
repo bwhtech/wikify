@@ -38,7 +38,7 @@ or code the e2e user cannot reach. Also skip when an existing test already asser
 3. Add one `test.describe("PR #<n> <short title>", ...)` block at the end of the file, or inside the
    area's top-level describe when you need its hooks.
 4. Title each test `W<n>-<k> <what it proves>`, with tags: one tier tag (`@functional` or
-   `@negative`), the area tag (`@<area>`), and `@llm` when the assertion is about AI behaviour.
+   `@negative`) and the area tag (`@<area>`).
 5. Prefer one functional test of the new behaviour, plus one negative test when the PR adds a check
    or an error. Test what the PR changed, not the whole feature again.
 
@@ -52,8 +52,7 @@ Rules:
 - Make test data in code (`helpers/pdf.ts`, API calls); never add files.
 - Wait on database state with `waitForValue` or `waitFor` through `api`. Never wait on UI progress
   text, and never use `page.waitForTimeout`.
-- `@llm` tests: `test.describe.configure({ retries: 1 })`, assert records through `api`, never the
-  wording of an AI reply, never change the model setting.
+- The CI site has no AI model. Do not write a test that needs an AI reply.
 - Selectors: `getByRole`, `getByLabel`, `getByPlaceholder`, `getByText`. No CSS classes.
 - Add a comment only when a reader would otherwise break the test.
 
