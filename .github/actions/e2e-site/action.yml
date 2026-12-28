@@ -78,7 +78,13 @@ runs:
         password=$(openssl rand -hex 16)
         echo "::add-mask::$password"
         bench --site wikify.localhost add-user e2e@example.com --first-name E2E --password "$password" --add-role "System Manager"
-        keys=$(bench --site wikify.localhost execute frappe.core.doctype.user.user.generate_keys --args "['e2e@example.com']" | tail -n 1)
+        # bench prints its traceback on stdout, so $(...) hides it unless the step prints it back.
+        if ! output=$(bench --site wikify.localhost execute frappe.core.doctype.user.user.generate_keys --args "['e2e@example.com']") \
+          || ! keys=$(tail -n 1 <<< "$output" | jq -e 'select(.api_key and .api_secret)'); then
+          echo "::error::Could not create the API keys for e2e@example.com"
+          sed -E 's/("api_secret": *")[^"]*/\1***/g' <<< "$output"
+          exit 1
+        fi
         api_key=$(echo "$keys" | jq -r .api_key)
         api_secret=$(echo "$keys" | jq -r .api_secret)
         echo "::add-mask::$api_secret"
