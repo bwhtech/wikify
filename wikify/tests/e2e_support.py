@@ -99,6 +99,7 @@ def delete_import(import_name: str) -> None:
 	if document:
 		_cleanup._delete_document_rows(document)
 	frappe.db.delete("Import Log Entry", {"import": import_name})
+	frappe.db.delete("Import Run", {"import": import_name})
 	frappe.db.delete("Wikify Category Link", {"parenttype": "Wikify Import", "parent": import_name})
 	frappe.db.delete("Wikify Import", {"name": import_name})
 

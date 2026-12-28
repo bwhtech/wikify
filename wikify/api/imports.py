@@ -21,9 +21,9 @@ from wikify.jobs._util import (
 	IMPORT_JOB_TIMEOUT,
 	announce_imports_changed,
 	import_job_id,
-	invalidate_import_run,
 	log,
 	publish_progress,
+	start_import_run,
 )
 from wikify.source_pdf import assert_importable, save_upload
 
@@ -102,6 +102,7 @@ def _enqueue_parse(import_name: str) -> None:
 		timeout=IMPORT_JOB_TIMEOUT,
 		job_id=import_job_id(import_name),
 		import_name=import_name,
+		run_id=start_import_run(import_name),
 		# A free worker starts within milliseconds, before the request has saved the import.
 		enqueue_after_commit=True,
 	)
@@ -167,9 +168,8 @@ def retry(import_name: str) -> str:
 			"completed_at": None,
 		}
 	)
-	invalidate_import_run(import_name)
-	log(import_name, "info", "parse", "Retrying the import", event="import.retry")
 	_enqueue_parse(import_name)
+	log(import_name, "info", "parse", "Retrying the import", event="import.retry")
 	return import_name
 
 

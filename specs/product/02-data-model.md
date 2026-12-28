@@ -191,6 +191,22 @@ Retention: prune on Import delete (cascade); optionally cap to last N.
 
 ---
 
+## `Import Run`
+
+The one run that may save to an import. Retry starts a new run, and the check for stalled
+imports clears it. A job locks this row and compares its run before each commit, so a run
+that was replaced cannot save. It is not a field of `Wikify Import`, because an edit of the
+import during a run would then make MariaDB refuse the lock and undo the page.
+
+| Field | Type | Notes |
+|---|---|---|
+| `import` | Link → Wikify Import, reqd, unique | One row for each import. |
+| `run_id` | Data | Empty when the run was stopped. |
+
+Retention: deleted with the import.
+
+---
+
 ## `Wikify Settings`  (Single)
 
 Lifts POC `config.py` model ids + tunables into site config so they're switchable

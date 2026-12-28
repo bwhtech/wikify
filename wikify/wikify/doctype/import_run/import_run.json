@@ -1,0 +1,50 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "autoname": "hash",
+ "creation": "2026-12-28 18:00:00.000000",
+ "description": "The run that may save to an import. It has its own row, because each save of a run locks it.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "import",
+  "run_id"
+ ],
+ "fields": [
+  {
+   "fieldname": "import",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Import",
+   "options": "Wikify Import",
+   "read_only": 1,
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "description": "Empty when the run was stopped.",
+   "fieldname": "run_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Run ID",
+   "read_only": 1
+  }
+ ],
+ "in_create": 1,
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-28 18:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Wikify",
+ "name": "Import Run",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "role": "System Manager"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

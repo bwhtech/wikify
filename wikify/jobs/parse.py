@@ -6,6 +6,8 @@ draft wiki and land the Import in `In Review`. Streams progress and log lines.
 
 from __future__ import annotations
 
+from functools import partial
+
 import fitz
 import frappe
 from frappe import _
@@ -18,14 +20,14 @@ from wikify.engine.sectionize import sectionize_document, tag_document_sections
 from wikify.errors import AiStoppedError
 from wikify.jobs._util import (
 	SupersededRunError,
-	assert_import_run_owner,
-	claim_import_run,
+	commit_run,
 	log,
 	log_engine_event,
 	log_remediated_page,
 	project_context,
 	publish_progress,
 	save_failure,
+	start_import_run,
 	start_run,
 )
 from wikify.jobs.generate import build_draft
@@ -34,24 +36,30 @@ from wikify.source_pdf import PdfRefusedError, assert_within_limits, find_import
 STOPS = (AiStoppedError, PdfRefusedError)
 
 
-def run(import_name: str) -> None:
-	imp = frappe.get_doc("Wikify Import", import_name)
-	run_id = start_run()
-	claim_import_run(import_name, run_id)
+def run(import_name: str, run_id: str | None = None) -> None:
+	# A job that an older version queued has no run_id.
+	frappe.flags.wikify_import_run = (import_name, run_id or start_import_run(import_name))
 	try:
-		_ImportRunner(imp, run_id).execute()
+		commit_run()
+		_import(import_name)
 	except SupersededRunError:
 		frappe.db.rollback()
-		return
+	finally:
+		frappe.flags.wikify_import_run = None
+
+
+def _import(import_name: str) -> None:
+	imp = frappe.get_doc("Wikify Import", import_name)
+	start_run()
+	try:
+		_ImportRunner(imp).execute()
+	except SupersededRunError:
+		raise
 	except Exception as error:
 		is_stop = isinstance(error, STOPS)
 		# A stop comes between two pages, so the finished pages and their cost are kept.
 		if not is_stop:
 			frappe.db.rollback()
-		try:
-			assert_import_run_owner(import_name, run_id)
-		except SupersededRunError:
-			return
 		wiki_space = frappe.db.get_value("Wikify Import", import_name, "wiki_space")
 		status = "In Review" if wiki_space else "Failed"
 		message = save_failure(imp, error)
@@ -70,10 +78,9 @@ def run(import_name: str) -> None:
 
 
 class _ImportRunner:
-	def __init__(self, imp, run_id: str) -> None:
+	def __init__(self, imp) -> None:
 		self.imp = imp
 		self.import_name = imp.name
-		self.run_id = run_id
 		self.context = project_context(imp)
 		self.pdf_path = ""
 		self.pdf_total = 0
@@ -84,7 +91,6 @@ class _ImportRunner:
 		self.n_sections = 0
 
 	def execute(self) -> None:
-		self._check_owner()
 		self.imp.db_set("started_at", now_datetime())
 		self.pdf_path = self._find_pdf()
 		if not self.imp.thumbnail:
@@ -111,9 +117,6 @@ class _ImportRunner:
 		self._split_sections()
 		self._tag_sections()
 		self._build_wiki()
-
-	def _check_owner(self) -> None:
-		assert_import_run_owner(self.import_name, self.run_id)
 
 	def _find_pdf(self) -> str:
 		file = find_import_file(self.import_name)
@@ -189,7 +192,6 @@ class _ImportRunner:
 		log(self.import_name, "info", "parse", msg, meta=meta, event="parse.start")
 
 	def _read_pages(self, cached_pages: int) -> None:
-		self._check_owner()
 		if self._is_parse_complete(cached_pages):
 			self.read_cached = True
 			self._event("parse.cached", {"pages": self.pdf_total})
@@ -222,13 +224,11 @@ class _ImportRunner:
 			self._event("parse.cached", {"pages": self.pdf_total})
 
 	def _link_source_document(self, sd: str) -> None:
-		self._check_owner()
 		self.source_document = sd
 		self.imp.db_set("source_document", sd)
 		publish_progress(self.import_name, 0, "Parsing")
 
 	def _improve_pages(self) -> None:
-		self._check_owner()
 		pages = store.get_page_states(self.source_document)
 		page_count = len(pages)
 		pending = [p for p in pages if is_target(p, "pending")]
@@ -290,7 +290,6 @@ class _ImportRunner:
 		log(self.import_name, "info", "remediate", msg, meta=meta, event="remediate.start")
 
 		def rem_progress_cb(done: int, _total: int) -> None:
-			self._check_owner()
 			overall = cached + done
 			publish_progress(
 				self.import_name,
@@ -298,22 +297,17 @@ class _ImportRunner:
 				f"Improving page {overall}/{page_count}",
 			)
 
-		def rem_page_cb(*args) -> None:
-			self._check_owner()
-			log_remediated_page(self.import_name, *args)
-
 		result = remediate_pdf(
 			self.source_document,
 			self.pdf_path,
 			scope="pending",
 			project_context=self.context,
 			progress_cb=rem_progress_cb,
-			page_cb=rem_page_cb,
+			page_cb=partial(log_remediated_page, self.import_name),
 			stage_cb=self._stage,
 			event_cb=self._event,
 			sectionize=False,
 		)
-		self._check_owner()
 		log(
 			self.import_name,
 			"info",
@@ -324,7 +318,6 @@ class _ImportRunner:
 		)
 
 	def _split_sections(self) -> None:
-		self._check_owner()
 		if self.sections_cached:
 			self.n_sections = frappe.db.count("Source Section", {"source_document": self.source_document})
 			self._event(
@@ -352,7 +345,6 @@ class _ImportRunner:
 		return bool(self.n_sections and not frappe.flags.in_test and categories.page_tag_filter())
 
 	def _tag_sections(self) -> None:
-		self._check_owner()
 		if not self._should_tag_sections():
 			return
 		if self.sections_cached and "tags.done" in self.prior_events:
@@ -376,7 +368,6 @@ class _ImportRunner:
 			self._event("tags.skipped", {"reason": "no_model"})
 
 	def _build_wiki(self) -> None:
-		self._check_owner()
 		mean_score, page_count = frappe.db.get_value(
 			"Source Document", self.source_document, ["mean_score", "page_count"]
 		)
@@ -392,24 +383,19 @@ class _ImportRunner:
 
 		publish_progress(self.import_name, 100, "Building wiki")
 		build_draft(self.imp, stage_cb=self._stage)
-		self._check_owner()
 		self.imp.db_set("completed_at", now_datetime())
 		publish_progress(self.import_name, 100, "Ready for review", status="In Review")
 
 	def _parse_progress(self, done: int, total: int) -> None:
-		self._check_owner()
 		publish_progress(self.import_name, done / total * 100, f"Parsing page {done}/{total}")
 
 	def _stage(self, label: str) -> None:
-		self._check_owner()
 		publish_progress(self.import_name, 100, label)
 
 	def _event(self, event: str, meta: dict) -> None:
-		self._check_owner()
 		log_engine_event(self.import_name, event, meta)
 
 	def _log_parsed_page(self, page_no, total, kind, score, metrics) -> None:
-		self._check_owner()
 		cost = sum(m["cost"] for m in metrics if m.get("cost")) or None
 		meta = {
 			"page_no": page_no,
