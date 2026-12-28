@@ -70,9 +70,7 @@ function tagKey(tag) {
 			<div
 				class="w-max max-w-[280px] rounded-5 border border-outline-gray-2 bg-surface-base p-2.5 shadow-lg"
 			>
-				<p class="mb-1.5 text-[11px] font-medium text-ink-gray-5">
-					{{ tags.length }} tags
-				</p>
+				<p class="mb-1.5 text-xs-medium text-ink-gray-5">{{ tags.length }} tags</p>
 				<div class="flex flex-wrap gap-1">
 					<Badge
 						v-for="tag in tags"

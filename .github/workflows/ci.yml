@@ -107,6 +107,10 @@ jobs:
         env:
           TYPE: server
 
+      - name: Run Frontend Tests
+        working-directory: /home/runner/frappe-bench/apps/wikify/frontend
+        run: yarn test
+
       - name: Check bundle size
         working-directory: /home/runner/frappe-bench/apps/wikify/frontend
         run: yarn check-bundle
