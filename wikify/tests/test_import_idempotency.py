@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from threading import Barrier
 from unittest.mock import patch
 
@@ -80,12 +81,13 @@ class TestImportIdempotency(IntegrationTestCase):
 	def start(self, *files: dict) -> list[str]:
 		return imports_api.start_imports(list(files), self.project)
 
-	def test_two_starts_at_the_same_time_make_one_set_of_imports(self):
-		files = [self.upload(frappe.generate_hash()) for _ in range(2)]
-		first, second = run_together(*[lambda: self.start(*files)] * 2)
+	def test_starts_at_the_same_time_make_one_import_for_each_file(self):
+		files = [self.upload(frappe.generate_hash()) for _ in range(5)]
+		same = [partial(self.start, *files[:2])] * 2
+		first, second, *others = run_together(*same, *[partial(self.start, file) for file in files[2:]])
 		frappe.db.rollback()
 		self.assertEqual(first, second)
-		self.assertEqual(self.imports(), sorted(first))
+		self.assertEqual(self.imports(), sorted([*first, *(name for [name] in others)]))
 
 	def test_a_start_that_is_sent_again_makes_only_the_files_that_are_new(self):
 		sent, added = self.upload(frappe.generate_hash()), self.upload(frappe.generate_hash())
@@ -102,6 +104,8 @@ class TestImportIdempotency(IntegrationTestCase):
 			for _ in range(2)
 		}
 		self.assertEqual(self.imports(), list(names))
+		with self.assertRaisesRegex(frappe.ValidationError, "must be text"):
+			imports_api.start_import(file["file_url"], "Handbook", self.project, request_key=1)
 
 	def test_the_same_pdf_can_be_imported_again(self):
 		file = self.upload()

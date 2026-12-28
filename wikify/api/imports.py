@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import frappe
+import tenacity
 from frappe import _
 from frappe.utils import now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
@@ -30,18 +31,29 @@ if TYPE_CHECKING:
 	from frappe.core.doctype.file.file import File
 
 MAX_BATCH = 25
+# Starts that run together share one number series, and each save can make all the others start over.
+MAX_TRIES = 5
 
 
 def _start(files: list[dict], project: str) -> list[str]:
-	try:
-		return _find_or_create_imports(files, project)
-	except (frappe.UniqueValidationError, frappe.QueryDeadlockError):
-		# The same request was sent twice and the other one is saved. Only a new transaction sees it.
-		frappe.db.rollback()
-		frappe.clear_messages()
-		return _find_or_create_imports(files, project)
+	if any(not isinstance(f.get("request_key"), str | None) for f in files):
+		frappe.throw(_("A request_key must be text."))
+	return _find_or_create_imports(files, project)
 
 
+def _start_over(_retry_state) -> None:
+	# Another start was saved first. Only a new transaction sees it.
+	frappe.db.rollback()
+	frappe.clear_messages()
+
+
+@tenacity.retry(
+	retry=tenacity.retry_if_exception_type((frappe.UniqueValidationError, frappe.QueryDeadlockError)),
+	stop=tenacity.stop_after_attempt(MAX_TRIES),
+	wait=tenacity.wait_random(0, 0.2),
+	before_sleep=_start_over,
+	reraise=True,
+)
 def _find_or_create_imports(files: list[dict], project: str) -> list[str]:
 	names = _find_started([f["request_key"] for f in files if f.get("request_key")])
 	new = [f for f in files if f.get("request_key") not in names]
@@ -125,8 +137,6 @@ def start_imports(files: list[dict] | str, project: str) -> list[str]:
 
 	if any(not f.get("file_url") or not isinstance(f["file_url"], str) for f in files):
 		frappe.throw(_("Every file needs a file_url."))
-	if any(not isinstance(f.get("request_key"), str | None) for f in files):
-		frappe.throw(_("A request_key must be text."))
 
 	names = _start(files, project)
 	# The first event of a job can take minutes when the queue is busy.
