@@ -55,6 +55,8 @@ function onSelect(node) {
 				<Button
 					variant="ghost"
 					icon="lucide-arrow-left"
+					label="Back to project"
+					tooltip="Back to project"
 					:route="{ name: 'ProjectDetail', params: { name: props.name } }"
 				/>
 				<RouterLink

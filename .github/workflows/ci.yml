@@ -106,3 +106,7 @@ jobs:
           bench --site test_site run-tests --app wikify
         env:
           TYPE: server
+
+      - name: Run Frontend Tests
+        working-directory: /home/runner/frappe-bench/apps/wikify/frontend
+        run: yarn test

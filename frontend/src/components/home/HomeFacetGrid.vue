@@ -220,7 +220,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 									<span>{{ facet.label }}</span>
 									<span
 										v-if="(facet.selected || []).length"
-										class="rounded-full border border-outline-gray-3 bg-surface-base px-1.5 py-px text-[11px] font-semibold leading-tight text-ink-gray-9"
+										class="rounded-full border border-outline-gray-3 bg-surface-base px-1.5 py-px text-xs-semibold text-ink-gray-9"
 									>
 										{{ facet.selected.length }}
 									</span>
@@ -399,7 +399,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 										/>
 										<span
 											v-if="(facet.selected || []).length"
-											class="rounded-full border border-outline-gray-3 bg-surface-base px-1.5 py-px text-[11px] font-semibold leading-tight text-ink-gray-9"
+											class="rounded-full border border-outline-gray-3 bg-surface-base px-1.5 py-px text-xs-semibold text-ink-gray-9"
 										>
 											{{ facet.selected.length }}
 										</span>
@@ -505,7 +505,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 									>
 										<span
 											v-if="(facet.selected || []).length"
-											class="rounded-full border border-outline-gray-3 bg-surface-base px-1.5 py-px text-[10px] font-semibold leading-tight text-ink-gray-9"
+											class="rounded-full border border-outline-gray-3 bg-surface-base px-1.5 py-px text-xs-semibold text-ink-gray-9"
 										>
 											{{ facet.selected.length }}
 										</span>

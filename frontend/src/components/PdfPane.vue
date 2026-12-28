@@ -195,9 +195,12 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				v-if="pdf"
 				:href="pdf"
 				target="_blank"
-				class="truncate text-sm text-ink-gray-6 hover:text-ink-gray-8 hover:underline"
-				>Source PDF</a
+				class="flex min-w-0 items-center gap-1 text-sm text-ink-gray-6 hover:text-ink-gray-8 hover:underline"
 			>
+				<span class="truncate">Source PDF</span>
+				<span class="lucide-arrow-up-right size-3.5 shrink-0" aria-hidden="true" />
+				<span class="sr-only">(opens in a new tab)</span>
+			</a>
 			<span v-else class="text-sm text-ink-gray-6">Source PDF</span>
 			<div class="flex shrink-0 items-center gap-1">
 				<template v-if="count">

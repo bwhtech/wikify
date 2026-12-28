@@ -46,6 +46,8 @@ function onSelect(node) {
 				<Button
 					variant="ghost"
 					icon="lucide-arrow-left"
+					label="Back to document"
+					tooltip="Back to document"
 					:route="{ name: 'ImportDetail', params: { name: props.name } }"
 				/>
 				<RouterLink
