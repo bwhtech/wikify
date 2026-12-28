@@ -282,7 +282,8 @@ def embedded_image(pdf_document, xref: int) -> tuple[bytes, str] | None:
 	pixmap = fitz.Pixmap(pdf_document, xref)
 	if not pixmap.colorspace:
 		return None
-	if pixmap.colorspace.n not in (1, 3):
+	# A palette (Indexed) image has one channel like grayscale, but MuPDF cannot write it as a PNG.
+	if pixmap.colorspace.n not in (1, 3) or "Indexed" in pixmap.colorspace.name:
 		pixmap = fitz.Pixmap(fitz.csRGB, pixmap)
 	return pixmap.tobytes("png"), "png"
 
