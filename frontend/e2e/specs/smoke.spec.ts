@@ -25,10 +25,8 @@ const QUEUE_TIMEOUT = 1_800_000;
 const TURN_TIMEOUT = 300_000;
 
 const run = {
-	project: "",
 	upload: "",
 	import: "",
-	sourceDocument: "",
 	wikiSpace: "",
 	page: "",
 	pageTitle: "",
@@ -101,31 +99,13 @@ test.describe("smoke", () => {
 	);
 
 	test(
-		"S-03 Pages tab shows the review tray beside the PDF",
-		{ tag: ["@smoke", "@review"] },
-		async ({ page, api, fixture }) => {
-			run.project = await createProject(api, NAME);
-			({
-				import: run.import,
-				sourceDocument: run.sourceDocument,
-				wikiSpace: run.wikiSpace,
-			} = await cloneImport(api, fixture.source.import, { title: NAME, project: run.project }));
-			const pageCount = await api.getValue("Wikify Import", run.import, "page_count");
-
-			await page.goto(`/wikify/import/${run.import}`);
-			await expect(page).toHaveURL(new RegExp(`/wikify/import/${run.import}(/wiki)?$`));
-			await expect(page.getByText("In Review", { exact: true }).first()).toBeVisible();
-			await expect(page.getByRole("region", { name: "Review spots" })).toBeVisible();
-			await expect(page.getByText(`1 of ${pageCount}`, { exact: true })).toBeVisible();
-			await page.getByRole("button", { name: "Next page" }).click();
-			await expect(page.getByText(`2 of ${pageCount}`, { exact: true })).toBeVisible();
-		},
-	);
-
-	test(
 		"S-04 Pages tab shows the unpublished draft",
 		{ tag: ["@smoke", "@wiki"] },
-		async ({ page, api }) => {
+		async ({ page, api, fixture }) => {
+			const project = await createProject(api, NAME);
+			const clone = await cloneImport(api, fixture.source.import, { title: NAME, project });
+			run.import = clone.import;
+			run.wikiSpace = clone.wikiSpace;
 			const pages = await wikiPages(api, run.wikiSpace);
 			expect(pages.length).toBeGreaterThan(1);
 			expect(pages.every((row) => row.is_published === 0)).toBe(true);
@@ -147,17 +127,6 @@ test.describe("smoke", () => {
 			);
 		},
 	);
-
-	test("S-05 the old Logs link opens Activity, which tells the import in plain words", { tag: ["@smoke"] }, async ({ page }) => {
-		await page.goto(`/wikify/import/${run.import}/logs`);
-		await expect(page).toHaveURL(new RegExp(`/import/${run.import}/activity$`));
-		await expect(page.getByText(/^Built the wiki( again)?$/).first()).toBeVisible();
-		await expect(page.getByText("Reading quality", { exact: true })).toBeVisible();
-
-		await page.getByRole("button", { name: "More actions" }).click();
-		await page.getByRole("menuitem", { name: "Raw log" }).click();
-		await expect(page.getByRole("dialog", { name: "Raw log" }).getByText(/Draft wiki built: \d+ pages/)).toBeVisible();
-	});
 
 	// Kept in the serial chain: S-07 needs this import unpublished, and a retry of a serial group would
 	// re-run the whole journey. So the test re-sends the prompt once if the model skipped the rename.

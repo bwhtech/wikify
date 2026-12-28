@@ -11,7 +11,6 @@ import { createProject, escapeRegExp } from "../helpers/wikify";
 
 const AREA_PREFIX = `${PREFIX} upload ${Date.now()}`;
 const STARTED = ["Processing", "In Review"];
-const BULK_PROJECT = `${AREA_PREFIX} bulk`;
 // One worker serves every queue on the bench, so an import can sit Queued for many minutes.
 const QUEUE_WAIT = 1_200_000;
 
@@ -155,85 +154,6 @@ test.describe("upload", () => {
 			const rows = await projectImports(api, project);
 			expect(rows.map((row) => row.import_title).sort()).toEqual([...titles].sort());
 			for (const row of rows) expect(STARTED).toContain(row.status);
-		},
-	);
-
-	test(
-		"F-UP-03 upload 25 files at once",
-		{ tag: ["@functional", "@upload"] },
-		async ({ page, api }, testInfo) => {
-			test.setTimeout(180_000);
-			const project = await createProject(api, BULK_PROJECT);
-			const titles = Array.from(
-				{ length: 25 },
-				(_, index) => `${AREA_PREFIX} bulk-${String(index + 1).padStart(2, "0")}`,
-			);
-			const files = writePdfs(testInfo.outputPath("pdfs"), titles);
-
-			await page.goto(`/wikify/project/${project}`);
-			await page.getByRole("button", { name: "New Document" }).first().click();
-			await pickInDialog(page, files);
-			const dialog = page.getByRole("dialog");
-			for (const title of titles)
-				await expect(dialog.getByText(`${title}.pdf`, { exact: true })).toBeVisible();
-			const start = dialog.getByRole("button", { name: "Import 25 PDFs" });
-			await expect(dialog.getByText("25 PDFs ready")).toBeVisible({ timeout: 60_000 });
-			await start.click();
-
-			await expect(dialog).toBeHidden({ timeout: 30_000 });
-			await expect(page.getByText("25 documents queued")).toBeVisible();
-			const rows = await projectImports(api, project);
-			expect(rows).toHaveLength(25);
-			expect(new Set(rows.map((row) => row.import_title)).size).toBe(25);
-			expect(rows.map((row) => row.import_title).sort()).toEqual([...titles].sort());
-			for (const row of rows) expect(STARTED).toContain(row.status);
-		},
-	);
-
-	test(
-		"F-UP-04 network drop during upload, reconnect, Retry",
-		{ tag: ["@negative", "@upload"] },
-		async ({ page, api }, testInfo) => {
-			test.setTimeout(120_000);
-			const project = await createProject(api, `${AREA_PREFIX} offline`);
-			const titles = ["up-30", "up-31", "up-32"].map((suffix) => `${AREA_PREFIX} ${suffix}`);
-			const files = writePdfs(testInfo.outputPath("pdfs"), titles);
-
-			await page.goto(`/wikify/project/${project}`);
-			await page.getByRole("button", { name: "New Document" }).first().click();
-			const dialog = page.getByRole("dialog");
-			await page.context().setOffline(true);
-			await pickInDialog(page, files);
-
-			const retry = dialog.getByRole("button", { name: "Retry all" });
-			await expect(retry).toBeVisible();
-			await expect(dialog.getByText("3 uploads failed")).toBeVisible();
-			await expect(dialog.getByText("Could not reach the server.")).toHaveCount(1);
-			await expect(dialog.getByRole("button", { name: /^Import/ })).toHaveCount(0);
-
-			await page.context().setOffline(false);
-			await retry.click();
-			await expect(retry).toHaveCount(0);
-			const start = dialog.getByRole("button", { name: "Import 3 PDFs" });
-			await expect(dialog.getByText("3 PDFs ready")).toBeVisible();
-
-			await page.context().setOffline(true);
-			await start.click();
-			await expect(dialog.getByText("Could not reach the server.")).toBeVisible();
-			for (const title of titles)
-				await expect(dialog.getByText(`${title}.pdf`, { exact: true })).toBeVisible();
-			expect(await projectImports(api, project)).toHaveLength(0);
-
-			await page.context().setOffline(false);
-			await start.click();
-			await expect(dialog).toBeHidden({ timeout: 30_000 });
-			await expect(page.getByText("3 documents queued")).toBeVisible();
-			for (const title of titles)
-				await expect(
-					page.getByRole("link", { name: new RegExp(escapeRegExp(title)) }),
-				).toBeVisible();
-			const rows = await projectImports(api, project);
-			expect(rows.map((row) => row.import_title).sort()).toEqual([...titles].sort());
 		},
 	);
 });

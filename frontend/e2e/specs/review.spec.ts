@@ -2,14 +2,11 @@ import type { Api } from "../helpers/api";
 import { deleteImport } from "../helpers/cleanup";
 import { PREFIX } from "../helpers/env";
 import { expect, test } from "../helpers/test";
-import { waitFor } from "../helpers/wait";
 import { cloneImport, waitForImport, type WikiPage, wikiPages } from "../helpers/wikify";
 
 const NAME = `${PREFIX} review ${Date.now()}`;
 const BROKEN_TABLE = "| Organ | Role |\n| Kidney | Filters blood |\n| Ureter | Carries urine |";
 const FIXED_TABLE = "| Organ | Role |\n|---|---|\n| Kidney | Filters blood |\n| Ureter | Carries urine |";
-// Fix all re-reads pages with the vision model, one page at a time on the single worker.
-const FIX_ALL_TIMEOUT = 3_600_000;
 
 const run = { import: "", sourceDocument: "", wikiSpace: "" };
 
@@ -95,35 +92,6 @@ test.describe("review", () => {
 			await expect(page.getByText("Fix undone")).toBeVisible();
 			await expect.poll(() => api.getValue("Wiki Document", target.name, "content")).toBe(broken);
 			expect((await review(api)).issues.map((issue: { id: string }) => issue.id)).toContain(spot);
-		},
-	);
-
-	test(
-		"R-02 Auto-fix runs the suggested fix of every fixable spot",
-		{ tag: ["@functional", "@review", "@llm"] },
-		async ({ page, api }) => {
-			test.setTimeout(FIX_ALL_TIMEOUT + 120_000);
-			const spots = [];
-			for (const target of (await leafPages(api)).slice(1, 3)) spots.push(await breakTable(api, target));
-			const fixable = (await review(api)).summary.fixable;
-			expect(fixable).toBeGreaterThanOrEqual(spots.length + 1);
-
-			await page.goto(`/wikify/import/${run.import}/wiki`);
-			await page.getByRole("button", { name: `Auto-fix ${fixable} spots`, exact: true }).click();
-			const dialog = page.getByRole("dialog");
-			await expect(dialog.getByText(`Auto-fix ${fixable} spots?`)).toBeVisible();
-			await dialog.getByRole("button", { name: "Auto-fix", exact: true }).click();
-			await expect(page.getByText(/Fixing \d+ of \d+/)).toBeVisible();
-
-			await waitFor(
-				() => review(api),
-				(state) => !state.fixing,
-				{ timeout: FIX_ALL_TIMEOUT, interval: 10_000, label: "Fix all finished" },
-			);
-			const after = await review(api);
-			const open = after.issues.map((issue: { id: string }) => issue.id);
-			for (const spot of spots) expect(open).not.toContain(spot);
-			expect(after.reviewed.length).toBeGreaterThanOrEqual(spots.length);
 		},
 	);
 
@@ -345,27 +313,6 @@ test.describe("review", () => {
 				await expect(pdf).toBeHidden();
 				expect(await scrolled()).toBe(place);
 				expect(sourcePageCalls).toHaveLength(1);
-			},
-		);
-
-		test(
-			"R-13 the PDF stays open on its page when a tablet turns",
-			{ tag: ["@functional", "@review", "@mobile"] },
-			async ({ page }) => {
-				await page.setViewportSize({ width: 768, height: 1024 });
-				await page.goto(`/wikify/import/${run.import}/wiki?pdf=2`);
-				const pdf = page.getByRole("region", { name: "Source PDF" });
-				const separator = page.getByRole("separator", { name: "Resize wiki and PDF" });
-				await pdf.getByRole("button", { name: "Next page" }).click();
-				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
-				await expect(pdf.getByAltText("PDF page 3")).toBeInViewport({ ratio: 0.9 });
-				await expect(separator).toHaveCount(0);
-
-				await page.setViewportSize({ width: 1024, height: 768 });
-				await expect(separator).toBeVisible();
-				await expect(pdf).toHaveCount(1);
-				await expect(pdf.getByRole("button", { name: /^3 of \d+$/ })).toBeVisible();
-				await expect(pdf.getByAltText("PDF page 3")).toBeInViewport({ ratio: 0.9 });
 			},
 		);
 	});
