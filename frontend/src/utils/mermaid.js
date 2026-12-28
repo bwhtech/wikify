@@ -136,6 +136,7 @@ export async function renderMermaidIn(root) {
 	}
 
 	for (const { host, source } of targets) {
+		if (!host.isConnected) continue;
 		host.replaceWith(await drawFigure(mermaid, source));
 	}
 }

@@ -275,9 +275,11 @@ const article = ref(null);
 const reducedMotion = usePreferredReducedMotion();
 watch(
 	() => shown.value?.html,
-	async () => {
-		await nextTick();
+	async (_html, _before, onCleanup) => {
+		let stale = false;
+		onCleanup(() => (stale = true));
 		await renderMermaidIn(body.value);
+		if (stale) return;
 		if (!fixPreview.value) {
 			if (props.peek && article.value) article.value.scrollTop = 0;
 			return;
@@ -286,7 +288,9 @@ watch(
 		body.value
 			?.querySelector(".wikify-change")
 			?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
-	}
+	},
+	// Runs before the body watcher below can take the diagrams, so the scroll waits for them.
+	{ flush: "post" }
 );
 
 const { resolvedTheme } = useTheme();

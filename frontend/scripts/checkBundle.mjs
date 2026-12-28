@@ -18,9 +18,9 @@ function gzipKb(type) {
 // Chunks that Vite makes itself, such as the preload helper, have no source map.
 function sourcesOf({ path }) {
   const map = `${path}.map`;
-  return existsSync(new URL(map, buildUrl))
-    ? JSON.parse(read(map)).sources
-    : [];
+  if (existsSync(new URL(map, buildUrl))) return JSON.parse(read(map)).sources;
+  console.log(`No source map, not checked for Mermaid: ${path}`);
+  return [];
 }
 
 function read(path) {
