@@ -1,5 +1,5 @@
 name: E2E site
-description: Build a wikify.localhost bench site with the Local models backend, start it, and prepare Playwright.
+description: Build a wikify.localhost bench site without an AI model, start it, and prepare Playwright.
 
 runs:
   using: composite
@@ -42,12 +42,6 @@ runs:
         sudo apt update
         sudo apt-get install mariadb-client
 
-    - name: Install Claude Code CLI
-      shell: bash
-      run: |
-        npm install -g @anthropic-ai/claude-code
-        claude --version
-
     - name: Setup bench
       shell: bash
       run: |
@@ -68,7 +62,6 @@ runs:
         bench --site wikify.localhost install-app wiki
         bench --site wikify.localhost install-app wikify
         bench --site wikify.localhost set-config developer_mode 1
-        bench --site wikify.localhost execute frappe.db.set_single_value --args "['Wikify Settings', 'use_local_models', 1]"
         bench build
 
     - name: Create the e2e user
@@ -101,7 +94,7 @@ runs:
       working-directory: /home/runner/frappe-bench
       run: |
         nohup bench serve --port 8000 --noreload > logs/e2e-web.log 2>&1 &
-        # With CI set, frappe runs every job in test mode, which turns Local models off.
+        # With CI set, frappe runs every job in test mode.
         nohup env -u CI bench worker > logs/e2e-worker.log 2>&1 &
         nohup node apps/frappe/socketio.js > logs/e2e-socketio.log 2>&1 &
         for attempt in $(seq 1 60); do

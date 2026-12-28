@@ -200,6 +200,12 @@ jobs:
         if: steps.mode.outputs.mode == 'real'
         uses: ./.github/actions/e2e-site
 
+      - name: Install Claude Code CLI
+        if: steps.mode.outputs.mode == 'real'
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude --version
+
       - name: Seed the fixtures
         if: steps.mode.outputs.mode == 'real'
         working-directory: frontend
