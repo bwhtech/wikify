@@ -20,6 +20,7 @@ import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
 import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
 import { sanitizeHtml } from "@/utils/sanitizeHtml";
+import { useTheme } from "@/utils/useTheme";
 
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
@@ -287,6 +288,9 @@ watch(
 			?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
 	}
 );
+
+const { resolvedTheme } = useTheme();
+watch([body, resolvedTheme], () => renderMermaidIn(body.value));
 
 let scrollBeforePreview = null;
 watch(

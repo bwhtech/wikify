@@ -236,105 +236,6 @@
     style-mod "^4.1.0"
     w3c-keyname "^2.2.4"
 
-"@cropper/element-canvas@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-canvas/-/element-canvas-2.2.0.tgz#2f6bdb20976b7b3c33c7210e8c03576361ef0138"
-  integrity sha512-H0Ay2ZSZrxWLP/8fSudH9hghsgIJh9fCgEmpfzD7MnQbE8HdQKljnoRxbrjuFT7Y0rmf405Sp9PmNA6T4twegw==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element-crosshair@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-crosshair/-/element-crosshair-2.2.0.tgz#aa9a212a9f149071feaa34003003f67fa3e449fa"
-  integrity sha512-RXNhlsCd7lPTTjR2rfUEYghaL5bkqiU70qojJCUz1EIKfLriToDztjlsw3TZKJUBHYA+JOnmTBDFTnizoMUN1w==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element-grid@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-grid/-/element-grid-2.2.0.tgz#ee5708f9894961c45191fd243f96962f8ddf3ec2"
-  integrity sha512-1hxHLi7Jrek/xxeG12a9+TO18Ot4pCG4V9Zh+A0GMLsfFjrd2k/kl0wOq0x1isNNrP3kkIw47FdID2iWR8A48A==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element-handle@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-handle/-/element-handle-2.2.0.tgz#5ebc9b2b1f694af9ea9dbead3ce1d49f7976f4d3"
-  integrity sha512-+WPzHWF96RtLTAtotIcQQ6Sx3zVLQdK+qbaM2yKa841Iz60gQ3qKk7Jl5ndy2OgkEfxZaJI/3lWyf1RMGs/TEw==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element-image@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-image/-/element-image-2.2.0.tgz#5b0e7824a464d935432e1ab8aeca1d0d73335537"
-  integrity sha512-J0zBFMEfW6yuAmXoP6S+ZdNJy5J2duVsUS0N2o3D/HxHiVo4Vm3jrSexasu/Vfvwe4Lv0nmZ/10KW3RxhrvDCQ==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/element-canvas" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element-selection@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-selection/-/element-selection-2.2.0.tgz#2b4e5eb643213d8d2e7b7fd45729c4a796894699"
-  integrity sha512-ATtWeEb1J/scQ98ins2jy4YbVOqz13F54jDk4Mm7OCpG0fzDseOujSLoIP8y26gtY7XGQXvn8WiFBbIZbeSgxQ==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/element-canvas" "^2.2.0"
-    "@cropper/element-image" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element-shade@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-shade/-/element-shade-2.2.0.tgz#6f5cbea290cef0074f50f4b964496ab63d6691f4"
-  integrity sha512-fiurnjecablA8+17GoOjiNrzKWe85Q6h9JLbPJkxKCQxcxqpjEsOdGu3YlRxaBYcYvr6wH9tghufOlUfYJS9nw==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/element-canvas" "^2.2.0"
-    "@cropper/element-selection" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element-viewer@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element-viewer/-/element-viewer-2.2.0.tgz#933970a62d64b31d3c5f9d6947403603960edf11"
-  integrity sha512-w6uO7m7PwBWKynMwj8DYkJHFXrHC6Xxvcp5Y+tSxhfcNtOvw92FDncqRLYv+xHQoCDXEvfCqJyrTx9nIiZgiLQ==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/element-canvas" "^2.2.0"
-    "@cropper/element-image" "^2.2.0"
-    "@cropper/element-selection" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/element@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/element/-/element-2.2.0.tgz#c6f4e6f70171836d26d3f124ddea47ab2ee80621"
-  integrity sha512-Kckk7TiWt3Cf9MvSfmMx7ZOIuN1rzIUIwIPQSqSj0Sl6gj6opo+CPax+fREvyvVKEzAug7L0sQFZ0TL4H5LsNw==
-  dependencies:
-    "@cropper/utils" "^2.2.0"
-
-"@cropper/elements@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/elements/-/elements-2.2.0.tgz#ca5f17b573bed2d3de84621a3b40c316dd8486a8"
-  integrity sha512-OQiVvEjIQUbMAUGpFrI/L95elHNIXjdlSxxzeywbU6C93PdPypXeGQfOSLQ43zUYmFutWNb7jTrHvgb3JaE+VQ==
-  dependencies:
-    "@cropper/element" "^2.2.0"
-    "@cropper/element-canvas" "^2.2.0"
-    "@cropper/element-crosshair" "^2.2.0"
-    "@cropper/element-grid" "^2.2.0"
-    "@cropper/element-handle" "^2.2.0"
-    "@cropper/element-image" "^2.2.0"
-    "@cropper/element-selection" "^2.2.0"
-    "@cropper/element-shade" "^2.2.0"
-    "@cropper/element-viewer" "^2.2.0"
-
-"@cropper/utils@^2.2.0":
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/@cropper/utils/-/utils-2.2.0.tgz#9a741a64dc9b14300893662454924293ce4d7b02"
-  integrity sha512-wTrpZl+F4Kr2hzovqjztSexWUU+EVK1CxPymbYgFYoAS/NZXwCDsrvikJQn+HYZVxjqyo/ClnFxA0fG+tFy6Hw==
-
 "@floating-ui/core@^1.7.5":
   version "1.7.5"
   resolved "https://registry.yarnpkg.com/@floating-ui/core/-/core-1.7.5.tgz#d4af157a03330af5a60e69da7a4692507ada0622"
@@ -553,78 +454,6 @@
   integrity sha512-oYPyv8A4As1yH5Bx+04iQEQxXuIQDe0GKCNSRgao6z8AM9jixXIfP0vsppRLvGf+nKIOb9/LdpWA4YuJiVvESA==
   dependencies:
     "@chevrotain/types" "~11.1.2"
-
-"@napi-rs/canvas-android-arm64@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-android-arm64/-/canvas-android-arm64-1.0.10.tgz#14ed6ab3d9baac0ca6c679f81939744b4c192b94"
-  integrity sha512-0sDMvme+7fj6bHERUaBs5SvEyWaORc91VUkaB4RrtG7p6dBrBNGy1of8cyEKDxygd1FlHtW+Thunj8lSixzY7A==
-
-"@napi-rs/canvas-darwin-arm64@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-darwin-arm64/-/canvas-darwin-arm64-1.0.10.tgz#b3020f47a4add8e92e04a5d657a01d6179cce931"
-  integrity sha512-pdHL1TEfFMrnchRYqmPWXKN7hR4XtOYmzJqnh4XhpfWD4/eeSokOGVzrdFP/iQ3sfr2rf0939gOGq9uCp8BGmg==
-
-"@napi-rs/canvas-darwin-x64@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-darwin-x64/-/canvas-darwin-x64-1.0.10.tgz#16e285ef9137b11a30f35ddff87e454dde4e2800"
-  integrity sha512-iuuk5plGxAcxurxv2ycF2yR20y5zvaBZ4heQdhPpg3EMFD21PhlY1V+YwSRmYRWzbvKL474UYdw3WIg2qfafyw==
-
-"@napi-rs/canvas-linux-arm-gnueabihf@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-linux-arm-gnueabihf/-/canvas-linux-arm-gnueabihf-1.0.10.tgz#75d0098b1b71506e86f54424983ebab7aaa89b3f"
-  integrity sha512-kH7GFR5Unpm77pKSEsmkqvzeQCRD7/MQ7upmeLLjg4XpQ62dX/R6THFsp6vkF1Pkco2aKUq9KhoLM4W5twdk7g==
-
-"@napi-rs/canvas-linux-arm64-gnu@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-linux-arm64-gnu/-/canvas-linux-arm64-gnu-1.0.10.tgz#3d0179670a53fec467198bcd8c2eb877c4ecb62c"
-  integrity sha512-0/Hj7IwM9pmzdwxiqkp4YLJ8dKqASBrWQ3Y7dWUSU/4dgvCL9O6YNvX7xVUJjonQvdD3IE9ESS/nXa5srQqoVw==
-
-"@napi-rs/canvas-linux-arm64-musl@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-linux-arm64-musl/-/canvas-linux-arm64-musl-1.0.10.tgz#89a87082aa9349b5ec8ac3ff7d1be0ab9eca5b1c"
-  integrity sha512-fmjKM0P2MLF9O6XzCQsRjhB+jlLzaf6tFQU36hMPMsYup+VThYvpjjhqNLOc/Ee3tHUE3r13H2BSJx/yXz4pFA==
-
-"@napi-rs/canvas-linux-riscv64-gnu@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-linux-riscv64-gnu/-/canvas-linux-riscv64-gnu-1.0.10.tgz#7a69fd95f7571896b0562508f02c6d43dd3e4691"
-  integrity sha512-O/BUrGwrs3pVP9PpD/3++ZiOpjHMJlmiB7aBgswP8rbe4egPfiFkFxmcCczoLvZa72TaQX5lJ8Udedb6rc/Hvg==
-
-"@napi-rs/canvas-linux-x64-gnu@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-linux-x64-gnu/-/canvas-linux-x64-gnu-1.0.10.tgz#8d3a0e4858b788cee83b4b51964fda5f75f445ca"
-  integrity sha512-48HkZPQeAN/R+9NPpY64tceoyCUW5xYYtHKZnC+BG11qiihXJCbH+xfbgGU+OdYp1Q4s84HDl9ILU0KBK6SBOQ==
-
-"@napi-rs/canvas-linux-x64-musl@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-linux-x64-musl/-/canvas-linux-x64-musl-1.0.10.tgz#8f859b1723557f9e78de781b880a638ef9e0e0c5"
-  integrity sha512-QYHVi7WZ9v+Wm9OQyHLMTnJ8QiBPVX94BgbCHFJC/4bCFMfvX7fRzo4FJPgkRP0ISz3ulYNow/FCbQOPjzhYjg==
-
-"@napi-rs/canvas-win32-arm64-msvc@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-win32-arm64-msvc/-/canvas-win32-arm64-msvc-1.0.10.tgz#d7f520e02cc5e4d6b329c848861e0e0a6204d2be"
-  integrity sha512-bWK+YajM/8sL0mMgLtug2s063FVBPzFV4QAn987CQomMKlmzrBY6Trz43KY+24hq7IOa3qNhUAgP/XMEF50ZEQ==
-
-"@napi-rs/canvas-win32-x64-msvc@1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas-win32-x64-msvc/-/canvas-win32-x64-msvc-1.0.10.tgz#5f9c3f94351e899041aa8dba9f9acb81b9032f30"
-  integrity sha512-9WtzW85PaIhtB27iXaR/9RrLCqHLbqD3Z8Q+kh17NjFxwQXFXU5vWbYH4vEH+drM307TTyK3hidZgpt09G5T3g==
-
-"@napi-rs/canvas@^1.0.10":
-  version "1.0.10"
-  resolved "https://registry.yarnpkg.com/@napi-rs/canvas/-/canvas-1.0.10.tgz#cf2ecdb97f94ce9002ac03d480903e706a67b2ea"
-  integrity sha512-V+qptzsGnPMFxEbhwc6eDNMe5eDrfiBIp8qGpuRjAVIX4Kn2zxvwQ1Xco6Fwe+3tYIe3iLW8LM9D+SvjyJhqbQ==
-  optionalDependencies:
-    "@napi-rs/canvas-android-arm64" "1.0.10"
-    "@napi-rs/canvas-darwin-arm64" "1.0.10"
-    "@napi-rs/canvas-darwin-x64" "1.0.10"
-    "@napi-rs/canvas-linux-arm-gnueabihf" "1.0.10"
-    "@napi-rs/canvas-linux-arm64-gnu" "1.0.10"
-    "@napi-rs/canvas-linux-arm64-musl" "1.0.10"
-    "@napi-rs/canvas-linux-riscv64-gnu" "1.0.10"
-    "@napi-rs/canvas-linux-x64-gnu" "1.0.10"
-    "@napi-rs/canvas-linux-x64-musl" "1.0.10"
-    "@napi-rs/canvas-win32-arm64-msvc" "1.0.10"
-    "@napi-rs/canvas-win32-x64-msvc" "1.0.10"
 
 "@nodelib/fs.scandir@2.1.5":
   version "2.1.5"
@@ -1692,14 +1521,6 @@ crelt@^1.0.5, crelt@^1.0.6:
   resolved "https://registry.yarnpkg.com/crelt/-/crelt-1.0.6.tgz#7cc898ea74e190fb6ef9dae57f8f81cf7302df72"
   integrity sha512-VQ2MBenTq1fWZUH9DJNGti7kKv6EeAuYr3cLwxUWhIu1baTaXh4Ib5W2CqHVqib4/MqbYGJqiL3Zb8GJZr3l4g==
 
-cropperjs@^2.2.0:
-  version "2.2.0"
-  resolved "https://registry.yarnpkg.com/cropperjs/-/cropperjs-2.2.0.tgz#7bb12ad62d41f6448d3313593b361ebe849fad0e"
-  integrity sha512-7egO+tXxt3jGHQcO6x4k1CVoMIlEu+4Klixc6ejspKOAns7onlC/lEi5tRi3qbuHVcATK7rqaZyp8LzynPz6Cg==
-  dependencies:
-    "@cropper/elements" "^2.2.0"
-    "@cropper/utils" "^2.2.0"
-
 cssesc@^3.0.0:
   version "3.0.0"
   resolved "https://registry.yarnpkg.com/cssesc/-/cssesc-3.0.0.tgz#37741919903b868565e1c09ea747445cd18983ee"
@@ -2754,13 +2575,6 @@ pathe@^2.0.1, pathe@^2.0.3:
   version "2.0.3"
   resolved "https://registry.yarnpkg.com/pathe/-/pathe-2.0.3.tgz#3ecbec55421685b70a9da872b2cff3e1cbed1716"
   integrity sha512-WUjGcAqP1gQacoQe+OBJsFA7Ld4DyXuUIjZ5cc75cLHvJ7dtNsTugphxIADwspS+AraAUePCKrSVtPLFj/F88w==
-
-pdfjs-dist@^6.4.299:
-  version "6.4.299"
-  resolved "https://registry.yarnpkg.com/pdfjs-dist/-/pdfjs-dist-6.4.299.tgz#4a46f5146ac6505564c1a5d472900be4df8bf628"
-  integrity sha512-AVl138zALtfaAPvADulE0PZThbYzCBS79nL4pOSL/6Sm/4AH5A21BD9VHt97OlCuzJuCpmeZtAtkinisF4Vb1g==
-  optionalDependencies:
-    "@napi-rs/canvas" "^1.0.10"
 
 picocolors@^1.1.1:
   version "1.1.1"

@@ -11,11 +11,7 @@ export default defineConfig({
 		frappeui({
 			frontendRoute: "/wikify",
 		}),
-		vue({
-			template: {
-				compilerOptions: { isCustomElement: (tag) => tag.startsWith("cropper-") },
-			},
-		}),
+		vue(),
 	],
 	resolve: {
 		alias: {
