@@ -130,6 +130,20 @@ class TestFigureDetection(IntegrationTestCase):
 		self.assertEqual(figure.xref, 0)
 		self.assertTrue(images.figure_image(page, figure)[0].startswith(b"\x89PNG"))
 
+	def test_saves_an_embedded_palette_image_in_its_own_colours(self):
+		stored = io.BytesIO()
+		Image.new("L", (120, 90), 1).save(stored, "JPEG2000", irreversible=False)
+		document = fitz.open()
+		page = document.new_page(width=612, height=792)
+		page.insert_image(CHART_RECT, stream=stored.getvalue())
+		[figure] = images.find_figures(page, {})
+		document.xref_set_key(figure.xref, "ColorSpace", "[/Indexed /DeviceRGB 1 <FFFFFFC83C1E>]")
+
+		content, extension = images.figure_image(page, figure)
+
+		self.assertEqual(extension, "png")
+		self.assertEqual(Image.open(io.BytesIO(content)).convert("RGB").getpixel((60, 45)), (200, 60, 30))
+
 	def test_keeps_a_small_form_logo_and_skips_a_checkbox_glyph(self):
 		document = fitz.open()
 		page = document.new_page(width=612, height=792)
