@@ -86,6 +86,12 @@ jobs:
           number=$(jq -r .number <<< "$pr")
           git fetch origin "refs/heads/$branch"
           git checkout FETCH_HEAD -- frontend/e2e/specs
+          if ! (cd frontend && npx playwright test -c e2e --list); then
+            git restore --source=HEAD --staged --worktree -- frontend/e2e/specs
+            echo "::warning title=Weekly specs not used::Playwright cannot load the specs from #$number ($branch)."
+            echo "Playwright cannot load the specs from #$number ($branch); running the specs from $GITHUB_REF_NAME." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           echo "Running frontend/e2e/specs from #$number ($branch) on top of $GITHUB_REF_NAME." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Run the full suite
