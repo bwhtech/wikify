@@ -1,6 +1,7 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
 
+import frappe
 from frappe.utils.nestedset import NestedSet
 
 
@@ -21,9 +22,11 @@ class SourceSection(NestedSet):
 		# 0.5: reference edges die with their endpoints. Raw-delete paths
 		# (api.sections.delete_section, store.replace_sections) don't come through
 		# here — they run a full extract_references afterwards instead.
-		import frappe
-
 		frappe.db.delete("Section Reference", {"from_section": self.name})
 		frappe.db.delete("Section Reference", {"to_section": self.name})
 		frappe.db.delete("Wikify Category Link", {"parenttype": "Source Section", "parent": self.name})
 		super().on_trash(allow_root_deletion)
+
+
+def on_doctype_update() -> None:
+	frappe.db.add_index("Source Section", ["source_document", "lft"])

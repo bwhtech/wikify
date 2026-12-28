@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 
 import frappe
+from frappe.database.database import savepoint
 from frappe.realtime import get_doc_room
 from redis.exceptions import ConnectionError as RedisConnectionError
 
@@ -154,19 +155,7 @@ def log(
 		meta["run"] = frappe.flags.wikify_run
 	if frappe.flags.wikify_chat:
 		meta["chat"] = frappe.flags.wikify_chat
-	seq = next_log_seq(import_name)
-	entry = frappe.get_doc(
-		{
-			"doctype": "Import Log Entry",
-			"import": import_name,
-			"idx_seq": seq,
-			"level": level,
-			"stage": stage,
-			"message": message,
-			"details": json.dumps(meta),
-		}
-	)
-	entry.insert(ignore_permissions=True)
+	insert_log_entry(import_name, level=level, stage=stage, message=message, details=json.dumps(meta))
 	if commit:
 		frappe.db.commit()  # shows while the job runs; nosemgrep: frappe-manual-commit
 
@@ -177,6 +166,18 @@ def log(
 		room=get_doc_room("Wikify Import", import_name),
 		after_commit=not commit,
 	)
+
+
+def insert_log_entry(import_name: str, **values) -> None:
+	seq = next_log_seq(import_name)
+	while True:
+		entry = frappe.new_doc("Import Log Entry", idx_seq=seq, **{"import": import_name}, **values)
+		with savepoint(catch=frappe.UniqueValidationError):
+			entry.insert(ignore_permissions=True)
+			return
+		frappe.clear_last_message()
+		# Without Redis, this transaction may not see the line that took the number.
+		seq = max(seq + 1, next_log_seq(import_name))
 
 
 ENGINE_EVENTS = {
