@@ -39,6 +39,8 @@ _HTML_TABLE = re.compile(r"<table\b[^>]*>.*?</table\s*>", re.IGNORECASE | re.DOT
 _HTML_CELL = re.compile(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", re.IGNORECASE | re.DOTALL)
 _HTML_TAG = re.compile(r"<[^>]+>")
 _TABLE_CELL_SPLIT = re.compile(r"(?<!\\)\||<br\s*/?>")
+_TAG_OR_COMMENT = re.compile(r"<!--.*?-->|</?[a-z][\w-]*(?:\s[^<>]*)?/?>", re.IGNORECASE | re.DOTALL)
+_WORD = re.compile(r"[^\W_]")
 _IMAGE_LINE = re.compile(r"^\s*!\[[^\]]*\]\([^)]*\)\s*$")
 EDGE_LINES = 4
 
@@ -282,9 +284,23 @@ def strip_boilerplate(pages: list[tuple[int, str]], boilerplate: set[str]) -> li
 
 
 def _text_lines(md: str) -> tuple[str, ...]:
-	"""The lines that say something: no pictures, dividers, or blank lines to fill in."""
-	lines = [_norm(_HTML_TAG.sub(" ", line)) for line in md.splitlines() if not _IMAGE_LINE.match(line)]
-	return tuple(line for line in lines if line)
+	"""The lines that say something: no page numbers, pictures, dividers, or blank lines to fill in."""
+	return tuple(
+		_norm(line)
+		for line in _TAG_OR_COMMENT.sub(" ", md).splitlines()
+		if _WORD.search(line) and not _IMAGE_LINE.match(line) and not _PAGE_NUMBER.match(_plain(line))
+	)
+
+
+def document_boilerplate(pages: list[tuple[int, str]]) -> set[str]:
+	"""The running headers and footers of a whole document, or none when they are all it says."""
+	pages = [(page_no, html_tables_to_markdown(md)) for page_no, md in pages]
+	boilerplate = find_boilerplate(pages)
+	texts = {_text_lines(md) for _, md in strip_boilerplate(pages, set())} - {()}
+	is_same_page = len(texts) == 1
+	if is_same_page or not any(_text_lines(md) for _, md in strip_boilerplate(pages, boilerplate)):
+		return set()
+	return boilerplate
 
 
 def markdown_heading(level: int, title: str) -> str:
@@ -511,20 +527,19 @@ def drop_transcribed_figures(md: str, page_text: str = "") -> str:
 
 
 def clean_pages(
-	pages: list[tuple[int, str]], page_texts: dict[int, str] | None = None
+	pages: list[tuple[int, str]],
+	page_texts: dict[int, str] | None = None,
+	boilerplate: set[str] | None = None,
 ) -> list[tuple[int, str]]:
+	"""Pass the `boilerplate` of the whole document when `pages` are only a part of it."""
+	if boilerplate is None:
+		boilerplate = document_boilerplate(pages)
 	pages = [(page_no, html_tables_to_markdown(md)) for page_no, md in pages]
 	page_texts = page_texts or {}
-	bodies = strip_boilerplate(pages, find_boilerplate(pages))
-	whole = strip_boilerplate(pages, set())
-	different_texts = {_text_lines(md) for _, md in whole} - {()}
-	if len(different_texts) == 1 or not any(_text_lines(md) for _, md in bodies):
-		# The same form on every page looks like a running header, but it is all the document says.
-		bodies = whole
 	stripped = breadcrumbs_to_headings(
 		[
 			(page_no, contents_lines_to_table(drop_transcribed_figures(md, page_texts.get(page_no, ""))))
-			for page_no, md in bodies
+			for page_no, md in strip_boilerplate(pages, boilerplate)
 		]
 	)
 	stitched = stitch_cross_page_tables(stripped)

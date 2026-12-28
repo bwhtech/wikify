@@ -102,6 +102,15 @@ class TestSectionRebuild(IntegrationTestCase):
 		md = self._rows()["1. Alpha"].markdown
 		self.assertEqual(md, "alpha intro\n\ncanonical page 2")
 
+	def test_rebuild_of_picture_pages_leaves_out_the_running_header_of_the_document(self):
+		chart = "![Chart](/private/files/{0}.png)"
+		for number, body in {1: chart, 2: chart, 3: "Words on page {0}", 4: "Words on page {0}"}.items():
+			markdown = f"ACME MANUAL\n\n{body.format(number)}"
+			store.set_canonical(self.pages[number], markdown, 0.9, "cleanup")
+		rebuild_section_markdown(self._name("1. Alpha"))
+		charts = "\n\n".join(chart.format(number) for number in (1, 2))
+		self.assertEqual(self._rows()["1. Alpha"].markdown, charts)
+
 	def test_rebuild_drops_the_headings_of_the_parent_groups(self):
 		store.replace_sections(
 			self.sd.name,

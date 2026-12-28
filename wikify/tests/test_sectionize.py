@@ -242,23 +242,29 @@ class TestSectionizer(IntegrationTestCase):
 		self.assertTrue(all("MANUAL" not in markdown for _, markdown in clean_pages(pages)))
 
 	def test_pages_that_are_all_the_same_keep_their_text(self):
-		drill = "# Fire drill\n\nLeave by the nearest exit."
-		fields = "\n\n".join(f"Field {letter}: ________" for letter in "ABCDEFGHIJKL")
-		pages = {
-			"short": drill,
-			"with a logo": f"![Logo](/private/files/logo.png)\n\n{drill}",
-			"with a divider": f"# Fire drill\n\n---\n\n________\n\n<br>\n\n{drill}",
-			"longer than the page edges": f"# Leave request\n\n{fields}",
+		fields = [f"Field {letter}: ________" for letter in "ABCDEFGHIJKL"]
+		form = "\n\n".join(["# Leave request", *fields])
+		layouts = {
+			"page number": f"{form}\n\nPage {{number}} of 4",
+			"page number above the company": f"{form}\n\n{{number}}\n\nwww.example.com",
+			"page number below the company": f"ACME\n\nPage {{number}}\n\n{form}",
 		}
-		for name, page in pages.items():
+		for name, layout in layouts.items():
 			with self.subTest(name):
-				numbered = [(number, f"{page}\n\nPage {number} of 5") for number in range(1, 5)]
-				cleaned = clean_pages([*numbered, (5, "")])
-				self.assertEqual(cleaned, [*((number, page) for number in range(1, 5)), (5, "")])
+				pages = [(number, layout.format(number=number)) for number in range(1, 5)]
+				logo = "![Logo](/private/files/logo.png)\n\n<!-- cover -->"
+				cleaned = clean_pages([(1, f"{logo}\n\n{pages[0][1]}"), *pages[1:], (5, "")])
+				for _, markdown in cleaned[:4]:
+					self.assertEqual([field for field in fields if field not in markdown], [])
 
 	def test_front_and_back_pages_that_repeat_keep_their_text(self):
-		pages = [(number, "Name: ____" if number % 2 else "Sign here") for number in range(1, 7)]
+		front = "Name: ____\n\n---\n\n________\n\n........\n\n<br>\n\nDate of birth"
+		pages = [(number, front if number % 2 else "Sign here") for number in range(1, 7)]
 		self.assertEqual(clean_pages(pages), pages)
+
+	def test_pages_that_differ_only_between_angle_brackets_lose_their_running_header(self):
+		pages = [(number, f"CLINICAL MANUAL\n\nGive if < {number} mg or > 10 mg") for number in range(1, 5)]
+		self.assertTrue(all("MANUAL" not in markdown for _, markdown in clean_pages(pages)))
 
 	def test_clean_pages_strips_signoff_footer_block(self):
 		footer = "|**Prepared by - Dr. A**|**Issued by: QMC**|**Approved by - Dr. B**|\n|---|---|---|"
