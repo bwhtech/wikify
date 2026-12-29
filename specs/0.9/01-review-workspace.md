@@ -301,10 +301,10 @@ after the spot was opened.
 
 | Status | Wiki pane | PDF pane | Tray |
 |---|---|---|---|
-| `Processing` | The 0.8 step list and progress bar, centered | Pages appear as `Source Page` rows exist | Hidden |
+| `Processing` | The 0.8 step list with the percentage, the running time and about how long is left, centered. In the queue: the jobs ahead of it and an estimate | Pages appear as `Source Page` rows exist | Hidden |
 | `In Review` | As above | As above | Shown |
 | `Published` | The wiki, no spot dots | Pages, no flags | Hidden |
-| `Failed` | The 0.8 red Alert | As above if pages exist | Hidden |
+| `Failed` | The 0.8 red Alert, gray after a cancel. It says how many pages are kept and what the rest will cost | As above if pages exist | Hidden |
 
 ## 7. Narrow screens (under 1024 px)
 

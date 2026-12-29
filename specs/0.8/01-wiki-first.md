@@ -12,14 +12,37 @@
 | `Processing` | A parse, remediation or wiki build job runs. `stage_label` says which. | gray |
 | `In Review` | The draft wiki exists and is not published. | orange |
 | `Published` | The Wiki Space and its pages are published. | green |
-| `Failed` | The last job failed before a draft wiki existed. | red |
+| `Failed` | The last job failed or was cancelled before a draft wiki existed. | red, or gray with the text **Cancelled** |
 
-`stage_label` carries the detail the old statuses carried: `Queued`, `Parsing`,
-`Improving pages`, `Sorting sections`, `Building wiki`. The progress bar on the card
-and on the Overview tab reads it.
+Three fields carry the detail that the old statuses carried:
+
+| Field | Holds |
+|---|---|
+| `stage_key` | The step that runs: `read`, `improve`, `sections`, `tags` or `build`, or `cancelled` after a cancel. The screen maps steps with it. Without a key it knows, it shows the label and no step, percentage or time. |
+| `stage_label` | Free text for people, such as `Improving page 12/40`. No code reads it. |
+| `stage_progress` | One percentage over all steps, so it never goes back. The shares are in `jobs/progress.py`. The progress bar on the card reads it too. |
+
+`expected_end` is about when the import ends. It starts from the time that past documents took, and
+trusts the speed of the current run more as more of it is done. Without past documents it stays empty
+until a part of the pages is improved.
 
 A job that fails or is stopped **after** the draft wiki exists leaves the import in
 `In Review` and writes the error to Logs. The user keeps a working draft.
+
+### Cancel
+
+**Cancel import** in the header stops a queued or running import, after a confirm. It needs write
+access.
+
+- It clears the `Import Run`, so the job cannot save any more and stops at its next page. The job is
+  not killed, because some Frappe workers run their jobs in the web process. The pages that it reads
+  at that moment are paid for and lost.
+- A job that waits in the queue is removed from it.
+- The import keeps the status `Failed`, so Retry, delete and the stalled check treat it as before.
+  `stage_key = cancelled` tells the two apart. The screen shows **Cancelled** and **Continue**.
+- A cancel and a job that ends at the same moment lock the same row. If the job is first, the import
+  is `In Review` and the cancel is refused.
+- **Continue** and delete are refused while the cancelled job still waits for its open pages.
 
 ### Migration (patch `v1_2/wiki_first_statuses`)
 
@@ -186,10 +209,10 @@ The header has one solid button.
 
 | Status | Button | Action |
 |---|---|---|
-| `Processing` | none | |
+| `Processing` | **Cancel import** (not solid) | Confirm, then stop. |
 | `In Review` | **Publish** | Confirm, then publish. |
 | `Published` | **Open wiki** | Opens the Wiki Space. |
-| `Failed` | **Retry** | Re-runs the parse. |
+| `Failed` | **Retry**, or **Continue** after a cancel | Goes on from the finished pages. It repeats the last steps, and the pages that the AI could not improve. |
 
 The confirm:
 
