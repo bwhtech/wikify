@@ -250,6 +250,8 @@ class TestSectionizer(IntegrationTestCase):
 			"page number below the company": f"ACME\n\nPage {{number}}\n\n{form}",
 			"date": f"Date: {{number}} Jan 2026\n\n{form}",
 			"header table": f"|ACME|Date: {{number}} Jan 2026|Page {{number}}|\n|---|---|---|\n\n{form}",
+			"date without a label": f"|ACME|{{number}} Jan 2026|Page {{number}} of 4|\n|---|---|---|\n\n{form}",
+			"lines in a cell": f"|ACME|QF-12<br>Date: {{number}} Jan 2026|\n|---|---|\n\n{form}",
 			"sign-off row": f"{form}\n\n|Prepared by - {{number}}|Approved by - B|",
 			"sign-off paragraphs": f"{form}\n\nPrepared by: {{number}}\n\nApproved by: B",
 		}

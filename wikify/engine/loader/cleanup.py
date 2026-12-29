@@ -42,6 +42,7 @@ _HTML_CELL = re.compile(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", re.IGNORECASE | re.DO
 _HTML_TAG = re.compile(r"<[^>]+>")
 _TABLE_CELL_SPLIT = re.compile(r"(?<!\\)\||<br\s*/?>")
 _TAG_OR_COMMENT = re.compile(r"<!--.*?-->|</?[a-z][\w-]*(?:\s[^<>]*)?/?>", re.IGNORECASE | re.DOTALL)
+_CELL_BREAK = re.compile(r"</?(?:br|td|th)\b[^>]*>", re.IGNORECASE)
 _WORD = re.compile(r"[^\W_]")
 _IMAGE_LINE = re.compile(r"^\s*!\[[^\]]*\]\([^)]*\)\s*$")
 EDGE_LINES = 4
@@ -168,9 +169,11 @@ def _edge_lines(md: str) -> list[str]:
 
 def _text_cells(md: str) -> tuple[str, ...]:
 	"""What makes a page different: no page numbers, dates, codes, sign-offs, pictures or dividers."""
+	md = _CELL_BREAK.sub("|", _strip_footer_blocks(md))
 	return tuple(
 		_norm(cell)
-		for line in _TAG_OR_COMMENT.sub(" ", _strip_footer_blocks(md)).splitlines()
+		for line in _TAG_OR_COMMENT.sub(" ", md).splitlines()
+		if not _is_header_text(line)
 		for cell in _row_cells(line)
 		if _WORD.search(cell)
 		and not _IMAGE_LINE.match(cell)
