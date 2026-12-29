@@ -4,8 +4,9 @@
 import frappe
 from frappe.share import add as share
 
-from wikify.api.home import excerpt, get_home
+from wikify.api.home import get_home
 from wikify.categories import PAGE_LEVEL, SECTION, set_values
+from wikify.home.pages import excerpt
 from wikify.tests._projects import make_project, make_user
 from wikify.tests.test_categories import CategoriesTestCase, make_filter, make_import, make_value
 
