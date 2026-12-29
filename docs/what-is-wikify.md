@@ -17,8 +17,9 @@ Every project holds its own documents and its own set of labels.
 
 ![The projects screen](images/01-projects.png)
 
-Open a project to see its documents. Each row shows the title, the current status, and
-the page count.
+Open a project to see its documents. Each card shows the title, the current status, and
+the page count. You can search by title and filter by status. To add a document, click
+**New Document** or drop PDFs on the page.
 
 ![Documents inside a project](images/02-documents.png)
 
