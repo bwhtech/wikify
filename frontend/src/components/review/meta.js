@@ -4,6 +4,10 @@ export function issueLocation(issue) {
 	return end ? `p. ${start}-${end}` : `p. ${start}`;
 }
 
+export function severityLabel(issue) {
+	return issue.severity === "blocks" ? "Blocks publishing" : "Needs review";
+}
+
 // PDF page number to the worst severity of the open spots on it.
 export function flaggedPages(issues) {
 	const flagged = new Map();

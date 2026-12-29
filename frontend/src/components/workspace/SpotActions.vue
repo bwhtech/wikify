@@ -1,8 +1,19 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from "vue";
-import { Badge, Button, Skeleton, TextInput, toast, useCall } from "frappe-ui";
+import {
+	Alert,
+	Badge,
+	Button,
+	Radio,
+	RadioGroup,
+	Skeleton,
+	TextInput,
+	toast,
+	useCall,
+} from "frappe-ui";
 import { reviewCall, submitCall } from "@/components/review/calls";
-import { issueLocation } from "@/components/review/meta";
+import { aiWorkText, applyBlocker } from "@/components/review/copy";
+import { issueLocation, severityLabel } from "@/components/review/meta";
 import AskAssistantBox from "@/components/workspace/AskAssistantBox.vue";
 import { canUseAssistant } from "@/data/permissions";
 import { useSocket } from "@/socket";
@@ -26,9 +37,10 @@ watch(
 	() => props.fingerprint,
 	(now) => now && issue.value && now !== issue.value.fingerprint && detail.reload()
 );
-const editable = computed(
-	() => issue.value && !issue.value.read_only && issue.value.status === "open"
-);
+const isOpen = computed(() => issue.value?.status === "open");
+const editable = computed(() => isOpen.value && !issue.value.read_only);
+// The spot is gone for good, so another try cannot load it.
+const isGone = computed(() => detail.error?.type === "DoesNotExistError");
 const location = computed(() =>
 	[issue.value.target.section, issueLocation(issue.value)].filter(Boolean).join(" · ")
 );
@@ -55,13 +67,16 @@ const settledText = computed(() => {
 	if (!latest.value || latest.value.action === "accepted") return "Marked as fine";
 	return `Fixed: ${latest.value.outcome}`;
 });
+const blocker = computed(() =>
+	reread.running
+		? ""
+		: applyBlocker({ issue: issue.value, fix: chosen.value, canAsk: canUseAssistant() })
+);
 const applyHint = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl↵";
 
-function fixIcon(fix) {
-	if (fixes.value.length === 1) return "lucide-wand-sparkles text-ink-gray-6";
-	return fix.id === choice.value
-		? "lucide-circle-dot text-ink-gray-9"
-		: "lucide-circle text-ink-gray-4";
+function fixDetail(fix) {
+	const work = aiWorkText(fix.ai);
+	return fix.ai.pages ? `${work} ${fix.detail}` : `${fix.detail} ${work}`;
 }
 
 const applyCall = reviewCall("apply");
@@ -119,7 +134,7 @@ function onPreview(payload) {
 		reread.error = payload.error;
 		return;
 	}
-	toast.success(`Page re-read. The new version scores ${payload.composite.toFixed(2)}.`);
+	toast.success(`Page re-read. The new version scores ${payload.score}.`);
 	detail.reload();
 }
 
@@ -140,7 +155,12 @@ function run(call, params = {}) {
 </script>
 
 <template>
-	<div class="px-4 pt-3.5 pb-4" role="group" aria-label="Selected spot">
+	<div
+		class="px-4 pt-3.5 pb-4 focus:outline-none"
+		role="group"
+		tabindex="-1"
+		aria-label="Selected spot"
+	>
 		<div v-if="detail.loading && !issue" class="space-y-3" aria-busy="true">
 			<div>
 				<Skeleton class="h-3.5 w-2/3 rounded-4" />
@@ -153,13 +173,23 @@ function run(call, params = {}) {
 				<Skeleton class="h-7 w-24 rounded-4" />
 			</div>
 		</div>
-		<p v-else-if="detail.error" class="text-p-sm text-ink-gray-6">
-			{{ errorText(detail.error, "Could not load this spot") }}
-		</p>
+		<div v-else-if="detail.error" class="flex flex-wrap items-center gap-3">
+			<p class="min-w-0 flex-1 text-p-sm text-ink-gray-7" role="alert">
+				{{ errorText(detail.error, "Could not load this spot.") }}
+			</p>
+			<Button
+				v-if="!isGone"
+				size="sm"
+				class="touch:h-10"
+				label="Retry"
+				:loading="detail.loading"
+				@click="detail.reload()"
+			/>
+		</div>
 		<div v-else-if="issue" class="space-y-3">
 			<div>
 				<p class="text-p-sm text-ink-gray-5 [overflow-wrap:anywhere]">
-					<template v-if="editable">
+					<template v-if="isOpen">
 						<span
 							class="mr-1.5 inline-block size-2 rounded-full align-middle"
 							:class="
@@ -173,9 +203,7 @@ function run(call, params = {}) {
 							:class="
 								issue.severity === 'blocks' ? 'text-ink-red-5' : 'text-ink-amber-5'
 							"
-							>{{
-								issue.severity === "blocks" ? "Blocks publishing" : "Needs review"
-							}}</span
+							>{{ severityLabel(issue) }}</span
 						>
 						<span class="mx-1.5 text-ink-gray-4" aria-hidden="true">·</span>
 					</template>
@@ -187,77 +215,86 @@ function run(call, params = {}) {
 				</p>
 			</div>
 
+			<Alert
+				v-if="issue.read_only"
+				theme="gray"
+				title="You can only read this spot"
+				description="Changing it needs edit access to this document and its wiki. Ask someone who has it to fix the spot or mark it as fine."
+				:dismissible="false"
+			/>
 			<template v-if="editable">
-				<div
-					v-if="fixes.length && !asking"
-					class="space-y-1"
-					role="radiogroup"
-					aria-label="Fix"
-				>
-					<template v-for="fix in fixes" :key="fix.id">
-						<button
-							type="button"
-							role="radio"
-							:aria-checked="fix.id === choice"
-							class="flex min-h-9 w-full items-center gap-2.5 rounded-4 border px-2.5 py-1.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-							:class="
-								fix.id === choice
-									? 'border-outline-gray-3 bg-surface-base shadow-sm'
-									: 'border-transparent hover:bg-surface-gray-2 active:bg-surface-gray-3'
-							"
-							@click="choice = fix.id"
+				<template v-if="fixes.length && !asking">
+					<RadioGroup v-if="fixes.length > 1" v-model="choice" padded aria-label="Fix">
+						<Radio
+							v-for="fix in fixes"
+							:key="fix.id"
+							class="touch:min-h-11"
+							:value="fix.id"
+							:description="fix.id === choice ? fixDetail(fix) : undefined"
 						>
-							<span
-								class="size-4 shrink-0"
-								:class="fixIcon(fix)"
-								aria-hidden="true"
-							/>
-							<span class="min-w-0 flex-1 text-base text-ink-gray-8">{{
-								fix.label
-							}}</span>
-							<Badge
-								v-if="fix.recommended && fixes.length > 1"
-								label="Suggested"
-								theme="blue"
-								variant="subtle"
-								size="sm"
-							/>
-						</button>
-						<div
-							v-if="fix.id === choice && fix.on_request"
-							class="space-y-1.5 pt-1 pb-1 pl-7"
-						>
-							<div class="flex flex-wrap items-center gap-2">
-								<TextInput
-									v-model="reread.instruction"
-									class="min-w-48 flex-1"
+							<template #label>
+								{{ fix.label }}
+								<Badge
+									v-if="fix.recommended"
+									class="ml-1 align-middle"
+									label="Suggested"
+									theme="blue"
+									variant="subtle"
 									size="sm"
-									placeholder="What should change? (optional)"
-									aria-label="Re-read instruction"
-									:disabled="reread.running"
-									@keydown.enter="startReread"
 								/>
-								<Button
-									size="sm"
-									icon-left="lucide-scan-text"
-									label="Re-read page"
-									:loading="reread.running"
-									@click="startReread"
-								/>
-							</div>
-							<p v-if="reread.running" class="text-sm text-ink-gray-5">
-								Reading the page. This takes 10 to 30 seconds.
+							</template>
+						</Radio>
+					</RadioGroup>
+					<div v-else class="flex items-start gap-2">
+						<span
+							class="mt-0.5 lucide-wand-sparkles size-4 shrink-0 text-ink-gray-6"
+							aria-hidden="true"
+						/>
+						<div class="min-w-0">
+							<p class="text-base leading-normal text-ink-gray-8">
+								{{ fixes[0].label }}
 							</p>
-							<p
-								v-if="reread.error"
-								class="text-sm text-ink-red-5 [overflow-wrap:anywhere]"
-							>
-								{{ reread.error }}
+							<p class="text-sm leading-normal text-ink-gray-5">
+								{{ fixDetail(fixes[0]) }}
 							</p>
 						</div>
-					</template>
-				</div>
+					</div>
+					<div v-if="chosen?.on_request" class="space-y-1.5">
+						<div class="flex flex-wrap items-center gap-2">
+							<TextInput
+								v-model="reread.instruction"
+								class="min-w-48 flex-1"
+								size="sm"
+								placeholder="What should change? (optional)"
+								aria-label="Re-read instruction"
+								:disabled="reread.running"
+								@keydown.enter.exact="startReread"
+							/>
+							<Button
+								size="sm"
+								class="touch:h-10"
+								icon-left="lucide-scan-text"
+								label="Re-read page"
+								:loading="reread.running"
+								@click="startReread"
+							/>
+						</div>
+						<p v-if="reread.running" class="text-sm text-ink-gray-5" role="status">
+							Reading the page. This takes 10 to 30 seconds.
+						</p>
+						<p
+							v-if="reread.error"
+							class="text-sm text-ink-red-5 [overflow-wrap:anywhere]"
+							role="alert"
+						>
+							{{ reread.error }}
+						</p>
+					</div>
+				</template>
 
+				<p v-if="blocker && !asking" id="apply-blocker" class="text-p-sm text-ink-gray-6">
+					{{ blocker }}
+				</p>
 				<AskAssistantBox
 					v-if="asking"
 					ref="askBox"
@@ -271,6 +308,7 @@ function run(call, params = {}) {
 						ref="askButton"
 						variant="ghost"
 						size="sm"
+						class="touch:h-10"
 						icon-left="lucide-sparkles"
 						label="Ask assistant"
 						@click="asking = true"
@@ -278,6 +316,7 @@ function run(call, params = {}) {
 					<div class="ml-auto flex items-center gap-2">
 						<Button
 							variant="subtle"
+							class="touch:h-10"
 							label="Mark as fine"
 							:loading="acceptCall.loading"
 							@click="accept"
@@ -285,7 +324,9 @@ function run(call, params = {}) {
 						<Button
 							variant="solid"
 							label="Apply fix"
+							class="touch:h-10"
 							:disabled="!canApply"
+							:aria-describedby="blocker ? 'apply-blocker' : undefined"
 							:loading="applyCall.loading"
 							@click="apply"
 						>
@@ -307,10 +348,13 @@ function run(call, params = {}) {
 					class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
 					aria-hidden="true"
 				/>
-				<p class="min-w-0 flex-1 truncate text-sm text-ink-gray-7">{{ settledText }}</p>
+				<p class="min-w-0 flex-1 text-p-sm text-ink-gray-7 [overflow-wrap:anywhere]">
+					{{ settledText }}
+				</p>
 				<Button
 					v-if="!issue.read_only"
 					size="sm"
+					class="touch:h-10"
 					label="Reopen"
 					:loading="reopenCall.loading"
 					@click="reopen"

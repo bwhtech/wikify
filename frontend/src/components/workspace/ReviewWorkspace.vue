@@ -201,9 +201,13 @@ const workspace = ref(null);
 const wikiPane = ref(null);
 const stage = ref(null);
 const trayBox = ref(null);
-const trayDrag = useDragOffset(trayBox, stage, "wikify.workspace.tray");
-const { offset: trayOffset, dragging: trayDragging } = trayDrag;
+const trayDrag = useDragOffset(trayBox, stage, "wikify.workspace.tray", isNarrow);
+const { offset: trayOffset, dragging: trayDragging, docking: trayDocking } = trayDrag;
 const trayHeight = ref(0);
+const TRAY_GAP = 24;
+const traySpace = computed(
+	() => trayHeight.value && trayHeight.value + (isNarrow.value ? TRAY_GAP : 2 * TRAY_GAP)
+);
 const trayObserver = new ResizeObserver(([entry]) => {
 	trayHeight.value = entry.contentRect.height;
 });
@@ -246,23 +250,29 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:has-pdf="hasPdf"
 				:preview="preview"
 				:peek="peekPage"
-				:bottom-space="trayHeight ? trayHeight + 48 : 0"
+				:bottom-space="traySpace"
 				@show-pdf="openPdf"
 				@source-page="onSourcePage"
 			/>
 			<div
 				v-if="showTray"
-				class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4"
+				class="pointer-events-none absolute inset-x-0 flex justify-center"
+				:class="isNarrow ? 'bottom-0' : 'bottom-6 px-4'"
 			>
 				<div
 					ref="trayBox"
 					class="pointer-events-auto max-w-full"
-					:class="
-						trayDragging
-							? 'select-none [&_*]:!cursor-grabbing'
-							: 'transition-transform duration-200 ease-out-strong motion-reduce:transition-none'
+					:class="{
+						'w-full': isNarrow,
+						'select-none [&_*]:!cursor-grabbing': trayDragging,
+						'transition-transform duration-200 ease-out-strong motion-reduce:transition-none':
+							trayDocking,
+					}"
+					:style="
+						isNarrow
+							? undefined
+							: { transform: `translate(${trayOffset.x}px, ${trayOffset.y}px)` }
 					"
-					:style="{ transform: `translate(${trayOffset.x}px, ${trayOffset.y}px)` }"
 					@pointerdown="trayDrag.onPointerDown"
 					@pointermove="trayDrag.onPointerMove"
 					@pointerup="trayDrag.onPointerUp"
@@ -274,12 +284,15 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 						:review="review.data"
 						:issues="issues"
 						:selected-id="spotId"
+						:docked="isNarrow"
 						@select="selectSpot"
 						@clear="clearSpot"
 						@changed="emit('changed')"
 						@loaded="onSpotLoaded"
 						@hover="hoverSpot"
 						@choose="chosenFix = $event"
+						@move="trayDrag.moveBy"
+						@dock="trayDrag.dock"
 					/>
 				</div>
 			</div>
