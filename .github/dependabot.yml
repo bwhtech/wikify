@@ -29,3 +29,10 @@ updates:
     groups:
       frontend:
         update-types: [minor, patch]
+    ignore:
+      # frappe-ui 1.x needs Tailwind below 4.
+      - dependency-name: tailwindcss
+        update-types: ["version-update:semver-major"]
+      # Mermaid 12 draws existing diagrams with a new layout and theme.
+      - dependency-name: mermaid
+        update-types: ["version-update:semver-major"]
