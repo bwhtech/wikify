@@ -257,6 +257,12 @@ class TestSectionizer(IntegrationTestCase):
 				for _, markdown in cleaned[:4]:
 					self.assertEqual([field for field in fields if field not in markdown], [])
 
+	def test_a_form_that_fills_a_part_of_a_document_keeps_its_text(self):
+		form = "\n\n".join(f"Field {letter}: ________" for letter in "ABCDEFGHIJKL")
+		topics = [(number, f"MANUAL\n\nWords about topic {number}") for number in range(1, 5)]
+		cleaned = clean_pages([*topics, *((number, f"MANUAL\n\n{form}") for number in range(5, 9))])
+		self.assertEqual({markdown for _, markdown in cleaned[4:]}, {form})
+
 	def test_front_and_back_pages_that_repeat_keep_their_text(self):
 		front = "Name: ____\n\n---\n\n________\n\n........\n\n<br>\n\nDate of birth"
 		pages = [(number, front if number % 2 else "Sign here") for number in range(1, 7)]

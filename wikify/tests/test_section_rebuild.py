@@ -111,6 +111,18 @@ class TestSectionRebuild(IntegrationTestCase):
 		charts = "\n\n".join(chart.format(number) for number in (1, 2))
 		self.assertEqual(self._rows()["1. Alpha"].markdown, charts)
 
+	def test_a_new_reading_of_one_page_keeps_the_text_of_the_same_pages(self):
+		form = "Name:\n\nReason:\n\nSign here"
+		for page in self.pages.values():
+			store.set_canonical(page, form, 0.9, "cleanup")
+		store.replace_sections(self.sd.name, [_sec("1. Form", 1, ["1. Form"], 1, 4)])
+		new_reading = form.replace("Reason", "Reasons")
+		rebuilt = rebuild_section_markdown(self._name("1. Form"), dry_run=True, overrides={2: new_reading})
+		self.assertEqual(rebuilt["markdown"], "\n\n".join([form, new_reading, form, form]))
+
+		store.set_canonical(self.pages[2], new_reading, 0.9, "cleanup")
+		self.assertEqual(rebuild_section_markdown(self._name("1. Form"), dry_run=True), rebuilt)
+
 	def test_rebuild_drops_the_headings_of_the_parent_groups(self):
 		store.replace_sections(
 			self.sd.name,
