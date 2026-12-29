@@ -35,26 +35,42 @@ def import_job_id(import_name: str) -> str:
 	return f"wikify_import:{import_name}"
 
 
-def _owner_key(import_name: str) -> str:
-	return f"wikify_import_owner:{import_name}"
+def start_import_run(import_name: str) -> str:
+	"""Make a new run the only one that may save to this import."""
+	run_id = frappe.generate_hash(length=10)
+	if frappe.db.exists("Import Run", {"import": import_name}):
+		frappe.db.set_value("Import Run", {"import": import_name}, "run_id", run_id)
+	else:
+		run = frappe.new_doc("Import Run", run_id=run_id, **{"import": import_name})
+		run.insert(ignore_permissions=True)
+	return run_id
 
 
-def claim_import_run(import_name: str, run_id: str) -> None:
-	frappe.cache.set_value(_owner_key(import_name), run_id, expires_in_sec=IMPORT_JOB_TIMEOUT * 2)
+def stop_import_run(import_name: str) -> None:
+	frappe.db.set_value("Import Run", {"import": import_name}, "run_id", None)
 
 
-def invalidate_import_run(import_name: str) -> None:
-	frappe.cache.set_value(
-		_owner_key(import_name),
-		f"retry:{frappe.generate_hash(length=8)}",
-		expires_in_sec=IMPORT_JOB_TIMEOUT * 2,
-	)
+def commit_run() -> None:
+	"""In an import job, save only while its run is still the current one of the import."""
+	if owner := frappe.flags.wikify_import_run:
+		lock_current_run(*owner)
+	frappe.db.commit()  # shows while the job runs; nosemgrep: frappe-manual-commit
 
 
-def assert_import_run_owner(import_name: str, run_id: str) -> None:
-	owner = frappe.cache.get_value(_owner_key(import_name), use_local_cache=False)
-	if owner and owner != run_id:
-		raise SupersededRunError(f"Import {import_name} run {run_id} was superseded by {owner}")
+def lock_current_run(import_name: str, run_id: str) -> None:
+	"""The lock is held until the commit, so a new run cannot start between the check and the commit."""
+	try:
+		current = frappe.db.get_value("Import Run", {"import": import_name}, "run_id", for_update=True)
+	except frappe.QueryDeadlockError:
+		# MariaDB can refuse the lock when a new run was saved after this transaction began.
+		frappe.db.rollback()
+		if frappe.db.get_value("Import Run", {"import": import_name}, "run_id") == run_id:
+			raise
+		current = None
+	if current != run_id:
+		# Before the error, because the job then waits for its open AI reads, and a retry needs the lock.
+		frappe.db.rollback()
+		raise SupersededRunError(f"Run {run_id} of import {import_name} was replaced or stopped")
 
 
 def project_context(import_doc) -> str:
@@ -82,8 +98,7 @@ def publish_progress(
 		if status:
 			values["status"] = status
 		frappe.db.set_value("Wikify Import", import_name, values)
-		# nosemgrep
-		frappe.db.commit()
+		commit_run()
 
 	payload = {"import": import_name, "percent": percent, "stage_label": label}
 	if status:
@@ -157,7 +172,7 @@ def log(
 		meta["chat"] = frappe.flags.wikify_chat
 	insert_log_entry(import_name, level=level, stage=stage, message=message, details=json.dumps(meta))
 	if commit:
-		frappe.db.commit()  # shows while the job runs; nosemgrep: frappe-manual-commit
+		commit_run()
 
 	# nosemgrep
 	frappe.publish_realtime(

@@ -10,7 +10,7 @@ from frappe.utils.background_jobs import get_job, get_job_status, get_redis_conn
 from rq.exceptions import InvalidJobOperation
 from rq.job import JobStatus
 
-from wikify.jobs._util import import_job_id, invalidate_import_run, log, publish_progress
+from wikify.jobs._util import import_job_id, log, publish_progress, stop_import_run
 
 RUNNING = {"status": ("in", ("Processing",))}
 # Running jobs bump `modified` with every progress tick; this grace also covers a just-enqueued job.
@@ -49,7 +49,7 @@ def fail_if_stalled(row) -> bool:
 	if not current or current.status != "Processing" or not is_stalled(current):
 		return False
 	clear_dead_job(import_job_id(row.name))
-	invalidate_import_run(row.name)
+	stop_import_run(row.name)
 	frappe.db.set_value("Wikify Import", row.name, "error", STALLED_ERROR)
 	status = "In Review" if current.wiki_space else "Failed"
 	publish_progress(row.name, current.stage_progress, "Background job stopped", status=status)

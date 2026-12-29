@@ -81,6 +81,7 @@ class WikifyImport(Document):
 				title=_("Cannot delete"),
 			)
 		frappe.db.delete("Import Log Entry", {"import": self.name})
+		frappe.db.delete("Import Run", {"import": self.name})
 		if self.source_document:
 			frappe.delete_doc("Source Document", self.source_document, ignore_permissions=True, force=True)
 		update_import_count(self.project, excluding=self.name)

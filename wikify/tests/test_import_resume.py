@@ -651,11 +651,9 @@ class TestImportResume(IntegrationTestCase):
 
 		def supersede_mid_parse(done, total):
 			if done == 1:
-				from wikify.jobs._util import invalidate_import_run
+				from wikify.jobs._util import stop_import_run
 
-				stale_local = dict(frappe.local.cache)
-				invalidate_import_run(imp_name)
-				frappe.local.cache = stale_local
+				stop_import_run(imp_name)
 
 		real_parse_pdf = parse_pdf
 

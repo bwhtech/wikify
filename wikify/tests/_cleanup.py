@@ -27,6 +27,7 @@ def _delete_document_rows(sd_name: str) -> None:
 	imports = [row.name for row in imports]
 	if imports:
 		frappe.db.delete("Import Log Entry", {"import": ("in", imports)})
+		frappe.db.delete("Import Run", {"import": ("in", imports)})
 		frappe.db.delete(
 			"File", {"attached_to_doctype": "Wikify Import", "attached_to_name": ("in", imports)}
 		)
@@ -74,6 +75,7 @@ def delete_import(name: str) -> None:
 
 def _delete_import_rows(name: str) -> None:
 	frappe.db.delete("Import Log Entry", {"import": name})
+	frappe.db.delete("Import Run", {"import": name})
 	frappe.db.delete("Wikify Category Link", {"parenttype": "Wikify Import", "parent": name})
 	frappe.db.delete("Wikify Import", {"name": name})
 
