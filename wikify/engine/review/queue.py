@@ -7,6 +7,7 @@ from functools import cached_property
 
 from wikify.engine import settings, store
 from wikify.engine.review import rules
+from wikify.engine.review.cost import ai_work
 from wikify.engine.review.suggestions import suggestions_for
 
 
@@ -41,7 +42,7 @@ class ReviewQueue:
 		return {
 			**found,
 			"status": "open" if found in self.open else "settled",
-			"suggestions": [public(s) for s in self.suggestions(found)],
+			"suggestions": [{**public(s), "ai": ai_work(self, [s])} for s in self.suggestions(found)],
 			"history": [undoable(d, self.content) for d in self.decisions if d.issue_id == issue_id],
 			"content": current,
 		}

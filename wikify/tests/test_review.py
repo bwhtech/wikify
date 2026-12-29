@@ -285,6 +285,8 @@ class TestReviewApi(ReviewFixture):
 		self.assertEqual(candidate["id"], "use_candidate")
 		self.assertTrue(candidate["recommended"])
 		self.assertNotIn("make", candidate)
+		self.assertIn("The version in use scores 50 out of 100.", candidate["detail"])
+		self.assertEqual(candidate["ai"], {"pages": 0, "cost": 0, "seconds": 0})
 
 	def test_preview_shows_the_recommended_fix_and_writes_nothing(self):
 		decisions = frappe.db.count("Wikify Review Decision", {"source_document": self.sd.name})
@@ -477,7 +479,12 @@ class TestReviewApi(ReviewFixture):
 			[
 				(
 					"wikify_review_preview",
-					{"import": self.imp.name, "page_no": 2, "ok": True, "composite": 0.88},
+					{
+						"import": self.imp.name,
+						"page_no": 2,
+						"ok": True,
+						"score": "88 out of 100, a fair match with the PDF page",
+					},
 				),
 				(
 					"wikify_review_preview",
@@ -600,6 +607,62 @@ class TestFixAll(ReviewFixture):
 			events = self.run_fix_all()
 		self.assertEqual(events[-1], {"import": self.imp.name, "done": 1, "total": 1, "fixed": 1})
 		self.assertIn("![Page 2](/files/p2.png)", self.wiki_content())
+
+
+class TestAutoFixPlan(ReviewFixture):
+	def only_offer_a_reread(self):
+		frappe.db.set_value("Source Page", self.low, {"remediation_markdown": "", "remediation_method": None})
+		key = patch("wikify.engine.llm.has_openrouter", return_value=True)
+		key.start()
+		self.addCleanup(key.stop)
+
+	def plan(self, per_page=None, stopped=None):
+		pages = lambda count: per_page and {key: value * count for key, value in per_page.items()}  # noqa: E731
+		with (
+			patch("wikify.engine.review.cost.estimate.for_pages", side_effect=pages),
+			patch("wikify.engine.review.cost.spend.stop_reason", return_value=stopped),
+		):
+			return review_api.get_auto_fix_plan(self.imp.name)
+
+	def test_a_fix_that_only_edits_the_wiki_is_free(self):
+		plan = self.plan(per_page={"cost": 0.01, "seconds": 2}, stopped="Stopped")
+		(spot,) = plan["spots"]
+		self.assertEqual((spot["id"], spot["fix"]), (self.issue_id, "Use the vision model version"))
+		self.assertFalse(spot["uses_ai"])
+		self.assertEqual(plan["ai"], {"pages": 0, "cost": 0, "seconds": 0})
+		self.assertIsNone(plan["ai_stopped"])
+
+	def test_a_reread_costs_one_page_and_takes_longer_than_a_page_of_an_import(self):
+		self.only_offer_a_reread()
+		plan = self.plan(per_page={"cost": 0.01, "seconds": 2})
+		self.assertTrue(plan["spots"][0]["uses_ai"])
+		self.assertEqual(plan["ai"], {"pages": 1, "cost": 0.01, "seconds": 15})
+
+	def test_the_cost_is_unknown_without_a_finished_document(self):
+		self.only_offer_a_reread()
+		self.assertEqual(self.plan()["ai"], {"pages": 1, "cost": None, "seconds": 15})
+
+	def test_the_plan_says_when_ai_work_is_stopped(self):
+		self.only_offer_a_reread()
+		self.assertEqual(self.plan(stopped="The limit is reached.")["ai_stopped"], "The limit is reached.")
+
+	def test_the_vision_pass_counts_every_failed_page(self):
+		frappe.db.set_value(
+			"Source Page", {"source_document": self.sd.name}, "remediation_notes", "vlm failed: timeout"
+		)
+		self.only_offer_a_reread()
+		plan = self.plan(per_page={"cost": 0.01, "seconds": 2})
+		self.assertIn(f"doc_vision_failed:{self.sd.name}", [spot["id"] for spot in plan["spots"]])
+		self.assertEqual(plan["ai"], {"pages": 4, "cost": 0.04, "seconds": 21})
+
+	def test_only_a_user_who_may_fix_the_spots_gets_the_plan(self):
+		self.imp.db_set("status", "Published")
+		with self.assertRaises(frappe.ValidationError):
+			review_api.get_auto_fix_plan(self.imp.name)
+		self.imp.db_set("status", "In Review")
+		frappe.set_user(make_user("review-plan@example.com"))
+		with self.assertRaises(frappe.PermissionError):
+			review_api.get_auto_fix_plan(self.imp.name)
 
 
 class TestRegions(IntegrationTestCase):

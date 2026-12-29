@@ -6,6 +6,7 @@ from __future__ import annotations
 from wikify.engine import llm
 from wikify.engine.lint import close_fences, fix_table_separators, lint_markdown, pad_ragged_rows
 from wikify.engine.review.rules import score
+from wikify.engine.review.text import score_text
 
 USE_LABELS = {
 	"preview": "Use the new reading",
@@ -50,7 +51,7 @@ LINT_FIXES = [
 		"missing_separator",
 		"fix_separators",
 		"Add the missing table header lines",
-		"Inserts one |---| row under each table header. Nothing else changes.",
+		"Adds the line between the header and the rows of each table. Nothing else changes.",
 		"Added the missing table header lines",
 		True,
 		fix_table_separators,
@@ -145,7 +146,7 @@ def reparse() -> dict:
 	return suggestion(
 		"reparse",
 		"Re-read the page with the vision model",
-		"Reads the page image again, about 10 to 30 seconds. You see the change before anything is written.",
+		"You see the change before anything is written.",
 		on_request=True,
 	)
 
@@ -163,9 +164,13 @@ def retry_vision() -> dict:
 def use_candidate(page: dict, candidate: dict, section: dict) -> dict:
 	current = score(page)
 	better = candidate["composite"] is not None and (current is None or candidate["composite"] > current)
-	detail = f"Scores {candidate['composite']:.2f}" if candidate["composite"] is not None else "Not scored"
+	detail = (
+		f"Scores {score_text(candidate['composite'])}."
+		if candidate["composite"] is not None
+		else "Not scored."
+	)
 	if current is not None:
-		detail += f". The version in use scores {current:.2f}."
+		detail += f" The version in use scores {round(current * 100)} out of 100."
 	if candidate["source"] == "preview" and page.preview_instruction:
 		detail += f' You asked: "{page.preview_instruction.rstrip(".")}".'
 	detail += " The wiki page is rebuilt from its PDF pages, so earlier edits to it are replaced."
