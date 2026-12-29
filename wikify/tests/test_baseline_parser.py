@@ -32,7 +32,8 @@ class TestLinksInStyledText(IntegrationTestCase):
 	def parse(self, html: str) -> str:
 		with tempfile.NamedTemporaryFile(suffix=".pdf") as file, pymupdf.open() as document:
 			document.new_page().insert_htmlbox((72, 72, 520, 300), html)
-			document.save(file.name)
+			file.write(document.tobytes())
+			file.flush()
 			return parse_page(file.name, 1).strip()
 
 	def test_underline_closes_after_links(self):
