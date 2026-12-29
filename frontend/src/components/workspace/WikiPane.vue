@@ -16,16 +16,18 @@ import { useCategoryFilters } from "@/data/categoryFilters";
 import { useCurrentView } from "@/data/currentView";
 import ShortcutTooltip from "@/components/ShortcutTooltip.vue";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
+import WikiTree from "@/components/workspace/WikiTree.vue";
 import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
 import { sanitizeHtml } from "@/utils/sanitizeHtml";
 import { useTheme } from "@/utils/useTheme";
+import { allNodes } from "@/utils/wikiTree";
 
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
 	// Tree header when the space has no single top group, i.e. the document owns its space.
 	title: { type: String, default: "" },
-	// Open review spots; a page holding one gets a dot in the tree.
+	// Open review spots; the tree counts them per page.
 	issues: { type: Array, default: () => [] },
 	pdfOpen: { type: Boolean, default: true },
 	hasPdf: { type: Boolean, default: false },
@@ -89,15 +91,14 @@ watch(
 	{ immediate: true }
 );
 
-function pageTags(wikiDocName) {
-	return spaceTagMap.value[wikiDocName] || [];
-}
-
-function pageTagCaption(wikiDocName) {
-	return pageTags(wikiDocName)
-		.map((tag) => tag.label)
-		.join(", ");
-}
+const tagCaptions = computed(() =>
+	Object.fromEntries(
+		Object.entries(spaceTagMap.value).map(([page, tags]) => [
+			page,
+			tags.map((tag) => tag.label).join(", "),
+		])
+	)
+);
 
 const treeLoading = computed(
 	() =>
@@ -138,25 +139,8 @@ const spaceRoot = computed(() => {
 	return top.length === 1 && top[0].is_group ? top[0] : null;
 });
 const treeTitle = computed(() => spaceRoot.value?.title || props.title || "Pages");
-const nodes = computed(() => {
-	const flat = [];
-	const walk = (children, depth) => {
-		for (const node of children) {
-			flat.push({ ...node, depth });
-			walk(node.children || [], depth + 1);
-		}
-	};
-	walk(spaceRoot.value?.children || tree.data?.children || [], 0);
-	return flat;
-});
-const spotSeverity = computed(() => {
-	const severity = {};
-	for (const issue of props.issues) {
-		const doc = issue.target.wiki_document;
-		if (doc && severity[doc] !== "blocks") severity[doc] = issue.severity;
-	}
-	return severity;
-});
+const topNodes = computed(() => spaceRoot.value?.children || tree.data?.children || []);
+const nodes = computed(() => allNodes(topNodes.value));
 
 const TREE_KEY = "wikify.workspace.tree";
 const treeOpen = ref(readTreeOpen());
@@ -254,13 +238,15 @@ watch(loaded, (shown) => {
 	sourced = shown.name;
 });
 
-const nav = ref(null);
-watch(current, async (name) => {
-	await nextTick();
-	nav.value
-		?.querySelector(`[data-page="${CSS.escape(name || "")}"]`)
-		?.scrollIntoView({ block: "nearest" });
-});
+const wikiTree = ref(null);
+const treeFilter = ref("");
+const closedGroups = ref(new Set());
+// A spot can open on the page that is already open, after the user closed its group.
+watch(
+	() => route.query.spot,
+	(spot) => spot && wikiTree.value?.reveal(selected.value),
+	{ flush: "post" }
+);
 
 const currentLoaded = computed(() => (loaded.value?.name === current.value ? loaded.value : null));
 const fixPreview = computed(() =>
@@ -468,78 +454,37 @@ function readTreeOpen() {
 						@click="emit('show-pdf')"
 					/>
 				</div>
-				<div ref="nav" class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-10">
-					<div v-if="treeLoading" class="flex justify-center py-10">
-						<LoadingIndicator class="size-4 text-ink-gray-5" />
-					</div>
-					<div
-						v-else-if="tree.error && !tree.data"
-						class="flex flex-col items-center gap-2 px-2 py-8 text-center"
-					>
-						<p class="text-sm text-ink-gray-6">Could not load pages</p>
-						<Button
-							variant="subtle"
-							size="sm"
-							label="Retry"
-							@click="
-								tree.reload();
-								loadSpaceTags();
-							"
-						/>
-					</div>
-					<button
-						v-for="node in nodes"
-						v-else
-						:key="node.name"
-						:data-page="node.name"
-						:aria-describedby="
-							pageTagCaption(node.name) ? `tree-tags-${node.name}` : undefined
-						"
-						class="flex min-h-[44px] w-full touch-manipulation select-none flex-col justify-center gap-0.5 rounded-4 py-2 pr-2 text-left text-sm transition-colors lg:min-h-0 lg:py-1.5"
-						:class="
-							node.name === current
-								? 'bg-surface-gray-3 text-ink-gray-9'
-								: 'text-ink-gray-7 active:bg-surface-gray-3 [@media(hover:hover)]:hover:bg-surface-gray-2'
-						"
-						:style="{ paddingLeft: `${0.5 + node.depth * 0.75}rem` }"
-						:aria-current="node.name === current ? 'page' : undefined"
-						@click="select(node.name)"
-					>
-						<span class="flex w-full items-center gap-2">
-							<span class="min-w-0 flex-1 truncate">{{ node.title }}</span>
-							<span
-								v-if="spotSeverity[node.name]"
-								class="size-2 shrink-0 rounded-full"
-								:class="
-									spotSeverity[node.name] === 'blocks'
-										? 'bg-surface-red-6'
-										: 'bg-surface-amber-7'
-								"
-								:title="
-									spotSeverity[node.name] === 'blocks'
-										? 'Has spots that block publishing'
-										: 'Has spots to review'
-								"
-							/>
-							<span v-if="spotSeverity[node.name]" class="sr-only">
-								{{
-									spotSeverity[node.name] === "blocks"
-										? ", has spots that block publishing"
-										: ", has spots to review"
-								}}
-							</span>
-						</span>
-						<span
-							v-if="pageTagCaption(node.name)"
-							:id="`tree-tags-${node.name}`"
-							class="block w-full truncate text-xs"
-							:class="node.name === current ? 'text-ink-gray-7' : 'text-ink-gray-6'"
-							:title="pageTagCaption(node.name)"
-						>
-							{{ pageTagCaption(node.name) }}
-						</span>
-					</button>
+				<div v-if="treeLoading" class="flex justify-center py-10">
+					<LoadingIndicator class="size-4 text-ink-gray-5" />
 				</div>
+				<div
+					v-else-if="tree.error && !tree.data"
+					class="flex flex-col items-center gap-2 px-4 py-8 text-center"
+				>
+					<p class="text-sm text-ink-gray-6">Could not load pages</p>
+					<Button
+						variant="subtle"
+						size="sm"
+						label="Retry"
+						@click="
+							tree.reload();
+							loadSpaceTags();
+						"
+					/>
+				</div>
+				<WikiTree
+					v-else-if="tree.data"
+					ref="wikiTree"
+					v-model:filter="treeFilter"
+					v-model:closed="closedGroups"
+					:nodes="topNodes"
+					:selected="selected"
+					:peek="peek"
+					:issues="issues"
+					:captions="tagCaptions"
+					:bottom-space="bottomSpace"
+					@select="select"
+				/>
 			</nav>
 			<div
 				v-else-if="!isNarrow"
