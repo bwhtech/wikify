@@ -181,7 +181,7 @@ function finish(names, batch) {
 				/>
 				<div
 					v-if="!rows.length && canPick"
-					class="flex flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed border-outline-gray-2 px-4 py-10 text-center touch:border-0 touch:p-0"
+					class="flex flex-col items-center justify-center gap-3 rounded-6 border-2 border-dashed border-outline-gray-2 px-4 py-10 text-center touch:border-0 touch:p-0"
 					:class="{ 'opacity-0': dragDepth > 0 }"
 				>
 					<Button
@@ -218,7 +218,7 @@ function finish(names, batch) {
 
 				<p
 					v-if="queue.error"
-					class="flex items-start gap-2 text-p-sm text-ink-red-8"
+					class="flex items-start gap-2 text-p-sm text-ink-red-7"
 					role="alert"
 				>
 					<span class="lucide-circle-alert mt-0.5 size-4 shrink-0" aria-hidden="true" />

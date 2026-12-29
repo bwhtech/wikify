@@ -7,6 +7,7 @@ import { projectFilters, sameValues, useCategoryFilters } from "@/data/categoryF
 import { canDeleteProject } from "@/data/permissions";
 import { confirmDeleteProject } from "@/utils/deleteDocument";
 import { errorText } from "@/utils/format";
+import { send } from "@/utils/send";
 
 const canDelete = canDeleteProject();
 
@@ -113,7 +114,7 @@ function submit() {
 		open.value = false;
 		return;
 	}
-	save.submit({ name: props.name, ...changed, defaults: changedValues });
+	send(save, { name: props.name, ...changed, defaults: changedValues });
 }
 </script>
 
@@ -152,7 +153,7 @@ function submit() {
 						:reload-filters="filters.reload"
 						help="New documents start with these values. Existing documents stay the same."
 					/>
-					<p v-else-if="savedDefaults.error" class="text-p-sm text-ink-red-6">
+					<p v-else-if="savedDefaults.error" class="text-p-sm text-ink-red-5">
 						{{
 							errorText(
 								savedDefaults.error,

@@ -17,6 +17,7 @@ import { forceCollide, forceLink, forceManyBody, forceSimulation, forceX, forceY
 import { select } from "d3-selection";
 import { zoom, zoomIdentity } from "d3-zoom";
 import { drag } from "d3-drag";
+import { send } from "@/utils/send";
 
 const props = defineProps({
 	url: { type: String, required: true }, // whitelisted graph method (api.graph.*)
@@ -91,9 +92,9 @@ watch([search, showHierarchy, showRefs, sizeMode, focusDoc], () => scheduleDraw(
 
 const graph = useCall({ url: props.url, method: "POST", immediate: false });
 watch(
-	() => props.params,
-	(p) => graph.submit(p),
-	{ immediate: true, deep: true }
+	() => JSON.stringify(props.params),
+	() => send(graph, props.params),
+	{ immediate: true }
 );
 
 // --- non-reactive render state (perf: the tick loop must not touch Vue proxies) ---
@@ -607,7 +608,7 @@ onBeforeUnmount(removeCanvas);
 
 		<div
 			v-if="tooltip"
-			class="pointer-events-none absolute z-10 max-w-64 rounded border border-outline-gray-2 bg-surface-white px-2 py-1 shadow-sm"
+			class="pointer-events-none absolute z-10 max-w-64 rounded-4 border border-outline-gray-2 bg-surface-white px-2 py-1 shadow-sm"
 			:style="{ left: tooltip.x + 'px', top: tooltip.y + 'px' }"
 		>
 			<p

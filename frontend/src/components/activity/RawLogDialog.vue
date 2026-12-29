@@ -26,7 +26,7 @@ const text = computed(() =>
 		)
 		.join("\n")
 );
-const levelColor = { warn: "text-ink-amber-6", error: "text-ink-red-6" };
+const levelColor = { warn: "text-ink-amber-5", error: "text-ink-red-5" };
 
 function full() {
 	return props.error ? `${text.value}\n\n${props.error}` : text.value;
@@ -57,7 +57,7 @@ function download() {
 		</p>
 		<pre
 			v-if="error"
-			class="mb-3 max-h-48 overflow-auto rounded-4 bg-surface-red-1 p-3 font-mono text-xs whitespace-pre-wrap text-ink-red-6"
+			class="mb-3 max-h-48 overflow-auto rounded-4 bg-surface-red-1 p-3 font-mono text-xs whitespace-pre-wrap text-ink-red-5"
 			>{{ error }}</pre
 		>
 		<div

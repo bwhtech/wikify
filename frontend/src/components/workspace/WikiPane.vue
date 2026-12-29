@@ -5,17 +5,16 @@ import {
 	Badge,
 	Button,
 	LoadingIndicator,
-	Tooltip,
 	call,
-	formatShortcutLabel,
 	toast,
 	useCall,
-	useShortcut,
+	useKeyboardShortcut,
 } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { useCurrentView } from "@/data/currentView";
+import ShortcutTooltip from "@/components/ShortcutTooltip.vue";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
 import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
@@ -170,10 +169,9 @@ watch(treeOpen, (open) => {
 });
 const showTree = computed(() => (isNarrow.value ? !selected.value : treeOpen.value));
 
-const TREE_SHORTCUT = { key: "\\", ctrl: true };
-const treeShortcut = formatShortcutLabel(TREE_SHORTCUT);
-useShortcut({
-	...TREE_SHORTCUT,
+const TREE_SHORTCUT = "Mod+Backslash";
+useKeyboardShortcut({
+	combo: TREE_SHORTCUT,
 	description: "Show or hide the wiki contents",
 	handler: () => {
 		if (!isNarrow.value && props.wikiSpace) treeOpen.value = !treeOpen.value;
@@ -234,7 +232,7 @@ async function load(name) {
 		rendered.set(name, result);
 		if (name === current.value) loaded.value = result;
 	} catch (error) {
-		if (name === current.value) pageError.value = error;
+		if (error.name !== "AbortError" && name === current.value) pageError.value = error;
 	}
 }
 
@@ -452,15 +450,15 @@ function readTreeOpen() {
 						:title="treeTitle"
 						>{{ treeTitle }}</span
 					>
-					<Button
-						v-if="!isNarrow"
-						variant="ghost"
-						size="sm"
-						icon="lucide-panel-left-close"
-						label="Hide tree"
-						:tooltip="`Hide tree (${treeShortcut})`"
-						@click="treeOpen = false"
-					/>
+					<ShortcutTooltip v-if="!isNarrow" text="Hide tree" :combo="TREE_SHORTCUT">
+						<Button
+							variant="ghost"
+							size="sm"
+							icon="lucide-panel-left-close"
+							label="Hide tree"
+							@click="treeOpen = false"
+						/>
+					</ShortcutTooltip>
 					<Button
 						v-else-if="hasPdf"
 						variant="ghost"
@@ -497,7 +495,7 @@ function readTreeOpen() {
 						:aria-describedby="
 							pageTagCaption(node.name) ? `tree-tags-${node.name}` : undefined
 						"
-						class="flex min-h-[44px] w-full touch-manipulation select-none flex-col justify-center gap-0.5 rounded py-2 pr-2 text-left text-sm transition-colors lg:min-h-0 lg:py-1.5"
+						class="flex min-h-[44px] w-full touch-manipulation select-none flex-col justify-center gap-0.5 rounded-4 py-2 pr-2 text-left text-sm transition-colors lg:min-h-0 lg:py-1.5"
 						:class="
 							node.name === current
 								? 'bg-surface-gray-3 text-ink-gray-9'
@@ -547,7 +545,7 @@ function readTreeOpen() {
 				v-else-if="!isNarrow"
 				class="flex w-11 shrink-0 flex-col items-center border-r border-outline-gray-1 pt-1.5"
 			>
-				<Tooltip :text="`Show tree (${treeShortcut})`" placement="right">
+				<ShortcutTooltip text="Show tree" :combo="TREE_SHORTCUT" side="right">
 					<Button
 						variant="ghost"
 						size="sm"
@@ -555,7 +553,7 @@ function readTreeOpen() {
 						label="Show tree"
 						@click="treeOpen = true"
 					/>
-				</Tooltip>
+				</ShortcutTooltip>
 			</div>
 
 			<!-- contain-layout and isolate keep position: fixed in a page's own HTML from covering the app. -->
@@ -624,7 +622,7 @@ function readTreeOpen() {
 									icon="lucide-arrow-up-right"
 									label="Open in Wiki"
 									tooltip="Open in Wiki"
-									:link="`/wiki-app/spaces/${wikiSpace}/page/${currentLoaded.name}`"
+									:href="`/wiki-app/spaces/${wikiSpace}/page/${currentLoaded.name}`"
 								/>
 							</div>
 							<h1 class="text-3xl font-semibold text-ink-gray-9">
@@ -667,7 +665,7 @@ function readTreeOpen() {
 	max-width: none;
 }
 .wiki-page-body .wikify-change {
-	@apply -ml-3 scroll-mt-6 rounded-r-sm border-l-2 pl-2.5;
+	@apply -ml-3 scroll-mt-6 rounded-r-1 border-l-2 pl-2.5;
 }
 .wiki-page-body .wikify-change[data-change="added"] {
 	@apply border-outline-green-3 bg-surface-green-2;

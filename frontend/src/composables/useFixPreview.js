@@ -1,5 +1,6 @@
 import { ref, watch } from "vue";
 import { useCall } from "frappe-ui";
+import { send } from "@/utils/send";
 
 export const HOVER_DELAY = 120;
 const CACHE_SIZE = 20;
@@ -35,7 +36,7 @@ export function useFixPreview(importName, target) {
 	}
 
 	async function load(next, key) {
-		const result = await call.submit({
+		const result = await send(call, {
 			import_name: importName,
 			issue_id: next.issueId,
 			suggestion: next.suggestion || "",

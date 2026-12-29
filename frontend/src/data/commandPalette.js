@@ -2,7 +2,7 @@ import { ref } from "vue";
 import { sessionUser } from "@/data/session";
 import { addRecent, readRecents, writeRecents } from "@/utils/recents";
 
-export const PALETTE_SHORTCUT = { key: "k", ctrl: true };
+export const PALETTE_SHORTCUT = "Mod+K";
 
 export const recents = ref([]);
 

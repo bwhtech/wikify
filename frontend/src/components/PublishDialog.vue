@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { Button, Dialog, toast, useCall } from "frappe-ui";
 import { errorText, plural } from "@/utils/format";
+import { send } from "@/utils/send";
 
 const props = defineProps({
 	importName: { type: String, required: true },
@@ -47,7 +48,7 @@ function cancel() {
 }
 
 async function publish() {
-	await publishCall.submit({
+	await send(publishCall, {
 		import_name: props.importName,
 		accepted_blocks: props.summary.blocks,
 	});
@@ -68,7 +69,8 @@ async function publish() {
 	<Dialog
 		:open="open"
 		:title="title"
-		:icon="blocking ? { name: 'lucide-alert-triangle', theme: 'red' } : undefined"
+		:icon="blocking ? 'lucide-triangle-alert' : undefined"
+		theme="red"
 		size="md"
 		@update:open="cancel"
 	>

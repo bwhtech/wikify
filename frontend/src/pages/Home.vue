@@ -398,7 +398,7 @@ function clearAll() {
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					<span
-						class="lucide-cloud-off size-4 shrink-0 text-ink-red-3"
+						class="lucide-cloud-off size-4 shrink-0 text-ink-red-2"
 						aria-hidden="true"
 					/>
 					<span class="min-w-0 break-words"

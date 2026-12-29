@@ -10,6 +10,8 @@ export default defineConfig({
 	plugins: [
 		frappeui({
 			frontendRoute: "/wikify",
+			// scripts/checkBundle.mjs reads the source maps.
+			buildConfig: { sourcemap: true },
 		}),
 		vue(),
 	],

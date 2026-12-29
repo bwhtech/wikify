@@ -24,6 +24,7 @@ import { useIsMobile } from "@/composables/useMediaQuery";
 import { canManageFilters, canManageModelKey } from "@/data/permissions";
 import { settings as settingsDialog } from "@/data/settingsRoute";
 import { visibleSettingsTabs } from "@/data/settingsTabs";
+import { send } from "@/utils/send";
 
 // Wikify Settings is a Single, so its name equals the doctype. Admins and managers only (enforced
 // by the doctype's permissions), so this dialog leans on the standard document API.
@@ -191,8 +192,7 @@ async function submit() {
 	};
 	if (canManageModelKey()) fields.stop_paid_ai = form.value.stop_paid_ai ? 1 : 0;
 	if (newKey.value.trim()) fields.openrouter_api_key = newKey.value.trim();
-	// submit() resolves (it doesn't throw) on a server error — it sets save.error.
-	await save.submit(fields);
+	await send(save, fields);
 	if (save.error) return;
 	await settings.reload();
 	toast.success("Settings saved");
@@ -208,7 +208,7 @@ const PANELS = [
 <template>
 	<!-- One form spans all panels, so keep hidden panels mounted to preserve edits. -->
 	<SettingsDialog
-		v-model="settingsDialog.open"
+		v-model:open="settingsDialog.open"
 		v-model:tab="settingsDialog.tab"
 		:unmount-on-hide="false"
 	>
@@ -261,7 +261,7 @@ const PANELS = [
 						<!-- Fixed height, so the rows do not move when Save appears. -->
 						<div class="flex h-8 items-center gap-2">
 							<template v-if="dirty">
-								<Badge label="Unsaved" theme="orange" variant="subtle" />
+								<Badge label="Unsaved" theme="amber" variant="subtle" />
 								<Button
 									variant="solid"
 									label="Save"

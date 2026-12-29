@@ -97,8 +97,10 @@ function addValue(label) {
 		:empty-text="emptyText"
 		:disabled="disabled"
 	>
-		<template #summary="{ displayValue, summary }">{{ displayValue || summary }}</template>
-		<template #footer="{ clearAll, selectAll, selectedOptions, query }">
+		<template #summary="{ selectedOptions, summary }">{{
+			selectedOptions.map((option) => option.label).join(", ") || summary
+		}}</template>
+		<template #footer="{ clear, selectAll, selectedOptions, query }">
 			<div @keydown.enter.stop>
 				<div
 					v-if="options.length"
@@ -108,7 +110,7 @@ function addValue(label) {
 						v-if="selectedOptions.length"
 						variant="ghost"
 						label="Clear All"
-						@click="clearAll"
+						@click="clear"
 					/>
 					<Button
 						v-if="selectedOptions.length < options.length"

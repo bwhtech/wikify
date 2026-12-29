@@ -113,10 +113,10 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 				<div
 					v-for="label in LOADING_HIERARCHY"
 					:key="label"
-					class="flex h-12 flex-col items-center justify-center gap-1 rounded"
+					class="flex h-12 flex-col items-center justify-center gap-1 rounded-4"
 				>
-					<Skeleton class="h-4 w-8 rounded" />
-					<Skeleton class="h-3 w-12 rounded" />
+					<Skeleton class="h-4 w-8 rounded-4" />
+					<Skeleton class="h-3 w-12 rounded-4" />
 				</div>
 			</div>
 
@@ -131,7 +131,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 					:key="facet.key"
 					type="button"
 					:aria-pressed="activeBy === facet.key"
-					class="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded px-1.5 py-1.5 text-center outline-none transition-[background-color,box-shadow,transform] duration-150 ease-out-strong active:scale-[0.98] motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+					class="flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-4 px-1.5 py-1.5 text-center outline-none transition-[background-color,box-shadow,transform] duration-150 ease-out-strong active:scale-[0.98] motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 					:class="
 						activeBy === facet.key
 							? 'bg-surface-base text-ink-gray-9 shadow-sm'
@@ -139,7 +139,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 					"
 					@click="emit('browse', facet.key)"
 				>
-					<Skeleton v-if="facet.value == null" class="h-4 w-7 rounded" />
+					<Skeleton v-if="facet.value == null" class="h-4 w-7 rounded-4" />
 					<span
 						v-else
 						class="text-base leading-tight"
@@ -177,7 +177,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 						<Skeleton
 							v-for="(w, idx) in LOADING_FILTERS"
 							:key="idx"
-							class="h-10 shrink-0 rounded-md"
+							class="h-10 shrink-0 rounded-5"
 							:class="w"
 							aria-hidden="true"
 						/>
@@ -202,7 +202,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 							<template #trigger="{ open }">
 								<button
 									type="button"
-									class="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium outline-none transition-[background-color,border-color,transform] duration-150 ease-out-strong active:scale-[0.98] motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+									class="inline-flex min-h-[40px] items-center gap-1.5 rounded-5 border px-2.5 text-xs font-medium outline-none transition-[background-color,border-color,transform] duration-150 ease-out-strong active:scale-[0.98] motion-reduce:transform-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 									:class="[
 										(facet.selected || []).length ||
 										(facet.kind === 'filter' && activeBy === facet.key)
@@ -230,7 +230,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 									/>
 								</button>
 							</template>
-							<template #footer="{ clearAll, selectedOptions }">
+							<template #footer="{ clear, selectedOptions }">
 								<div
 									v-if="
 										(facet.kind === 'filter' && activeBy !== facet.key) ||
@@ -251,7 +251,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 										size="sm"
 										label="Clear"
 										class="ml-auto"
-										@click="clearAll"
+										@click="clear"
 									/>
 								</div>
 							</template>
@@ -274,17 +274,17 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 						class="flex h-[58px] items-center justify-between rounded-5 border border-outline-gray-1 bg-surface-base px-3.5"
 					>
 						<div class="space-y-1.5">
-							<Skeleton class="h-4 w-24 rounded" />
-							<Skeleton class="h-3 w-32 rounded" />
+							<Skeleton class="h-4 w-24 rounded-4" />
+							<Skeleton class="h-3 w-32 rounded-4" />
 						</div>
-						<Skeleton v-if="label !== 'Pages'" class="h-4 w-4 rounded" />
+						<Skeleton v-if="label !== 'Pages'" class="h-4 w-4 rounded-4" />
 					</div>
 				</div>
 				<div class="flex flex-wrap items-center gap-1.5" aria-hidden="true">
 					<Skeleton
 						v-for="(w, idx) in LOADING_FILTERS"
 						:key="idx"
-						class="h-8 rounded-md"
+						class="h-8 rounded-5"
 						:class="w"
 					/>
 				</div>
@@ -321,7 +321,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 									class="size-3.5 shrink-0 self-center transition-colors duration-150"
 									aria-hidden="true"
 								/>
-								<Skeleton v-if="facet.value == null" class="h-4 w-8 rounded" />
+								<Skeleton v-if="facet.value == null" class="h-4 w-8 rounded-4" />
 								<span
 									v-else
 									class="shrink-0 text-base leading-tight"
@@ -350,7 +350,10 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 									{{ countedLabel(facet) }}
 								</span>
 							</div>
-							<Skeleton v-if="facet.value == null" class="mt-0.5 h-3 w-28 rounded" />
+							<Skeleton
+								v-if="facet.value == null"
+								class="mt-0.5 h-3 w-28 rounded-4"
+							/>
 							<p
 								v-else-if="hierarchySubtitle(facet)"
 								class="truncate pl-5 text-xs text-ink-gray-5"
@@ -405,7 +408,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 										</span>
 									</button>
 								</template>
-								<template #footer="{ clearAll, selectedOptions }">
+								<template #footer="{ clear, selectedOptions }">
 									<div
 										v-if="selectedOptions.length"
 										class="border-t border-outline-gray-1 px-2 py-1.5"
@@ -414,7 +417,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 											variant="ghost"
 											size="sm"
 											label="Clear"
-											@click="clearAll"
+											@click="clear"
 										/>
 									</div>
 								</template>
@@ -427,7 +430,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 					<div
 						v-for="facet in filterFacets"
 						:key="facet.key"
-						class="inline-flex h-8 items-stretch rounded-md border transition-[border-color,background-color,box-shadow,opacity] duration-150"
+						class="inline-flex h-8 items-stretch rounded-5 border transition-[border-color,background-color,box-shadow,opacity] duration-150"
 						:class="[
 							activeBy === facet.key
 								? 'border-outline-gray-3 bg-surface-gray-2 text-ink-gray-9 shadow-xs'
@@ -439,7 +442,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 					>
 						<button
 							type="button"
-							class="inline-flex items-center gap-1.5 rounded-l-md px-2.5 text-xs outline-none transition-colors duration-150 hover:bg-surface-gray-1 active:bg-surface-gray-2 disabled:cursor-default disabled:hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3"
+							class="inline-flex items-center gap-1.5 rounded-l-5 px-2.5 text-xs outline-none transition-colors duration-150 hover:bg-surface-gray-1 active:bg-surface-gray-2 disabled:cursor-default disabled:hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3"
 							:class="
 								activeBy === facet.key
 									? 'font-semibold text-ink-gray-9'
@@ -458,7 +461,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 								aria-hidden="true"
 							/>
 							<span>{{ facet.plural_label }}</span>
-							<Skeleton v-if="facet.value == null" class="h-3 w-4 rounded" />
+							<Skeleton v-if="facet.value == null" class="h-3 w-4 rounded-4" />
 							<span
 								v-else
 								class="text-ink-gray-5"
@@ -493,7 +496,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 								<template #trigger="{ open }">
 									<button
 										type="button"
-										class="inline-flex h-full items-center justify-center gap-1 rounded-r-md px-2 text-xs outline-none transition-colors duration-150 hover:bg-surface-gray-1 active:bg-surface-gray-2 disabled:cursor-default disabled:hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3"
+										class="inline-flex h-full items-center justify-center gap-1 rounded-r-5 px-2 text-xs outline-none transition-colors duration-150 hover:bg-surface-gray-1 active:bg-surface-gray-2 disabled:cursor-default disabled:hover:bg-transparent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3"
 										:class="[
 											open
 												? 'bg-surface-gray-2 text-ink-gray-9'
@@ -516,7 +519,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 										/>
 									</button>
 								</template>
-								<template #footer="{ clearAll, selectedOptions }">
+								<template #footer="{ clear, selectedOptions }">
 									<div
 										v-if="selectedOptions.length"
 										class="border-t border-outline-gray-1 px-2 py-1.5"
@@ -525,7 +528,7 @@ const LOADING_FILTERS = ["w-28", "w-24", "w-28", "w-32", "w-20"];
 											variant="ghost"
 											size="sm"
 											label="Clear"
-											@click="clearAll"
+											@click="clear"
 										/>
 									</div>
 								</template>

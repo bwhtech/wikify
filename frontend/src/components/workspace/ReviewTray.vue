@@ -6,6 +6,7 @@ import { reviewCall, submitCall } from "@/components/review/calls";
 import { issueLocation } from "@/components/review/meta";
 import { ago, errorText, plural } from "@/utils/format";
 import { useSocket } from "@/socket";
+import { send } from "@/utils/send";
 
 const props = defineProps({
 	importName: { type: String, required: true },
@@ -116,7 +117,7 @@ function confirmFixAll() {
 		message: `Wikify applies the suggested fix to ${spots}. You can undo any of them from Done.`,
 		confirmLabel: "Auto-fix",
 		async onConfirm() {
-			await fixAllCall.submit({ import_name: props.importName });
+			await send(fixAllCall, { import_name: props.importName });
 			if (fixAllCall.error)
 				throw new Error(errorText(fixAllCall.error, "Could not start Auto-fix"));
 			fixing.value = { done: 0, total: fixAllCall.data.count };
@@ -293,7 +294,7 @@ const rowFocus =
 					<button
 						v-if="decision.exists || decision.chat"
 						data-spot
-						class="min-w-0 flex-1 truncate rounded-sm text-left text-base leading-5 text-ink-gray-6 hover:text-ink-gray-8"
+						class="min-w-0 flex-1 truncate rounded-1 text-left text-base leading-5 text-ink-gray-6 hover:text-ink-gray-8"
 						:class="rowFocus"
 						:title="decision.issue_title"
 						@click="openDone(decision)"
@@ -315,7 +316,7 @@ const rowFocus =
 					/>
 					<Tooltip v-if="decision.changed" text="Changed since you reviewed it">
 						<span
-							class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-5"
+							class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-4"
 							role="img"
 							aria-label="Changed since you reviewed it"
 						/>
@@ -362,7 +363,7 @@ const rowFocus =
 		>
 			<span :class="grip" title="Drag to move. Double-click to dock." aria-hidden="true" />
 			<span
-				class="lucide-circle-check size-4 shrink-0 text-ink-green-5"
+				class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
 				aria-hidden="true"
 			/>
 			<h2 data-no-drag class="shrink-0 cursor-default text-base-semibold text-ink-gray-9">
@@ -405,7 +406,7 @@ const rowFocus =
 				<p
 					v-if="summary.blocks"
 					data-no-drag
-					class="min-w-0 cursor-default truncate text-sm text-ink-red-5"
+					class="min-w-0 cursor-default truncate text-sm text-ink-red-4"
 				>
 					{{ plural(summary.blocks, "blocker") }}
 				</p>

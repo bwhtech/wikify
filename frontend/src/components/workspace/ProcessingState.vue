@@ -39,8 +39,8 @@ const failure = computed(() => props.imp.error || "No wiki was built.");
 			title="The import stopped before it finished"
 			:description="failure"
 		>
-			<template #footer>
-				<div class="mt-3 flex gap-2">
+			<template #actions>
+				<div class="flex gap-2">
 					<Button
 						v-if="canWrite"
 						variant="solid"
@@ -54,7 +54,7 @@ const failure = computed(() => props.imp.error || "No wiki was built.");
 			</template>
 		</Alert>
 		<template v-else>
-			<div class="space-y-4 rounded-md border border-outline-gray-1 p-5">
+			<div class="space-y-4 rounded-5 border border-outline-gray-1 p-5">
 				<div class="flex items-center gap-2">
 					<span
 						v-if="queued"
@@ -77,7 +77,7 @@ const failure = computed(() => props.imp.error || "No wiki was built.");
 					>
 						<span
 							v-if="index < currentStep"
-							class="lucide-circle-check size-4 shrink-0 text-ink-green-5"
+							class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
 							aria-hidden="true"
 						/>
 						<LoadingIndicator

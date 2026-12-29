@@ -1,5 +1,5 @@
 import { createApp } from "vue";
-import { FrappeUI, frappeRequest, useCall } from "frappe-ui";
+import { FrappeUI, setConfig, useCall } from "frappe-ui";
 import router from "./router";
 import App from "./App.vue";
 import { initSocket } from "./socket";
@@ -36,13 +36,9 @@ if (import.meta.env.DEV) {
 }
 
 function setupApp() {
-	app.use(FrappeUI, {
-		config: {
-			resourceFetcher: frappeRequest,
-			systemTimezone: window.system_timezone || null,
-			maxFileSize: window.max_file_size ? Number(window.max_file_size) : null,
-		},
-	});
+	app.use(FrappeUI);
+	setConfig("systemTimezone", window.system_timezone || null);
+	setConfig("maxFileSize", window.max_file_size ? Number(window.max_file_size) : null);
 	const socket = initSocket();
 	app.config.globalProperties.$socket = socket;
 	app.mount("#app");

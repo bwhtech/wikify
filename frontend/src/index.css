@@ -1,5 +1,4 @@
 @import 'frappe-ui/style.css';
-@import 'frappe-ui/list-style.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -42,11 +41,9 @@
   }
 }
 
-/* Dropdown/menu popovers portal to <body> with no z-index, so the z-40 floating
-   assistant window covered them. Reka's popper wrapper adopts the content's computed
-   z-index — lift menus above every floating surface. */
-.menu-content {
-  z-index: 50;
+/* Tooltip draws its arrow outside the content slot, so a white card needs its own fill. */
+[data-slot='content']:has(> .tooltip-card) [data-slot='arrow'] {
+  @apply fill-surface-base;
 }
 
 /* Chromium draws its own blue clear cross on search inputs; we use a frappe-ui button instead. */

@@ -13,7 +13,6 @@ export default {
 		// must be scanned here for its components' utilities (string-based lucide-*
 		// icon classes, etc.).
 		"./node_modules/frappe-ui/src/**/*.{vue,js,ts,jsx,tsx}",
-		"./node_modules/frappe-ui/frappe/**/*.{vue,js,ts,jsx,tsx}",
 	],
 	// Filter icons come from the database, so no source file names them.
 	safelist: [

@@ -143,14 +143,14 @@ function run(call, params = {}) {
 	<div class="px-4 pt-3.5 pb-4" role="group" aria-label="Selected spot">
 		<div v-if="detail.loading && !issue" class="space-y-3" aria-busy="true">
 			<div>
-				<Skeleton class="h-3.5 w-2/3 rounded" />
-				<Skeleton class="mt-3 h-5 w-1/2 rounded" />
-				<Skeleton class="mt-2 h-3.5 w-full rounded" />
+				<Skeleton class="h-3.5 w-2/3 rounded-4" />
+				<Skeleton class="mt-3 h-5 w-1/2 rounded-4" />
+				<Skeleton class="mt-2 h-3.5 w-full rounded-4" />
 			</div>
 			<div class="flex items-center gap-2">
-				<Skeleton class="h-7 w-28 rounded" />
-				<Skeleton class="ml-auto h-7 w-24 rounded" />
-				<Skeleton class="h-7 w-24 rounded" />
+				<Skeleton class="h-7 w-28 rounded-4" />
+				<Skeleton class="ml-auto h-7 w-24 rounded-4" />
+				<Skeleton class="h-7 w-24 rounded-4" />
 			</div>
 		</div>
 		<p v-else-if="detail.error" class="text-p-sm text-ink-gray-6">
@@ -171,7 +171,7 @@ function run(call, params = {}) {
 						/>
 						<span
 							:class="
-								issue.severity === 'blocks' ? 'text-ink-red-6' : 'text-ink-amber-6'
+								issue.severity === 'blocks' ? 'text-ink-red-5' : 'text-ink-amber-5'
 							"
 							>{{
 								issue.severity === "blocks" ? "Blocks publishing" : "Needs review"
@@ -250,7 +250,7 @@ function run(call, params = {}) {
 							</p>
 							<p
 								v-if="reread.error"
-								class="text-sm text-ink-red-6 [overflow-wrap:anywhere]"
+								class="text-sm text-ink-red-5 [overflow-wrap:anywhere]"
 							>
 								{{ reread.error }}
 							</p>
@@ -304,7 +304,7 @@ function run(call, params = {}) {
 
 			<div v-else-if="issue.status === 'settled'" class="flex items-center gap-2">
 				<span
-					class="lucide-circle-check size-4 shrink-0 text-ink-green-5"
+					class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
 					aria-hidden="true"
 				/>
 				<p class="min-w-0 flex-1 truncate text-sm text-ink-gray-7">{{ settledText }}</p>

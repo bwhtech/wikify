@@ -193,14 +193,14 @@ function actions(row) {
 					<div
 						v-for="i in 8"
 						:key="i"
-						class="overflow-hidden rounded-lg border border-outline-gray-2"
+						class="overflow-hidden rounded-6 border border-outline-gray-2"
 						aria-hidden="true"
 					>
 						<Skeleton class="aspect-[4/3] w-full rounded-none" />
 						<div class="space-y-1.5 p-3">
-							<Skeleton class="h-4 rounded" :class="i % 2 ? 'w-3/4' : 'w-3/5'" />
+							<Skeleton class="h-4 rounded-4" :class="i % 2 ? 'w-3/4' : 'w-3/5'" />
 							<Skeleton class="h-5 w-16 rounded-full" />
-							<Skeleton class="h-4 w-1/2 rounded" />
+							<Skeleton class="h-4 w-1/2 rounded-4" />
 						</div>
 					</div>
 				</div>
@@ -250,7 +250,7 @@ function actions(row) {
 					<div
 						v-for="row in imports.data"
 						:key="row.name"
-						class="group relative overflow-hidden rounded-lg border border-outline-gray-2 bg-surface-white transition-colors hover:border-outline-gray-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-outline-gray-3"
+						class="group relative overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-white transition-colors hover:border-outline-gray-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-outline-gray-3"
 					>
 						<RouterLink
 							:to="{ name: 'ImportDetail', params: { name: row.name } }"
@@ -302,10 +302,10 @@ function actions(row) {
 						<Dropdown
 							v-if="canDelete && !isActive(row.status)"
 							:options="actions(row)"
-							placement="right"
+							align="end"
 						>
 							<button
-								class="absolute top-2 right-2 rounded border border-outline-gray-2 bg-surface-white p-1 text-ink-gray-6 shadow-sm transition-opacity duration-150 after:absolute after:-inset-2 hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+								class="absolute top-2 right-2 rounded-4 border border-outline-gray-2 bg-surface-white p-1 text-ink-gray-6 shadow-sm transition-opacity duration-150 after:absolute after:-inset-2 hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
 								:aria-label="`Actions for ${row.import_title}`"
 							>
 								<span class="lucide-more-horizontal size-4" aria-hidden="true" />

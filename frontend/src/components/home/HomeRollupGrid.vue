@@ -89,9 +89,9 @@ const primaryIcon = computed(() => props.activeFacet?.icon || "lucide-folder");
 				class="flex h-36 flex-col rounded-5 border border-outline-gray-1 bg-surface-base p-4"
 				aria-hidden="true"
 			>
-				<Skeleton class="h-3.5 w-2/3 rounded" />
-				<Skeleton class="mt-2 h-3 w-1/2 rounded" />
-				<Skeleton class="mt-4 h-3 w-3/4 rounded" />
+				<Skeleton class="h-3.5 w-2/3 rounded-4" />
+				<Skeleton class="mt-2 h-3 w-1/2 rounded-4" />
+				<Skeleton class="mt-4 h-3 w-3/4 rounded-4" />
 				<div class="mt-auto flex gap-1.5">
 					<Skeleton class="h-5 w-20 rounded-full" />
 					<Skeleton class="h-5 w-16 rounded-full" />

@@ -72,7 +72,7 @@ function isRenamed(row) {
 </script>
 
 <template>
-	<div class="overflow-hidden rounded-lg border border-outline-gray-2">
+	<div class="overflow-hidden rounded-6 border border-outline-gray-2">
 		<div
 			:class="
 				isTitled
@@ -87,7 +87,7 @@ function isRenamed(row) {
 		>
 			<div class="min-w-0 flex-1">
 				<p class="text-base-medium text-ink-gray-8" role="status">{{ summary.title }}</p>
-				<p v-if="message" class="mt-1 text-p-sm text-ink-red-8" role="alert">
+				<p v-if="message" class="mt-1 text-p-sm text-ink-red-7" role="alert">
 					{{ message }}
 				</p>
 			</div>
@@ -150,7 +150,7 @@ function isRenamed(row) {
 					<div class="flex h-7 items-center touch:h-10">
 						<span
 							v-if="row.status === 'error'"
-							class="lucide-circle-alert size-4 text-ink-red-8"
+							class="lucide-circle-alert size-4 text-ink-red-7"
 							aria-hidden="true"
 						/>
 						<Spinner
@@ -160,7 +160,7 @@ function isRenamed(row) {
 						/>
 						<span
 							v-else-if="row.status === 'uploaded'"
-							class="lucide-check size-4 text-ink-green-8"
+							class="lucide-check size-4 text-ink-green-7"
 							aria-hidden="true"
 						/>
 						<span
@@ -181,7 +181,7 @@ function isRenamed(row) {
 						</p>
 						<p
 							v-if="row.status === 'error' && !summary.sharedError"
-							class="-mt-0.5 pb-1 text-p-sm text-ink-red-8 touch:-mt-2 touch:pb-2"
+							class="-mt-0.5 pb-1 text-p-sm text-ink-red-7 touch:-mt-2 touch:pb-2"
 							role="alert"
 						>
 							{{ row.error }}

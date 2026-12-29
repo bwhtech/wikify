@@ -2,7 +2,7 @@
 const THEMES = {
 	Queued: "gray",
 	Processing: "blue",
-	"In Review": "orange",
+	"In Review": "amber",
 	Published: "green",
 	Failed: "red",
 };
