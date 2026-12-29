@@ -36,7 +36,7 @@ def list_documents(project: str, search: str, status: str, limit: int) -> dict:
 			filters=filters,
 			fields=FIELDS,
 			order_by="modified desc, name desc",
-			limit_page_length=limit,
+			limit=limit,
 		),
 		"total": total,
 		"project_total": total if filters == in_project else count(in_project),

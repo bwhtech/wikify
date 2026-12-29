@@ -37,6 +37,8 @@ class TestDocumentList(IntegrationTestCase):
 		self.assertEqual([row.import_title for row in page["rows"]], ["Doc 0", "Doc 1"])
 		self.assertEqual((page["total"], page["project_total"]), (3, 3))
 		self.assertEqual(self.titles(limit=4), ["Doc 0", "Doc 1", "Doc 2"])
+		# A GET request sends the limit as text.
+		self.assertEqual(self.titles(limit="2"), ["Doc 0", "Doc 1"])
 
 	def test_a_limit_of_zero_does_not_mean_every_document(self):
 		make_import(self.project, "First")
@@ -86,6 +88,7 @@ class TestDocumentList(IntegrationTestCase):
 		make_import(self.project, "Open")
 		user = make_role_user("wikify-user", WIKIFY_USER)
 		self.addCleanup(clear_user_permissions_for_doctype, "Wikify Project", user)
+		self.addCleanup(frappe.set_user, "Administrator")
 		add_user_permission("Wikify Project", self.project, user, ignore_permissions=True)
 		frappe.set_user(user)
 		self.assertEqual(self.titles(), ["Open"])

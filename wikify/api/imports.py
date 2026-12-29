@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import frappe
 import tenacity
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import cint, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import (
@@ -115,7 +115,7 @@ def list_imports(project: str, search: str = "", status: str = "", limit: int = 
 	"""The newest `limit` documents of a project that match, and how many match in all. A longer list
 	is one request with a higher `limit`, because every step of a job moves its document to the top."""
 	assert_readable(project)
-	return list_documents(project, search, status, max(limit, 1))
+	return list_documents(project, search, status, max(cint(limit), 1))
 
 
 @frappe.whitelist(methods=["POST"])
