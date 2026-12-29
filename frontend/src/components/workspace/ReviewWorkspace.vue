@@ -87,7 +87,7 @@ function hoverSpot(id) {
 	pageBeforeHover = null;
 }
 
-function selectSpot(id) {
+async function selectSpot(id) {
 	clearTimeout(hoverTimer);
 	pageBeforeHover = null;
 	peekPage.value = null;
@@ -95,7 +95,11 @@ function selectSpot(id) {
 	const issue = issues.value.find((found) => found.id === id);
 	if (issue?.first_page) showPdfPage(issue.first_page);
 	const page = issue?.target.wiki_document || route.query.page;
-	router.replace({ query: { ...route.query, spot: id, page, pdf: undefined } });
+	const query = { ...route.query, spot: id, page, pdf: undefined };
+	const stopped = await router.replace({ query });
+	// Unsaved text can keep the user on a page after its spot was settled.
+	if (stopped && spotId.value && !issues.value.some((found) => found.id === spotId.value))
+		clearSpot();
 }
 
 function clearSpot() {
@@ -217,7 +221,11 @@ onBeforeUnmount(() => {
 	clearTimeout(hoverTimer);
 });
 
-defineExpose({ reload: () => wikiPane.value?.reload() });
+defineExpose({
+	reload: () => wikiPane.value?.reload(),
+	// Resolves to false when the user stays with text that is not saved.
+	leaveEditor: async () => (await wikiPane.value?.leaveEditor()) ?? true,
+});
 </script>
 
 <template>
@@ -247,8 +255,10 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:preview="preview"
 				:peek="peekPage"
 				:bottom-space="trayHeight ? trayHeight + 48 : 0"
+				:editable="inReview && review.data?.read_only === false"
 				@show-pdf="openPdf"
 				@source-page="onSourcePage"
+				@changed="emit('changed')"
 			/>
 			<div
 				v-if="showTray"

@@ -37,22 +37,15 @@ const tabs = [
 	{ label: "Pages", value: "wiki" },
 ];
 const isTab = (value) => tabs.some((tab) => tab.value === value);
-// A link without a tab passes "" rather than undefined, so the prop default never applies.
-const activeTab = ref(isTab(props.tab) ? props.tab : "overview");
-
-// Replace keeps tab switches out of history. Each tab's query (spot, page) is its own.
-watch(activeTab, (tab) => {
-	if (route.params.tab !== tab) {
-		router.replace({ name: "ImportDetail", params: { name: props.name, tab } });
-	}
+// The route picks the tab, so a tab with unsaved text can stop the switch. A link without a tab
+// passes "" rather than undefined, so the prop default never applies. Replace keeps tab switches
+// out of history. Each tab's query (spot, page) is its own.
+const activeTab = computed({
+	get: () => (isTab(props.tab) ? props.tab : "overview"),
+	set: (tab) =>
+		route.params.tab !== tab &&
+		router.replace({ name: "ImportDetail", params: { name: props.name, tab } }),
 });
-// Reflect external route changes (back/forward, deep link) back into the tab.
-watch(
-	() => props.tab,
-	(tab) => {
-		if (isTab(tab)) activeTab.value = tab;
-	}
-);
 
 const status = computed(() => imp.doc?.status);
 const shownStatus = computed(() => displayStatus(imp.doc));
@@ -144,6 +137,7 @@ const publishSummary = useCall({
 });
 const showPublish = ref(false);
 async function askToPublish() {
+	if (wikiTab.value && !(await wikiTab.value.leaveEditor())) return;
 	await publishSummary.reload();
 	if (publishSummary.error) {
 		toast.error(
