@@ -166,16 +166,16 @@ def _edge_lines(md: str) -> list[str]:
 	return first(lines) + first(reversed(lines))[::-1]
 
 
-def _text_lines(md: str) -> tuple[str, ...]:
-	"""The lines that make a page different: no page numbers, dates, codes, sign-offs, pictures or dividers."""
+def _text_cells(md: str) -> tuple[str, ...]:
+	"""What makes a page different: no page numbers, dates, codes, sign-offs, pictures or dividers."""
 	return tuple(
-		_norm(line)
-		for line in _TAG_OR_COMMENT.sub(" ", md).splitlines()
-		if _WORD.search(line)
-		and not _IMAGE_LINE.match(line)
-		and not _PAGE_NUMBER.match(_plain(line))
-		and not _is_header_text(line)
-		and not _is_signoff_footer_row(line)
+		_norm(cell)
+		for line in _TAG_OR_COMMENT.sub(" ", _strip_footer_blocks(md)).splitlines()
+		for cell in _row_cells(line)
+		if _WORD.search(cell)
+		and not _IMAGE_LINE.match(cell)
+		and not _PAGE_NUMBER.match(_plain(cell))
+		and not _is_header_text(cell)
 	)
 
 
@@ -187,7 +187,7 @@ def _lines_on_different_pages(pages: list[tuple[int, str]], candidates: set[str]
 		if found == candidates:
 			break
 		if lines := {_norm(line) for line in _edge_lines(md)} & candidates - found:
-			text = _text_lines(md)
+			text = _text_cells(md)
 			for line in lines:
 				texts[line].add(text)
 			found |= {line for line in lines if len(texts[line]) == BOILERPLATE_MIN_PAGES}

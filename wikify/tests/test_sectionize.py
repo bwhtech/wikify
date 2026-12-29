@@ -249,7 +249,9 @@ class TestSectionizer(IntegrationTestCase):
 			"page number above the company": f"{form}\n\n{{number}}\n\nwww.example.com",
 			"page number below the company": f"ACME\n\nPage {{number}}\n\n{form}",
 			"date": f"Date: {{number}} Jan 2026\n\n{form}",
-			"sign-off": f"{form}\n\n|Prepared by - {{number}}|Approved by - B|",
+			"header table": f"|ACME|Date: {{number}} Jan 2026|Page {{number}}|\n|---|---|---|\n\n{form}",
+			"sign-off row": f"{form}\n\n|Prepared by - {{number}}|Approved by - B|",
+			"sign-off paragraphs": f"{form}\n\nPrepared by: {{number}}\n\nApproved by: B",
 		}
 		for name, layout in layouts.items():
 			with self.subTest(name):
