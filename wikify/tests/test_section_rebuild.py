@@ -102,6 +102,33 @@ class TestSectionRebuild(IntegrationTestCase):
 		md = self._rows()["1. Alpha"].markdown
 		self.assertEqual(md, "alpha intro\n\ncanonical page 2")
 
+	def test_rebuild_of_picture_pages_leaves_out_the_running_header_of_the_document(self):
+		chart = "![Chart](/private/files/{0}.png)"
+		for number, body in {1: chart, 2: chart, 3: "Words on page {0}", 4: "Words on page {0}"}.items():
+			markdown = f"ACME MANUAL\n\n{body.format(number)}"
+			store.set_canonical(self.pages[number], markdown, 0.9, "cleanup")
+		rebuild_section_markdown(self._name("1. Alpha"))
+		charts = "\n\n".join(chart.format(number) for number in (1, 2))
+		self.assertEqual(self._rows()["1. Alpha"].markdown, charts)
+
+	def test_new_readings_leave_out_a_running_header_that_the_old_text_did_not_have(self):
+		store.replace_sections(self.sd.name, [_sec("1. Scan", 1, ["1. Scan"], 1, 4)])
+		readings = {number: f"ACME MANUAL\n\nTopic {number}" for number in self.pages}
+		rebuilt = rebuild_section_markdown(self._name("1. Scan"), dry_run=True, overrides=readings)
+		self.assertEqual(rebuilt["markdown"], "\n\n".join(f"Topic {number}" for number in self.pages))
+
+	def test_a_new_reading_of_one_page_keeps_the_text_of_the_same_pages(self):
+		form = "Name:\n\nReason:\n\nSign here"
+		for page in self.pages.values():
+			store.set_canonical(page, form, 0.9, "cleanup")
+		store.replace_sections(self.sd.name, [_sec("1. Form", 1, ["1. Form"], 1, 4)])
+		new_reading = form.replace("Reason", "Reasons")
+		rebuilt = rebuild_section_markdown(self._name("1. Form"), dry_run=True, overrides={2: new_reading})
+		self.assertEqual(rebuilt["markdown"], "\n\n".join([form, new_reading, form, form]))
+
+		store.set_canonical(self.pages[2], new_reading, 0.9, "cleanup")
+		self.assertEqual(rebuild_section_markdown(self._name("1. Form"), dry_run=True), rebuilt)
+
 	def test_rebuild_drops_the_headings_of_the_parent_groups(self):
 		store.replace_sections(
 			self.sd.name,

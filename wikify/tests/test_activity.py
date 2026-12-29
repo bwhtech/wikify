@@ -394,7 +394,8 @@ class TestActivityApi(IntegrationTestCase):
 		log(self.imp, "info", "parse", "First line")
 		log(self.imp, "info", "parse", "Second line")
 		frappe.cache.delete_value(f"wikify_import_log_seq:{self.imp}")
-		self.assertEqual(next_log_seq(self.imp), 2)
+		saved = frappe.get_all("Import Log Entry", {"import": self.imp}, pluck="idx_seq", order_by="idx_seq")
+		self.assertEqual(next_log_seq(self.imp), saved[-1] + 1)
 
 	def test_a_user_without_access_cannot_read_the_activity(self):
 		frappe.set_user(make_user("activity-other@example.com"))

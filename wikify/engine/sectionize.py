@@ -20,6 +20,7 @@ import re
 from collections.abc import Callable
 
 import frappe
+from frappe import _
 
 from wikify import categories
 from wikify.engine import images, llm, store
@@ -29,7 +30,7 @@ from wikify.engine.loader.page_plan import plan_pages
 from wikify.engine.loader.sectionizer import _HEADING_RE, _clean_title, sectionize
 from wikify.engine.loader.toc import toc_level_map
 from wikify.engine.tagging import partition_sections, tag_document
-from wikify.errors import AiStoppedError, reader_message
+from wikify.errors import AiStoppedError, ReadableError, reader_message
 
 
 def sectionize_document(source_document: str, pdf_path: str, project_context: str = "") -> int:
@@ -39,8 +40,17 @@ def sectionize_document(source_document: str, pdf_path: str, project_context: st
 	pages = clean_pages(
 		images.drop_figure_echoes(store.get_canonical_pages(source_document), page_texts), page_texts
 	)
+	sections = sectionize(pages, level_map)
+	if not sections:
+		message = _("No text was found in this PDF.")
+		if not llm.has_openrouter():
+			message += " " + _(
+				"If its pages are scans, a Wikify Admin must set the OpenRouter key in Wikify Settings. "
+				"Then try again."
+			)
+		raise ReadableError(message)
 	sections = plan_pages(
-		sectionize(pages, level_map),
+		sections,
 		project_context,
 		use_llm=llm.has_openrouter() and not frappe.flags.in_test,
 	)
@@ -235,15 +245,14 @@ def rebuild_section_markdown(
 	if not (sec.page_start and sec.page_end):
 		raise ValueError(f"Section '{sec.title}' has no page range to rebuild from.")
 
-	pages = [
-		(n, (overrides or {}).get(n, md))
-		for n, md in store.get_canonical_pages(sec.source_document)
-		if sec.page_start <= n <= sec.page_end
+	document_pages = [
+		(n, (overrides or {}).get(n, md)) for n, md in store.get_canonical_pages(sec.source_document)
 	]
+	pages = [(n, md) for n, md in document_pages if sec.page_start <= n <= sec.page_end]
 	if not pages:
 		raise ValueError(f"No pages found in range {sec.page_start}-{sec.page_end}.")
 
-	cleaned = clean_pages(pages)
+	cleaned = clean_pages(pages, document_pages=document_pages)
 	markdown = repair_markdown("\n\n".join(md.strip() for _, md in cleaned if md.strip()))
 	markdown = drop_leading_headings(markdown, [sec.title, *ancestor_titles(sec)])
 	if dry_run:

@@ -14,7 +14,9 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
-from itertools import groupby, pairwise
+from collections.abc import Iterable
+from functools import lru_cache
+from itertools import groupby, islice, pairwise
 
 from wikify.engine.loader.table_stitch import (
 	html_tables_to_markdown,
@@ -39,6 +41,9 @@ _HTML_TABLE = re.compile(r"<table\b[^>]*>.*?</table\s*>", re.IGNORECASE | re.DOT
 _HTML_CELL = re.compile(r"<t[dh]\b[^>]*>(.*?)</t[dh]\s*>", re.IGNORECASE | re.DOTALL)
 _HTML_TAG = re.compile(r"<[^>]+>")
 _TABLE_CELL_SPLIT = re.compile(r"(?<!\\)\||<br\s*/?>")
+_TAG_OR_COMMENT = re.compile(r"<!--.*?-->|</?[a-z][\w-]*(?:\s[^<>]*)?/?>", re.IGNORECASE | re.DOTALL)
+_CELL_BREAK = re.compile(r"</?(?:br|td|th)\b[^>]*>", re.IGNORECASE)
+_WORD = re.compile(r"[^\W_]")
 _IMAGE_LINE = re.compile(r"^\s*!\[[^\]]*\]\([^)]*\)\s*$")
 EDGE_LINES = 4
 
@@ -55,6 +60,7 @@ _PAGE_NUMBER = re.compile(r"(?i)^\s*(?:(?:page|pg\.?)\s*)?\d{1,4}\s*$")
 _SENTENCE_START = re.compile(r"^[a-z]")
 # A sentence cut by a page break ran to the page edge, so its last line is never a short label.
 _MIN_BROKEN_LINE_LENGTH = 40
+BOILERPLATE_MIN_PAGES = 3
 BOILERPLATE_MAX_PAGES = 10
 # A numbered heading repeated as a running sub-header is still the real section start on its first
 # page; the sectionizer folds the repeats, so stripping them here would lose the section itself.
@@ -153,12 +159,47 @@ def _strip_page_residue(md: str) -> str:
 
 
 def _edge_lines(md: str) -> list[str]:
-	content = [line for line in md.splitlines() if _norm(line) and not _STRUCTURAL_LINE.match(line)]
-	return content[:EDGE_LINES] + content[-EDGE_LINES:]
+	def first(lines: Iterable[str]) -> list[str]:
+		content = (line for line in lines if _norm(line) and not _STRUCTURAL_LINE.match(line))
+		return list(islice(content, EDGE_LINES))
+
+	lines = md.splitlines()
+	return first(lines) + first(reversed(lines))[::-1]
+
+
+def _text_cells(md: str) -> tuple[str, ...]:
+	"""What makes a page different: no page numbers, dates, codes, sign-offs, pictures or dividers."""
+	md = _CELL_BREAK.sub("|", _strip_footer_blocks(md))
+	return tuple(
+		_norm(cell)
+		for line in _TAG_OR_COMMENT.sub(" ", md).splitlines()
+		if not _is_header_text(line)
+		for cell in _row_cells(line)
+		if _WORD.search(cell)
+		and not _IMAGE_LINE.match(cell)
+		and not _PAGE_NUMBER.match(_plain(cell))
+		and not _is_header_text(cell)
+	)
+
+
+def _lines_on_different_pages(pages: list[tuple[int, str]], candidates: set[str]) -> set[str]:
+	"""A form that fills many pages repeats its lines too, but the text of those pages is the same."""
+	found: set[str] = set()
+	texts: dict[str, set[tuple[str, ...]]] = {line: set() for line in candidates}
+	for _, md in pages:
+		if found == candidates:
+			break
+		if lines := {_norm(line) for line in _edge_lines(md)} & candidates - found:
+			text = _text_cells(md)
+			for line in lines:
+				texts[line].add(text)
+			found |= {line for line in lines if len(texts[line]) == BOILERPLATE_MIN_PAGES}
+	return found
 
 
 def find_boilerplate(pages: list[tuple[int, str]]) -> set[str]:
-	"""Normalized lines that recur at the top or bottom edge of a large fraction of pages."""
+	"""Normalized lines that recur at the top or bottom edge of a large fraction of pages, on pages that
+	differ from each other."""
 	counts: Counter[str] = Counter()
 	outer_counts: Counter[str] = Counter()
 	for _, md in pages:
@@ -168,14 +209,15 @@ def find_boilerplate(pages: list[tuple[int, str]]) -> set[str]:
 		outer = [line for line in edge if not _is_page_of(line) and not _PAGE_NUMBER.match(_plain(line))]
 		for nl in {_norm(line) for line in outer[:1] + outer[-1:]}:
 			outer_counts[nl] += 1
-	threshold = max(3, int(0.30 * len(pages)))
+	threshold = max(BOILERPLATE_MIN_PAGES, int(0.30 * len(pages)))
 	# Capped so a header that alternates between styles across a long document still counts.
 	outer_threshold = min(threshold, BOILERPLATE_MAX_PAGES)
-	return {
+	recurring = {
 		line
 		for line, c in counts.items()
 		if len(line) <= 90 and (c >= threshold or outer_counts[line] >= outer_threshold)
 	}
+	return _lines_on_different_pages(pages, recurring)
 
 
 def _is_page_of(line: str) -> bool:
@@ -504,15 +546,25 @@ def drop_transcribed_figures(md: str, page_text: str = "") -> str:
 	return "\n".join(line for index, line in enumerate(lines) if index not in drop)
 
 
+@lru_cache(maxsize=1)
+def document_boilerplate(pages: tuple[tuple[int, str], ...]) -> frozenset[str]:
+	"""Kept for the next call, because a review rebuilds many sections of the same document."""
+	return frozenset(find_boilerplate([(page_no, html_tables_to_markdown(md)) for page_no, md in pages]))
+
+
 def clean_pages(
-	pages: list[tuple[int, str]], page_texts: dict[int, str] | None = None
+	pages: list[tuple[int, str]],
+	page_texts: dict[int, str] | None = None,
+	document_pages: list[tuple[int, str]] | None = None,
 ) -> list[tuple[int, str]]:
+	"""Pass `document_pages` when `pages` are only a part of the document."""
 	pages = [(page_no, html_tables_to_markdown(md)) for page_no, md in pages]
+	boilerplate = document_boilerplate(tuple(document_pages)) if document_pages else find_boilerplate(pages)
 	page_texts = page_texts or {}
 	stripped = breadcrumbs_to_headings(
 		[
 			(page_no, contents_lines_to_table(drop_transcribed_figures(md, page_texts.get(page_no, ""))))
-			for page_no, md in strip_boilerplate(pages, find_boilerplate(pages))
+			for page_no, md in strip_boilerplate(pages, boilerplate)
 		]
 	)
 	stitched = stitch_cross_page_tables(stripped)

@@ -241,6 +241,43 @@ class TestSectionizer(IntegrationTestCase):
 		]
 		self.assertTrue(all("MANUAL" not in markdown for _, markdown in clean_pages(pages)))
 
+	def test_pages_that_are_all_the_same_keep_their_text(self):
+		fields = [f"Field {letter}: ________" for letter in "ABCDEFGHIJKL"]
+		form = "\n\n".join(["# Leave request", *fields])
+		layouts = {
+			"page number": f"{form}\n\nPage {{number}} of 4",
+			"page number above the company": f"{form}\n\n{{number}}\n\nwww.example.com",
+			"page number below the company": f"ACME\n\nPage {{number}}\n\n{form}",
+			"date": f"Date: {{number}} Jan 2026\n\n{form}",
+			"header table": f"|ACME|Date: {{number}} Jan 2026|Page {{number}}|\n|---|---|---|\n\n{form}",
+			"date without a label": f"|ACME|{{number}} Jan 2026|Page {{number}} of 4|\n|---|---|---|\n\n{form}",
+			"lines in a cell": f"|ACME|QF-12<br>Date: {{number}} Jan 2026|\n|---|---|\n\n{form}",
+			"sign-off row": f"{form}\n\n|Prepared by - {{number}}|Approved by - B|",
+			"sign-off paragraphs": f"{form}\n\nPrepared by: {{number}}\n\nApproved by: B",
+		}
+		for name, layout in layouts.items():
+			with self.subTest(name):
+				pages = [(number, layout.format(number=number)) for number in range(1, 5)]
+				logo = "![Logo](/private/files/logo.png)\n\n<!-- cover -->"
+				cleaned = clean_pages([(1, f"{logo}\n\n{pages[0][1]}"), *pages[1:], (5, "")])
+				for _, markdown in cleaned[:4]:
+					self.assertEqual([field for field in fields if field not in markdown], [])
+
+	def test_a_form_that_fills_a_part_of_a_document_keeps_its_text(self):
+		form = "\n\n".join(f"Field {letter}: ________" for letter in "ABCDEFGHIJKL")
+		topics = [(number, f"MANUAL\n\nWords about topic {number}") for number in range(1, 5)]
+		cleaned = clean_pages([*topics, *((number, f"MANUAL\n\n{form}") for number in range(5, 9))])
+		self.assertEqual({markdown for _, markdown in cleaned[4:]}, {form})
+
+	def test_front_and_back_pages_that_repeat_keep_their_text(self):
+		front = "Name: ____\n\n---\n\n________\n\n........\n\n<br>\n\nDate of birth"
+		pages = [(number, front if number % 2 else "Sign here") for number in range(1, 7)]
+		self.assertEqual(clean_pages(pages), pages)
+
+	def test_pages_that_differ_only_between_angle_brackets_lose_their_running_header(self):
+		pages = [(number, f"CLINICAL MANUAL\n\nGive if < {number} mg or > 10 mg") for number in range(1, 5)]
+		self.assertTrue(all("MANUAL" not in markdown for _, markdown in clean_pages(pages)))
+
 	def test_clean_pages_strips_signoff_footer_block(self):
 		footer = "|**Prepared by - Dr. A**|**Issued by: QMC**|**Approved by - Dr. B**|\n|---|---|---|"
 		pages = [(1, f"## 1. Intro\nreal body\n{footer}"), (2, f"## 2. Next\nmore body\n{footer}")]
