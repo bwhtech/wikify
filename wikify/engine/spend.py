@@ -26,9 +26,14 @@ def assert_allowed() -> None:
 		frappe.throw(reason, SpendingStoppedError)
 
 
+def is_paid() -> bool:
+	"""False on a site without a key, and with the local models of a developer."""
+	return not claude_cli.is_enabled() and bool(settings.openrouter_key())
+
+
 def stop_reason() -> str | None:
-	"""Why no paid work may start now, or None. A site without a key spends nothing."""
-	if claude_cli.is_enabled() or not settings.openrouter_key():
+	"""Why no paid work may start now, or None."""
+	if not is_paid():
 		return None
 	if stored("stop_paid_ai"):
 		return _("AI work is stopped in Wikify Settings. A Wikify Admin can turn it on again.")

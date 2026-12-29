@@ -4,6 +4,7 @@ from textwrap import shorten
 
 import frappe
 from frappe.query_builder.functions import IfNull
+from frappe.utils import time_diff_in_seconds
 from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
@@ -104,6 +105,43 @@ def add_cost(doctype: str, name: str, cost: float) -> None:
 	if cost:
 		total = IfNull(frappe.qb.DocType(doctype).llm_cost, 0) + round(cost, 6)
 		frappe.db.set_value(doctype, name, "llm_cost", total, update_modified=False)
+
+
+def get_finished_documents(limit: int) -> list[dict]:
+	"""Pages, AI cost and run time of the newest documents that AI work was paid for. `seconds` is
+	None for a run that continued an earlier one, because it did only a part of the work."""
+	imp, document = frappe.qb.DocType("Wikify Import"), frappe.qb.DocType("Source Document")
+	rows = (
+		frappe.qb.from_(imp)
+		.join(document)
+		.on(document.name == imp.source_document)
+		.select(imp.name, imp.started_at, imp.completed_at, document.page_count, document.llm_cost)
+		.where(imp.completed_at.isnotnull() & (document.page_count > 0) & (document.llm_cost > 0))
+		.orderby(imp.completed_at, order=frappe.qb.desc)
+		.limit(limit)
+		.run(as_dict=True)
+	)
+	continued = get_continued_imports([row.name for row in rows])
+	return [
+		{
+			"pages": row.page_count,
+			"cost": row.llm_cost,
+			"seconds": time_diff_in_seconds(row.completed_at, row.started_at)
+			if row.started_at and row.name not in continued
+			else None,
+		}
+		for row in rows
+	]
+
+
+def get_continued_imports(names: list[str]) -> set[str]:
+	return set(
+		frappe.get_all(
+			"Import Log Entry",
+			filters={"import": ["in", names or [""]], "details": ["like", '%"resumed": true%']},
+			pluck="import",
+		)
+	)
 
 
 def get_page_states(source_document: str) -> list[dict]:
