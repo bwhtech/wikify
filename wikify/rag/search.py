@@ -4,7 +4,6 @@ import re
 from dataclasses import dataclass
 
 import frappe
-from frappe.utils.data import cint, flt
 
 from wikify.rag import chunk, embed, evidence, rerank, store
 
