@@ -26,6 +26,7 @@ can [browse them on GitHub](https://github.com/bwhtech/wikify/tree/ee1e3367154a4
   product specs still refer to it by this path.
 - `pocs/gpt_parse_load/` and `specs/gpt-poc/`, a second proof of concept.
 - `reports/`, the benchmark results of the proof of concept.
+- `scripts/spec-loop.sh` and `scripts/prompt.md`, the loop that had Claude build a plan slice by slice.
 - `specs/poc-*.md`, the specs of the first proof of concept.
 - `specs/0.3/`, `specs/0.4/`, and the parts of `specs/0.2/`, `specs/0.5/` and `specs/0.6/` that are
   not listed above. They hold delivery plans, features that are gone, and behavior that the specs
