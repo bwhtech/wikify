@@ -22,7 +22,7 @@ const STATUS_OPTIONS = [
 			enterkeyhint="search"
 			placeholder="Search documents"
 			aria-label="Search documents by title"
-			class="min-w-0 flex-1 sm:w-64 sm:flex-none"
+			class="min-w-0 flex-1 sm:w-64 sm:flex-none touch:[&_input]:h-10"
 		>
 			<template #prefix>
 				<span class="lucide-search size-4 text-ink-gray-5" aria-hidden="true" />
@@ -43,7 +43,7 @@ const STATUS_OPTIONS = [
 			:options="STATUS_OPTIONS"
 			aria-label="Status"
 			align="end"
-			class="shrink-0"
+			class="shrink-0 touch:h-10"
 		/>
 		<p
 			class="text-sm tabular-nums text-ink-gray-5 max-sm:w-full sm:ml-auto"

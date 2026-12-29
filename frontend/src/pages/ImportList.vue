@@ -29,15 +29,15 @@ const deleteDocument = useDoctype("Wikify Import").delete;
 
 const isFiltered = computed(() => Boolean(list.shownFilters.search || list.shownFilters.status));
 const noMatch = computed(() => noMatchCopy(list.shownFilters));
-const count = computed(() =>
-	list.isLoaded
-		? countText({
-				shown: list.total,
-				total: list.projectTotal,
-				isFiltered: isFiltered.value,
-		  })
-		: ""
-);
+const isUnknown = computed(() => list.hasFailed && !list.rows.length);
+const count = computed(() => {
+	if (!list.isLoaded || isUnknown.value) return "";
+	return countText({
+		shown: list.total,
+		total: list.projectTotal,
+		isFiltered: isFiltered.value,
+	});
+});
 const showsToolbar = computed(() => (list.isLoaded ? list.projectTotal > 0 : !list.hasFailed));
 
 const moreFailed = computed(() => list.hasFailed && list.isMoreWanted);
@@ -179,7 +179,7 @@ function actions(row) {
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					<span
-						class="lucide-cloud-off size-4 shrink-0 text-ink-red-2"
+						class="lucide-cloud-off size-4 shrink-0 text-ink-red-7"
 						aria-hidden="true"
 					/>
 					<span class="min-w-0 break-words"
@@ -243,7 +243,7 @@ function actions(row) {
 				</div>
 
 				<div
-					v-else-if="list.hasFailed && !list.rows.length"
+					v-else-if="isUnknown"
 					key="error"
 					class="flex flex-col items-center py-24 text-center"
 					role="alert"
@@ -339,7 +339,7 @@ function actions(row) {
 							</div>
 							<div class="space-y-1.5 p-3">
 								<p
-									class="line-clamp-2 text-base-medium text-ink-gray-8"
+									class="line-clamp-2 break-words text-base-medium text-ink-gray-8"
 									:title="row.import_title"
 								>
 									{{ row.import_title }}
@@ -387,7 +387,7 @@ function actions(row) {
 					:disabled="list.isStale"
 					@click="loadMore"
 				/>
-				<p v-if="moreFailed" role="alert" class="text-sm text-ink-red-4">
+				<p v-if="moreFailed" role="alert" class="text-sm text-ink-red-7">
 					Could not load more documents.
 				</p>
 				<p v-else class="text-sm tabular-nums text-ink-gray-5">
