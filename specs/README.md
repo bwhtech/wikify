@@ -1,63 +1,28 @@
-# Wikify — POC Specs
+# Wikify specs
 
-High-accuracy PDF → markdown ingestion, stored as structured documents, with a
-semantic chat layer that answers cross-document questions (e.g. *"give me all the
-job descriptions across all PDFs"*) completely.
+Each folder is one release. When two specs disagree, the newer one wins, and the code
+wins over both.
 
-Status: **exploration / POC stage**. Nothing is built into the Frappe app yet.
-These POCs are standalone Python; the winning approach gets ported into `wikify`
-DocTypes later.
-
-## Decisions (2026-06-14)
-
-| Topic | Decision |
+| Folder | Covers |
 |---|---|
-| Hosting | **Both** cloud (Gemini, Mistral) and self-hosted (Docling, Marker). Run a bake-off; maximize accuracy. |
-| Doc profile | Digital-native (selectable text), with **tables** and **ToC**. No heavy OCR need. Samples provided by user. |
-| Build target | **Standalone Python POCs first**, port winner into Frappe later. |
+| [`product/`](product/README.md) | The first release: architecture, DocTypes, pipeline, jobs and wiki generation. |
+| [`0.7/`](0.7/README.md) | Review queue: how Wikify finds the spots that did not convert cleanly, and their fixes. |
+| [`0.8/`](0.8/README.md) | Wiki first: a parse ends in a draft wiki, and the review happens on it. |
+| [`0.9/`](0.9/README.md) | Review workspace: the wiki and the PDF side by side, and the activity timeline. |
+| [`1.0/`](1.0/README.md) | Home, categories and the Overview tab. |
 
-## Guiding architecture
+When a change alters behavior that a spec here describes, update the spec in the same
+change.
 
-Per-page pipeline, not "pick one tool":
+## Archive
 
-```
-triage → primary parse → verify → escalate hard pages → stitch → fix headings
-```
+These are no longer in the tree. The tag `archive/pocs-and-old-specs` keeps them, and you
+can [browse them on GitHub](https://github.com/bwhtech/wikify/tree/ee1e3367154a4f4488142d4baebb9bf7ae740fd2):
 
-Core principles:
-- **No universal winner** (2026 benchmarks agree) → router + verify + fallback.
-- **Digital-native = trustworthy ground truth.** `PyMuPDF` selectable text lets the
-  harness mechanically catch dropped/hallucinated content with no LLM.
-- **Exploit the embedded outline** (`doc.get_toc()`) for authoritative heading
-  hierarchy instead of inferring it — the weakness all parsers share.
-- **Parser disagreement = free "hard page" signal** → tie-break with a VLM.
-- **Completeness queries are structured, not fuzzy.** Store sections as typed
-  first-class rows; "all X" = metadata filter, not vector similarity (recall-limited).
+- `scratch/pdf_lab/`, the proof of concept that `wikify/engine/` was ported from. The
+  product specs still refer to it by this path.
+- `pocs/gpt_parse_load/` and `specs/gpt-poc/`, a second proof of concept.
+- `reports/`, the benchmark results of the proof of concept.
+- `specs/poc-*.md` and `specs/0.2/` to `specs/0.6/`, which later releases replaced.
 
-## POCs
-
-| # | Spec | Purpose |
-|---|---|---|
-| 0 | [poc-0-verification-harness.md](poc-0-verification-harness.md) | The ruler: score parse fidelity per page. Build first. |
-| 1 | [poc-1-parser-bakeoff.md](poc-1-parser-bakeoff.md) | Rank parsers on real samples using POC-0. Pick default + fallback. |
-| 2 | [poc-2-sectioning-retrieval.md](poc-2-sectioning-retrieval.md) | Section chunking + type tagging + the "all job descriptions" query. |
-
-## Productization
-
-The POC pipeline is validated. **[`product/`](product/README.md)** specs the actual
-Frappe app + Frappe UI (v1 beta) frontend — Imports list → guided page/tree review →
-typed Explore → wiki generation. See [`product/README.md`](product/README.md) for the
-phase roadmap, naming, and the architecture / data-model / front- & back-end plans.
-
-## Repo layout (proposed)
-
-```
-specs/                 # these docs
-samples/               # user-provided sample PDFs (gitignored if sensitive)
-pocs/
-  common/              # shared: pdf io, ground-truth, models, config
-  poc0_verify/
-  poc1_bakeoff/
-  poc2_retrieval/
-results/               # scorecards, judged outputs (gitignored)
-```
+To read one file, run `git show archive/pocs-and-old-specs:<path>`.

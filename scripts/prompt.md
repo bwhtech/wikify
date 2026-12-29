@@ -14,7 +14,7 @@ touching `frontend/**`).
 
 ## SOURCE OF TRUTH = THE PLAN'S SLICE MAP
 
-The plan (default `specs/0.2/IMPLEMENTATION-PLAN.md`) has a **Slice map** table with a
+The plan has a **Slice map** table with a
 `Status` column, and each slice has its own `## N — …` section with **Acceptance
 criteria** checkboxes. This — not git history — is how you know what is done.
 
@@ -23,8 +23,7 @@ criteria** checkboxes. This — not git history — is how you know what is done
    `Blocked by` slices are all done**. Slices are ordered so each builds on the previous —
    never skip ahead past an unmet dependency.
 3. That slice is your task for this iteration. Also read the area-spec files it references
-   under "Spec refs" (e.g. `01-project-hierarchy.md`, `02-ai-agent.md`,
-   `03-wiki-preview.md`) — those carry the per-feature detail.
+   under "Spec refs" (e.g. `01-home.md`, `02-categories.md`) — those carry the per-feature detail.
 
 If every slice in the Slice map is done: output `<promise>COMPLETE</promise>` and stop.
 
@@ -44,15 +43,14 @@ headlights.
 Explore first — the DocTypes, the `engine/` and `agent/` packages, `wikify/jobs/`,
 `wikify/api/`, and the `frontend/src/**` components named in the slice and its area spec.
 **Reuse before writing new code** (the pipeline, the tree APIs, the
-existing realtime/job plumbing). Port logic from `scratch/pdf_lab/` unchanged where a
-slice references the POC.
+existing realtime/job plumbing).
 
 ## EXECUTION
 
 Implement the slice end-to-end through every layer it touches, following the slice's +
-area spec's detail. Run all `bench` commands **from the bench root**; the dev site is **`pdf.localhost`**.
+area spec's detail. Run all `bench` commands **from the bench root**; the dev site is **`wikify.localhost`**.
 
-- After any DocType / schema / patch change: `bench --site pdf.localhost migrate`.
+- After any DocType / schema / patch change: `bench --site wikify.localhost migrate`.
 - After touching anything under `frontend/src/**`: build it (`bench build --app wikify`,
   or `yarn build` from `frontend/`) — do not wait to be asked.
 - Background jobs + realtime + the agent need `bench start` (web + socketio + workers)
@@ -62,18 +60,18 @@ area spec's detail. Run all `bench` commands **from the bench root**; the dev si
 
 Follow the plan's **Verification** section, in order:
 
-1. **Headless first** — `bench --site pdf.localhost execute <dotted.path>` or
-   `bench --site pdf.localhost console`; assert the rows/fields/status the slice produces.
+1. **Headless first** — `bench --site wikify.localhost execute <dotted.path>` or
+   `bench --site wikify.localhost console`; assert the rows/fields/status the slice produces.
    For agent slices, call the tools through Flow's callback, as `test_flow_agent.py` does, before
    the UI.
 2. **Automated** — add/extend `FrappeTestCase` tests under
    `wikify/wikify/doctype/**/test_*.py` or `wikify/tests/`; run
-   `bench --site pdf.localhost run-tests --app wikify` (scope to the new module where
+   `bench --site wikify.localhost run-tests --app wikify` (scope to the new module where
    possible). When fixing a bug, temp-revert the fix first to confirm the test fails, then
    restore it.
 3. **UI walkthrough** — at `/wikify` as `Administrator`, reproduce the slice's
    demo and confirm realtime (progress/log/stream) where applicable. Use the
-   **agent-browser** skill (or the `/verify` skill) against `pdf.localhost` — NEVER launch
+   **agent-browser** skill (or the `/verify` skill) against `wikify.localhost` — NEVER launch
    chromium directly. Capture a screenshot of the working slice.
 4. **Regression** — re-run the prior slice's demo and a v0.1 end-to-end parse to confirm
    the spine still works.

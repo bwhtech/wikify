@@ -2,9 +2,8 @@
 # spec-loop: loop Claude headless, implementing ONE tracer-bullet slice from the
 # implementation plan per iteration, tracking progress inside the plan file itself.
 #
-# Usage: scripts/spec-loop.sh [plan-file] [iterations]
-#   [plan-file]   the implementation plan to drive
-#                 (default: specs/0.2/IMPLEMENTATION-PLAN.md)
+# Usage: scripts/spec-loop.sh <plan-file> [iterations]
+#   <plan-file>   the implementation plan to drive, such as specs/1.0/IMPLEMENTATION-PLAN.md
 #   [iterations]  max loop count (default 10). Each iteration = one slice.
 #
 # Branch: NONE. Wikify works directly on `main` — no feature branches (see CLAUDE.md →
@@ -15,12 +14,12 @@
 # plan's Slice map).
 set -e
 
-SPEC="${1:-specs/0.2/IMPLEMENTATION-PLAN.md}"
+SPEC="${1:?Usage: $0 <plan-file> [iterations]}"
 ITERATIONS="${2:-10}"
 
 if [ ! -f "$SPEC" ]; then
   echo "Plan file not found: $SPEC"
-  echo "Usage: $0 [plan-file] [iterations]"
+  echo "Usage: $0 <plan-file> [iterations]"
   exit 1
 fi
 

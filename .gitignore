@@ -65,17 +65,10 @@ frontend/components.d.ts
 # Aider AI Chat
 .aider*
 
-# POC playground — keep the app code, drop the heavy/sensitive bits
-scratch/pdf_lab/.venv/
-scratch/pdf_lab/storage/
-pocs/gpt_parse_load/runs/
+# Archived POCs. Old checkouts still hold their output, which quotes the source manuals.
+/scratch/
+/pocs/
+/reports/
 # Source PDFs (sensitive manuals) — never commit
 files/
-# Generated wiki pages contain verbatim source-manual content — keep out of public repo
-reports/wiki/
-!specs/gpt-poc/scratch/
-!specs/gpt-poc/scratch/*.md
-
-# agent verification screenshots (spec-loop)
-scratch/shots/
 /*.png

@@ -2,8 +2,8 @@
 
 This directory specs the **actual product**: a Frappe app with a Frappe UI (v1 beta)
 SPA that takes a user from *"here is a PDF"* to *"here is a reviewed, typed,
-navigable wiki"* — porting the validated POC pipeline (`scratch/pdf_lab/`, see
-[`../README.md`](../README.md) and the POC specs) into first-class DocTypes and a
+navigable wiki"* — porting the validated POC pipeline (`scratch/pdf_lab/`, now
+[archived](../README.md#archive)) into first-class DocTypes and a
 guided review UI.
 
 > The POC proved the *pipeline* (parse → verify → remediate → sectionize → classify

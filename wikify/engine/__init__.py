@@ -1,7 +1,4 @@
-"""Wikify pipeline package — ported from the POC (`scratch/pdf_lab/`).
-
-No Flask, no SQLite: persistence goes through `store.py` (the Frappe ORM seam).
-The POC logic is preserved; only the I/O boundaries change.
+"""Wikify pipeline package. Persistence goes through `store.py`, the Frappe ORM seam.
 
 `parse_pdf` is the headless entry point: render + baseline-parse every page of a PDF
 into Source Document + Source Page rows, **score each page** (deterministic always;
