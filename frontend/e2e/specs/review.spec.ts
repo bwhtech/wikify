@@ -480,7 +480,7 @@ test.describe("review", () => {
 
 			await waitForImport(api, run.import, "Published", 60_000);
 			expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);
-			await expect(page.getByRole("banner").getByText("Published", { exact: true })).toBeVisible();
+			await expect(page.locator("header").getByText("Published", { exact: true })).toBeVisible();
 			await expect(page.getByRole("region", { name: "Review spots" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: /^Review page \d+$/ })).toHaveCount(0);
 			await expect(page.getByRole("tree", { name: "Wiki pages" }).locator("[data-spots]")).toHaveCount(0);
