@@ -13,6 +13,7 @@ from wikify.api.permission import (
 	can_edit_wiki_space,
 	wiki_space_readers,
 )
+from wikify.document_list import list_documents
 from wikify.engine import spend
 from wikify.engine.generate import count_wiki_pages, publish_wiki
 from wikify.engine.review import ReviewQueue
@@ -31,6 +32,7 @@ if TYPE_CHECKING:
 	from frappe.core.doctype.file.file import File
 
 MAX_BATCH = 25
+PAGE_SIZE = 50
 # Starts that run together share one number series, and each save can make all the others start over.
 MAX_TRIES = 5
 
@@ -106,6 +108,14 @@ def _enqueue_parse(import_name: str) -> None:
 		# A free worker starts within milliseconds, before the request has saved the import.
 		enqueue_after_commit=True,
 	)
+
+
+@frappe.whitelist(methods=["GET"])
+def list_imports(project: str, search: str = "", status: str = "", limit: int = PAGE_SIZE) -> dict:
+	"""The newest `limit` documents of a project that match, and how many match in all. A longer list
+	is one request with a higher `limit`, because every step of a job moves its document to the top."""
+	assert_readable(project)
+	return list_documents(project, search, status, max(limit, 1))
 
 
 @frappe.whitelist(methods=["POST"])
