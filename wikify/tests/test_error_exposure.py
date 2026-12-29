@@ -73,6 +73,7 @@ class TestErrorExposure(IntegrationTestCase):
 			if call.args[0].startswith("wikify_")
 		]
 		progress = {"import": self.imp, "percent": 100, "stage_label": "Ready for review"}
+		progress.update(stage_key=None, expected_end=None)
 		self.assertEqual(
 			sent,
 			[

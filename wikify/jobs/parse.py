@@ -31,6 +31,7 @@ from wikify.jobs._util import (
 	start_run,
 )
 from wikify.jobs.generate import build_draft
+from wikify.jobs.progress import ImportProgress
 from wikify.source_pdf import PdfRefusedError, assert_within_limits, find_import_file
 
 STOPS = (AiStoppedError, PdfRefusedError)
@@ -86,6 +87,7 @@ class _ImportRunner:
 		self.context = project_context(imp)
 		self.pdf_path = ""
 		self.pdf_total = 0
+		self.progress: ImportProgress
 		self.source_document: str | None = None
 		self.prior_events: set[str] = set()
 		self.read_cached = False
@@ -97,11 +99,12 @@ class _ImportRunner:
 		self.pdf_path = self._find_pdf()
 		if not self.imp.thumbnail:
 			self.imp.make_thumbnail()
-		publish_progress(self.import_name, 0, "Parsing", status="Processing")
+		publish_progress(self.import_name, 0, "Parsing", status="Processing", step="read")
 
 		self.source_document = self._resolve_source_document()
 		self.prior_events = _latest_stage_events(self.import_name, self.source_document)
 		self.pdf_total = _pdf_page_count(self.pdf_path)
+		self.progress = ImportProgress(self.import_name, self.pdf_total)
 
 		cached_pages = self._cached_parse_count()
 		self._log_start(cached_pages)
@@ -200,10 +203,8 @@ class _ImportRunner:
 			return
 
 		if cached_pages and self.pdf_total:
-			publish_progress(
-				self.import_name,
-				cached_pages / self.pdf_total * 100,
-				f"Parsing page {cached_pages}/{self.pdf_total}",
+			self.progress.enter(
+				"read", f"Parsing page {cached_pages}/{self.pdf_total}", kept=cached_pages / self.pdf_total
 			)
 
 		self.source_document = parse_pdf(
@@ -215,7 +216,6 @@ class _ImportRunner:
 			project_context=self.context,
 			progress_cb=self._parse_progress,
 			page_cb=self._log_parsed_page,
-			stage_cb=self._stage,
 			sectionize=False,
 			source_document=self.source_document,
 			on_document=self._link_source_document,
@@ -228,7 +228,7 @@ class _ImportRunner:
 	def _link_source_document(self, sd: str) -> None:
 		self.source_document = sd
 		self.imp.db_set("source_document", sd)
-		publish_progress(self.import_name, 0, "Parsing")
+		self.progress.enter("read", "Parsing")
 
 	def _improve_pages(self) -> None:
 		pages = store.get_page_states(self.source_document)
@@ -288,16 +288,12 @@ class _ImportRunner:
 			meta = {"pages": page_count}
 			msg = f"Remediating all {page_count} pages (dual-pass)"
 
-		publish_progress(self.import_name, (cached / page_count * 100) if page_count else 0, label)
+		self.progress.enter("improve", label, kept=cached / page_count)
 		log(self.import_name, "info", "remediate", msg, meta=meta, event="remediate.start")
 
 		def rem_progress_cb(done: int, _total: int) -> None:
 			overall = cached + done
-			publish_progress(
-				self.import_name,
-				(overall / page_count * 100) if page_count else 100,
-				f"Improving page {overall}/{page_count}",
-			)
+			self.progress.advance("improve", overall / page_count, f"Improving page {overall}/{page_count}")
 
 		result = remediate_pdf(
 			self.source_document,
@@ -306,7 +302,6 @@ class _ImportRunner:
 			project_context=self.context,
 			progress_cb=rem_progress_cb,
 			page_cb=partial(log_remediated_page, self.import_name),
-			stage_cb=self._stage,
 			event_cb=self._event,
 			sectionize=False,
 		)
@@ -328,7 +323,7 @@ class _ImportRunner:
 			)
 			return
 
-		self._stage("Building section tree")
+		self.progress.enter("sections", "Building section tree")
 		llm.reset_metrics()
 		try:
 			self.n_sections = sectionize_document(self.source_document, self.pdf_path, self.context)
@@ -359,7 +354,7 @@ class _ImportRunner:
 				tag_document_sections(
 					self.source_document,
 					self.n_sections,
-					self._stage,
+					partial(self.progress.enter, "tags"),
 					self.context,
 					self._event,
 					skip_tagged=self.sections_cached,
@@ -383,16 +378,13 @@ class _ImportRunner:
 			event="parse.done",
 		)
 
-		publish_progress(self.import_name, 100, "Building wiki")
-		build_draft(self.imp, stage_cb=self._stage)
+		self.progress.enter("build", "Building wiki")
+		build_draft(self.imp, stage_cb=partial(self.progress.enter, "build"))
 		self.imp.db_set("completed_at", now_datetime())
 		publish_progress(self.import_name, 100, "Ready for review", status="In Review")
 
 	def _parse_progress(self, done: int, total: int) -> None:
-		publish_progress(self.import_name, done / total * 100, f"Parsing page {done}/{total}")
-
-	def _stage(self, label: str) -> None:
-		publish_progress(self.import_name, 100, label)
+		self.progress.advance("read", done / total, f"Parsing page {done}/{total}")
 
 	def _event(self, event: str, meta: dict) -> None:
 		log_engine_event(self.import_name, event, meta)
