@@ -10,6 +10,8 @@ from wikify.engine import config, regions
 
 # About 75 MB of memory. An A1 page at 150 dpi still fits without scaling down.
 MAX_RENDER_PIXELS = 25_000_000
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_HEADER_BYTES = 24
 
 
 def png_to_data_url(png_bytes: bytes) -> str:
@@ -39,6 +41,14 @@ def bounded_zoom(area, zoom: float) -> float:
 def pixel_area(area) -> float:
 	"""Pixels of the area at 72 dpi. An image is never less than one pixel wide."""
 	return max(area.width, 1) * max(area.height, 1)
+
+
+def png_size(png_bytes: bytes) -> tuple[int, int]:
+	"""Width and height from the first `PNG_HEADER_BYTES`, or zeros when this is no PNG."""
+	header = png_bytes[:PNG_HEADER_BYTES]
+	if len(header) < PNG_HEADER_BYTES or not header.startswith(PNG_SIGNATURE):
+		return 0, 0
+	return int.from_bytes(header[16:20]), int.from_bytes(header[20:24])
 
 
 def get_toc(pdf_path: str | Path) -> list[tuple[int, str, int]]:
