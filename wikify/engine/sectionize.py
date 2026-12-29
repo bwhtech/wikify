@@ -245,10 +245,10 @@ def rebuild_section_markdown(
 	if not (sec.page_start and sec.page_end):
 		raise ValueError(f"Section '{sec.title}' has no page range to rebuild from.")
 
-	document_pages = store.get_canonical_pages(sec.source_document)
-	pages = [
-		(n, (overrides or {}).get(n, md)) for n, md in document_pages if sec.page_start <= n <= sec.page_end
+	document_pages = [
+		(n, (overrides or {}).get(n, md)) for n, md in store.get_canonical_pages(sec.source_document)
 	]
+	pages = [(n, md) for n, md in document_pages if sec.page_start <= n <= sec.page_end]
 	if not pages:
 		raise ValueError(f"No pages found in range {sec.page_start}-{sec.page_end}.")
 

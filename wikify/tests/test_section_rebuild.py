@@ -111,6 +111,12 @@ class TestSectionRebuild(IntegrationTestCase):
 		charts = "\n\n".join(chart.format(number) for number in (1, 2))
 		self.assertEqual(self._rows()["1. Alpha"].markdown, charts)
 
+	def test_new_readings_leave_out_a_running_header_that_the_old_text_did_not_have(self):
+		store.replace_sections(self.sd.name, [_sec("1. Scan", 1, ["1. Scan"], 1, 4)])
+		readings = {number: f"ACME MANUAL\n\nTopic {number}" for number in self.pages}
+		rebuilt = rebuild_section_markdown(self._name("1. Scan"), dry_run=True, overrides=readings)
+		self.assertEqual(rebuilt["markdown"], "\n\n".join(f"Topic {number}" for number in self.pages))
+
 	def test_a_new_reading_of_one_page_keeps_the_text_of_the_same_pages(self):
 		form = "Name:\n\nReason:\n\nSign here"
 		for page in self.pages.values():

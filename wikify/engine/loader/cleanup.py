@@ -167,14 +167,15 @@ def _edge_lines(md: str) -> list[str]:
 
 
 def _text_lines(md: str) -> tuple[str, ...]:
-	"""The lines that say something: no page numbers, pictures, dividers, or blank lines to fill in."""
+	"""The lines that make a page different: no page numbers, dates, codes, sign-offs, pictures or dividers."""
 	return tuple(
 		_norm(line)
 		for line in _TAG_OR_COMMENT.sub(" ", md).splitlines()
 		if _WORD.search(line)
 		and not _IMAGE_LINE.match(line)
 		and not _PAGE_NUMBER.match(_plain(line))
-		and not _is_page_of(line)
+		and not _is_header_text(line)
+		and not _is_signoff_footer_row(line)
 	)
 
 
@@ -543,9 +544,9 @@ def drop_transcribed_figures(md: str, page_text: str = "") -> str:
 
 
 @lru_cache(maxsize=1)
-def document_boilerplate(pages: tuple[tuple[int, str], ...]) -> set[str]:
+def document_boilerplate(pages: tuple[tuple[int, str], ...]) -> frozenset[str]:
 	"""Kept for the next call, because a review rebuilds many sections of the same document."""
-	return find_boilerplate([(page_no, html_tables_to_markdown(md)) for page_no, md in pages])
+	return frozenset(find_boilerplate([(page_no, html_tables_to_markdown(md)) for page_no, md in pages]))
 
 
 def clean_pages(
@@ -554,8 +555,8 @@ def clean_pages(
 	document_pages: list[tuple[int, str]] | None = None,
 ) -> list[tuple[int, str]]:
 	"""Pass `document_pages` when `pages` are only a part of the document."""
-	boilerplate = document_boilerplate(tuple(document_pages or pages))
 	pages = [(page_no, html_tables_to_markdown(md)) for page_no, md in pages]
+	boilerplate = document_boilerplate(tuple(document_pages)) if document_pages else find_boilerplate(pages)
 	page_texts = page_texts or {}
 	stripped = breadcrumbs_to_headings(
 		[
