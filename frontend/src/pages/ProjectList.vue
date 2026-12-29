@@ -19,6 +19,7 @@ import { useIsMobile } from "@/composables/useMediaQuery";
 import { actionButtonProps } from "@/utils/actionButton";
 import { projectFilters, useCategoryFilters } from "@/data/categoryFilters";
 import { canCreateProject } from "@/data/permissions";
+import { send } from "@/utils/send";
 
 const router = useRouter();
 const isMobile = useIsMobile();
@@ -75,7 +76,7 @@ const createProject = useCall({
 
 function create() {
 	if (!newName.value.trim()) return;
-	createProject.submit({
+	send(createProject, {
 		project_name: newName.value,
 		description: newDescription.value,
 		defaults: newDefaults.value,
@@ -164,17 +165,17 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 					<ListRow v-for="row in 5" :key="row" aria-hidden="true">
 						<ListCell>
 							<Skeleton
-								class="h-3.5 rounded"
+								class="h-3.5 rounded-4"
 								:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
 							/>
 						</ListCell>
 						<ListCell class="justify-end">
-							<Skeleton class="h-3.5 w-8 rounded" />
+							<Skeleton class="h-3.5 w-8 rounded-4" />
 						</ListCell>
 					</ListRow>
 				</template>
 				<ListRows v-else :items="visibleProjects" row-key="name" v-slot="{ item }">
-					<ListRow :to="{ name: 'ProjectDetail', params: { name: item.name } }">
+					<ListRow :route="{ name: 'ProjectDetail', params: { name: item.name } }">
 						<ListCell>
 							<div class="flex min-w-0 items-center gap-2.5">
 								<span
@@ -188,7 +189,7 @@ const SKELETON_WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-24"];
 									<Badge
 										v-if="item.status === 'Archived'"
 										label="Archived"
-										theme="orange"
+										theme="amber"
 										variant="subtle"
 										size="sm"
 									/>

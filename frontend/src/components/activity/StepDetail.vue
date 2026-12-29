@@ -31,7 +31,7 @@ const shown = (rows) => (showAll.value ? rows : rows.slice(0, FIRST));
 					<span class="min-w-0 flex-1 truncate text-ink-gray-5">{{ page.kind }}</span>
 					<span
 						class="tabular-nums"
-						:class="page.quality < 75 ? 'text-ink-red-5' : 'text-ink-amber-6'"
+						:class="page.quality < 75 ? 'text-ink-red-4' : 'text-ink-amber-5'"
 						>{{ page.quality }}%</span
 					>
 					<Button
@@ -61,7 +61,7 @@ const shown = (rows) => (showAll.value ? rows : rows.slice(0, FIRST));
 					<span class="min-w-0 flex-1 text-ink-gray-5"
 						>{{ page.before }}% → {{ page.after }}%</span
 					>
-					<span v-if="page.after > page.before" class="text-ink-green-5"
+					<span v-if="page.after > page.before" class="text-ink-green-4"
 						>+{{ page.after - page.before }}</span
 					>
 				</div>

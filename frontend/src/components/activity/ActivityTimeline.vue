@@ -30,9 +30,9 @@ const ICONS = {
 
 const circle = {
 	done: "bg-surface-gray-2 text-ink-gray-6",
-	warn: "bg-surface-amber-2 text-ink-amber-6",
-	error: "bg-surface-red-2 text-ink-red-6",
-	running: "bg-surface-blue-2 text-ink-blue-6",
+	warn: "bg-surface-amber-2 text-ink-amber-5",
+	error: "bg-surface-red-2 text-ink-red-5",
+	running: "bg-surface-blue-2 text-ink-blue-5",
 	pending: "border border-dashed border-outline-gray-3 text-ink-gray-4",
 };
 
@@ -118,12 +118,12 @@ function progressText(step) {
 								>
 									{{ step.summary }}
 								</p>
-								<p v-if="step.note" class="mt-0.5 text-sm text-ink-amber-6">
+								<p v-if="step.note" class="mt-0.5 text-sm text-ink-amber-5">
 									{{ step.note }}
 								</p>
 								<p
 									v-if="step.error"
-									class="mt-0.5 text-sm text-ink-red-6 [overflow-wrap:anywhere]"
+									class="mt-0.5 text-sm text-ink-red-5 [overflow-wrap:anywhere]"
 								>
 									{{ step.error }}
 								</p>

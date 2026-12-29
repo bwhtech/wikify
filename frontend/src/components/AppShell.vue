@@ -2,16 +2,15 @@
 import {
 	BottomSheet,
 	DesktopShell,
+	KeyboardShortcut,
 	MobileNav,
 	MobileNavItem,
 	MobileShell,
 	Sidebar,
 	SidebarHeader,
 	SidebarItem,
-	Tooltip,
-	formatShortcutLabel,
 	useCall,
-	useShortcut,
+	useKeyboardShortcut,
 } from "frappe-ui";
 import { computed, h, markRaw, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -20,12 +19,14 @@ import { useIsMobile } from "@/composables/useMediaQuery";
 import { session } from "@/data/session";
 import AppSettingsDialog from "@/components/AppSettingsDialog.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
+import ShortcutTooltip from "@/components/ShortcutTooltip.vue";
 import { useAgentChanges } from "@/data/agentChanges";
 import { PALETTE_SHORTCUT, paletteOpen } from "@/data/commandPalette";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { DESTINATIONS } from "@/data/navigation";
 import { canManageSettings, canOpenAssistant, hasDeskAccess } from "@/data/permissions";
 import { openSettings, visibleRoute } from "@/data/settingsRoute";
+import { send } from "@/utils/send";
 
 const route = useRoute();
 const { currentTheme, resolvedTheme, setTheme, initializeTheme } = useTheme();
@@ -49,7 +50,7 @@ const otherApps = computed(() => [
 
 const appLogo = (src) =>
 	markRaw({
-		render: () => h("img", { src, alt: "", class: "size-4 rounded-sm object-contain" }),
+		render: () => h("img", { src, alt: "", class: "size-4 rounded-1 object-contain" }),
 	});
 const checkMark = ({ selected }) =>
 	selected ? h("span", { class: "lucide-check size-4 shrink-0 text-ink-gray-7" }) : null;
@@ -95,7 +96,7 @@ const menuItems = computed(() => [
 			{
 				label: "Log out",
 				icon: "lucide-log-out",
-				onClick: () => session.logout.submit(),
+				onClick: () => send(session.logout),
 			},
 		],
 	},
@@ -127,7 +128,7 @@ const destinations = computed(() =>
 const searchItem = {
 	label: "Search",
 	icon: "lucide-search",
-	suffix: formatShortcutLabel(PALETTE_SHORTCUT),
+	shortcut: PALETTE_SHORTCUT,
 	onClick: () => (paletteOpen.value = true),
 };
 
@@ -135,7 +136,7 @@ const searchItem = {
 const assistantItem = {
 	label: "Assistant",
 	icon: "lucide-sparkles",
-	suffix: formatShortcutLabel({ key: "i", ctrl: true }),
+	shortcut: "Mod+I",
 	onClick: () => window.flow.toggle(),
 };
 
@@ -158,17 +159,12 @@ const pageScroll = computed(() => !FIXED_HEIGHT_ROUTES.includes(route.name));
 const collapsed = ref(localStorage.getItem("sidebar-collapsed") === "true");
 watch(collapsed, (v) => localStorage.setItem("sidebar-collapsed", v));
 // Desk's shortcut for the same thing.
-const SIDEBAR_SHORTCUT = { key: "/", ctrl: true };
-const sidebarToggleLabel = computed(
-	() =>
-		`${collapsed.value ? "Expand" : "Collapse"} sidebar (${formatShortcutLabel(
-			SIDEBAR_SHORTCUT
-		)})`
-);
-useShortcut({
-	...SIDEBAR_SHORTCUT,
+const SIDEBAR_SHORTCUT = "Mod+Slash";
+const sidebarToggleLabel = computed(() => `${collapsed.value ? "Expand" : "Collapse"} sidebar`);
+useKeyboardShortcut({
+	combo: SIDEBAR_SHORTCUT,
 	description: "Toggle sidebar",
-	condition: () => !isMobile.value,
+	enabled: () => !isMobile.value,
 	handler: () => (collapsed.value = !collapsed.value),
 });
 
@@ -201,7 +197,7 @@ onMounted(initializeTheme);
 						:key="d.label"
 						:label="d.label"
 						:icon="d.icon"
-						:to="d.to"
+						:route="d.to"
 						:active="d.isActive"
 					/>
 					<MobileNavItem
@@ -251,11 +247,17 @@ onMounted(initializeTheme);
 									:key="item.label"
 									:label="item.label"
 									:icon="item.icon"
-									:to="item.to"
+									:route="item.to"
 									:active="item.isActive"
-									:suffix="item.suffix"
 									@click="item.onClick"
-								/>
+								>
+									<template v-if="item.shortcut" #suffix>
+										<KeyboardShortcut
+											:combo="item.shortcut"
+											class="me-2 !text-ink-gray-4"
+										/>
+									</template>
+								</SidebarItem>
 							</nav>
 						</Sidebar>
 						<div
@@ -264,11 +266,15 @@ onMounted(initializeTheme);
 							aria-hidden="true"
 							@click="collapsed = !collapsed"
 						/>
-						<Tooltip :text="sidebarToggleLabel" placement="right">
+						<ShortcutTooltip
+							:text="sidebarToggleLabel"
+							:combo="SIDEBAR_SHORTCUT"
+							side="right"
+						>
 							<button
 								type="button"
 								class="pointer-events-none absolute -right-3 bottom-4 grid size-6 place-items-center rounded-full border border-outline-gray-2 bg-surface-base text-ink-gray-6 opacity-0 shadow-sm transition-opacity hover:pointer-events-auto hover:bg-surface-gray-2 hover:text-ink-gray-8 hover:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 peer-hover:pointer-events-auto peer-hover:opacity-100"
-								:aria-label="collapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+								:aria-label="sidebarToggleLabel"
 								@click="collapsed = !collapsed"
 							>
 								<span
@@ -277,7 +283,7 @@ onMounted(initializeTheme);
 									aria-hidden="true"
 								/>
 							</button>
-						</Tooltip>
+						</ShortcutTooltip>
 					</div>
 				</template>
 
@@ -302,7 +308,7 @@ onMounted(initializeTheme);
 						<button
 							v-for="option in item.submenu"
 							:key="option.label"
-							class="flex items-center gap-3 rounded-md px-3 py-3 text-left text-base text-ink-gray-8 active:bg-surface-gray-2"
+							class="flex items-center gap-3 rounded-5 px-3 py-3 text-left text-base text-ink-gray-8 active:bg-surface-gray-2"
 							@click="runMenuItem(option)"
 						>
 							<component
@@ -325,7 +331,7 @@ onMounted(initializeTheme);
 					</template>
 					<button
 						v-else
-						class="flex items-center gap-3 rounded-md px-3 py-3 text-left text-base text-ink-gray-8 active:bg-surface-gray-2"
+						class="flex items-center gap-3 rounded-5 px-3 py-3 text-left text-base text-ink-gray-8 active:bg-surface-gray-2"
 						@click="runMenuItem(item)"
 					>
 						<span :class="[item.icon, 'size-5 text-ink-gray-6']" aria-hidden="true" />

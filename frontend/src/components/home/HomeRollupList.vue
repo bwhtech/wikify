@@ -149,10 +149,10 @@ const SKELETON_WIDTHS = ["w-44", "w-36", "w-52", "w-40", "w-32"];
 		<template v-if="loading">
 			<li v-for="row in 6" :key="row" class="space-y-2 px-3 py-3" aria-hidden="true">
 				<Skeleton
-					class="h-4 rounded"
+					class="h-4 rounded-4"
 					:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
 				/>
-				<Skeleton class="h-3 w-44 rounded" />
+				<Skeleton class="h-3 w-44 rounded-4" />
 			</li>
 		</template>
 		<li
@@ -253,29 +253,29 @@ const SKELETON_WIDTHS = ["w-44", "w-36", "w-52", "w-40", "w-32"];
 					<ListCell>
 						<div class="space-y-2">
 							<Skeleton
-								class="h-3.5 rounded"
+								class="h-3.5 rounded-4"
 								:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
 							/>
-							<Skeleton v-if="!hideSubtitle" class="h-3 w-28 rounded" />
+							<Skeleton v-if="!hideSubtitle" class="h-3 w-28 rounded-4" />
 						</div>
 					</ListCell>
 					<ListCell v-if="showProjectCount" class="justify-end">
-						<Skeleton class="h-3.5 w-7 rounded" />
+						<Skeleton class="h-3.5 w-7 rounded-4" />
 					</ListCell>
 					<ListCell v-if="showDocumentCount" class="justify-end">
-						<Skeleton class="h-3.5 w-7 rounded" />
+						<Skeleton class="h-3.5 w-7 rounded-4" />
 					</ListCell>
 					<ListCell class="justify-end pr-2">
-						<Skeleton class="h-3.5 w-8 rounded" />
+						<Skeleton class="h-3.5 w-8 rounded-4" />
 					</ListCell>
 					<ListCell v-for="group in docColumns" :key="group.key">
-						<Skeleton class="h-3 w-20 rounded" />
+						<Skeleton class="h-3 w-20 rounded-4" />
 					</ListCell>
 					<ListCell v-if="showDesktopTagsColumn">
 						<Skeleton class="h-5 w-24 rounded-full" />
 					</ListCell>
 					<ListCell class="justify-end">
-						<Skeleton class="h-3 w-14 rounded" />
+						<Skeleton class="h-3 w-14 rounded-4" />
 					</ListCell>
 				</ListRow>
 			</template>

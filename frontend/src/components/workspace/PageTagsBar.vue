@@ -466,7 +466,7 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 								? changeValueLabel(filter)
 								: addValueLabel(filter)
 						"
-						placement="right"
+						side="right"
 						:disabled="
 							Boolean(open[filter.name]) ||
 							!pickedChips(filter).length ||
@@ -531,7 +531,7 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 								</template>
 								<template #item="{ item, selected }">
 									<div
-										class="page-tag-option flex w-full items-center gap-2 rounded transition-colors duration-100"
+										class="page-tag-option flex w-full items-center gap-2 rounded-4 transition-colors duration-100"
 										:class="[
 											useTouchSize
 												? 'min-h-11 px-2.5 py-2 text-sm'
@@ -577,7 +577,7 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 										>
 											<button
 												type="button"
-												class="flex w-full touch-manipulation select-none items-center gap-2 rounded text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.99] active:bg-surface-gray-3"
+												class="flex w-full touch-manipulation select-none items-center gap-2 rounded-4 text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.99] active:bg-surface-gray-3"
 												:class="[
 													useTouchSize
 														? 'min-h-11 px-2.5 py-2 text-sm'
@@ -601,7 +601,7 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 														!useTouchSize
 													"
 													aria-label="Press Enter"
-													class="inline-flex shrink-0 items-center justify-center rounded border border-outline-gray-3 bg-surface-base px-1 py-0.5 text-ink-gray-6"
+													class="inline-flex shrink-0 items-center justify-center rounded-4 border border-outline-gray-3 bg-surface-base px-1 py-0.5 text-ink-gray-6"
 												>
 													<span
 														class="lucide-corner-down-left size-3"
@@ -706,7 +706,7 @@ const hasVisibleContent = computed(() => visibleFilters.value.length > 0);
 										>
 											<button
 												type="button"
-												class="flex w-full touch-manipulation select-none items-center gap-2 rounded text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.99] active:bg-surface-gray-3"
+												class="flex w-full touch-manipulation select-none items-center gap-2 rounded-4 text-left transition-colors duration-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3 active:scale-[0.99] active:bg-surface-gray-3"
 												:class="[
 													useTouchSize
 														? 'min-h-11 px-2.5 py-2 text-sm'

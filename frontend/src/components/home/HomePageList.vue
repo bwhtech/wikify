@@ -110,10 +110,10 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 		<template v-if="loading">
 			<li v-for="row in 8" :key="row" class="space-y-2 px-3 py-3" aria-hidden="true">
 				<Skeleton
-					class="h-4 rounded"
+					class="h-4 rounded-4"
 					:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
 				/>
-				<Skeleton class="h-3 w-40 rounded" />
+				<Skeleton class="h-3 w-40 rounded-4" />
 			</li>
 		</template>
 		<li
@@ -184,7 +184,7 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 			<ListHeader>
 				<ListHeaderCell class="leading-5">Page</ListHeaderCell>
 				<ListHeaderCell v-for="group in columns" :key="group.key" class="leading-5">
-					<Skeleton v-if="!group.label" class="h-3 w-16 rounded" />
+					<Skeleton v-if="!group.label" class="h-3 w-16 rounded-4" />
 					<template v-else>{{ group.label }}</template>
 				</ListHeaderCell>
 				<ListHeaderCell class="justify-end leading-5">Updated</ListHeaderCell>
@@ -194,17 +194,17 @@ const SKELETON_WIDTHS = ["w-48", "w-32", "w-56", "w-40", "w-28"];
 					<ListCell>
 						<div class="space-y-2">
 							<Skeleton
-								class="h-3.5 rounded"
+								class="h-3.5 rounded-4"
 								:class="SKELETON_WIDTHS[row % SKELETON_WIDTHS.length]"
 							/>
-							<Skeleton class="h-3 w-24 rounded" />
+							<Skeleton class="h-3 w-24 rounded-4" />
 						</div>
 					</ListCell>
 					<ListCell v-for="group in columns" :key="group.key">
-						<Skeleton class="h-3 w-20 rounded" />
+						<Skeleton class="h-3 w-20 rounded-4" />
 					</ListCell>
 					<ListCell class="justify-end">
-						<Skeleton class="h-3 w-14 rounded" />
+						<Skeleton class="h-3 w-14 rounded-4" />
 					</ListCell>
 				</ListRow>
 			</template>

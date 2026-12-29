@@ -51,7 +51,7 @@ watchEffect(() => {
 		class="flex items-center justify-between gap-3"
 		role="alert"
 	>
-		<p class="flex items-start gap-2 text-p-sm text-ink-red-8">
+		<p class="flex items-start gap-2 text-p-sm text-ink-red-7">
 			<span class="lucide-circle-alert mt-0.5 size-4 shrink-0" aria-hidden="true" />
 			Could not load projects.
 		</p>

@@ -40,7 +40,7 @@ function formatFailure(source, message) {
 
 	const chip = document.createElement("p");
 	chip.className =
-		"mermaid-error-chip inline-flex items-center gap-1 rounded border border-outline-red-2 bg-surface-red-1 px-2 py-1 text-xs text-ink-red-4";
+		"mermaid-error-chip inline-flex items-center gap-1 rounded-4 border border-outline-red-2 bg-surface-red-1 px-2 py-1 text-xs text-ink-red-3";
 	// Mermaid parse errors carry a multi-line ASCII caret diagram; the first line names
 	// the problem and the source below already shows where it is.
 	chip.textContent = `Diagram failed to render — ${String(message).split("\n")[0]}`;

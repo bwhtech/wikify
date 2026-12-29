@@ -5,6 +5,7 @@ import CategoryField from "@/components/categories/CategoryField.vue";
 import { useAgentChanges } from "@/data/agentChanges";
 import { documentFilters, useCategoryFilters } from "@/data/categoryFilters";
 import { errorText } from "@/utils/format";
+import { send } from "@/utils/send";
 
 const props = defineProps({ importName: { type: String, required: true } });
 
@@ -36,7 +37,7 @@ watch(
 );
 
 async function commit(filter, values) {
-	await setValues.submit({
+	await send(setValues, {
 		doctype: "Wikify Import",
 		name: props.importName,
 		filter: filter.name,
@@ -61,7 +62,7 @@ async function commit(filter, values) {
 				@commit="commit(filter, $event)"
 			/>
 		</div>
-		<p v-else-if="current.error" class="text-p-sm text-ink-red-6">
+		<p v-else-if="current.error" class="text-p-sm text-ink-red-5">
 			{{ errorText(current.error, "Could not load the details") }}
 		</p>
 	</section>

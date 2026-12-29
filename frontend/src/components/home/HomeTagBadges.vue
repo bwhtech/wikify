@@ -35,10 +35,10 @@ function tagKey(tag) {
 <template>
 	<Tooltip
 		v-if="(tags || []).length"
-		placement="bottom"
-		:hover-delay="0.2"
+		side="bottom"
+		bare
+		:hover-delay="200"
 		:disabled="visible.overflow === 0"
-		arrow-class="fill-surface-base"
 	>
 		<span
 			class="flex min-w-0 max-w-full flex-nowrap items-center gap-1 overflow-hidden"
@@ -66,9 +66,9 @@ function tagKey(tag) {
 			/>
 		</span>
 
-		<template #body>
+		<template #content>
 			<div
-				class="w-max max-w-[280px] rounded-5 border border-outline-gray-2 bg-surface-base p-2.5 shadow-lg"
+				class="tooltip-card w-max max-w-[280px] rounded-5 border border-outline-gray-2 bg-surface-base p-2.5 shadow-lg"
 			>
 				<p class="mb-1.5 text-xs-medium text-ink-gray-5">{{ tags.length }} tags</p>
 				<div class="flex flex-wrap gap-1">

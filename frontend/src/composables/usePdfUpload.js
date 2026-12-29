@@ -3,7 +3,8 @@
 // single-file, so files go up one request each with a small concurrency cap, then one
 // `start_imports` call.
 import { computed, ref, watch } from "vue";
-import { call, fileSizeLimitMessage, toast } from "frappe-ui";
+import { call, getConfig, toast } from "frappe-ui";
+import { sizeLimitMessage } from "@/utils/fileSize";
 import { serverMessage } from "@/utils/format";
 import { plural } from "@/utils/plural";
 import { failedUploads } from "@/utils/uploadSummary";
@@ -87,7 +88,7 @@ export function usePdfUpload() {
 		row.status = "uploading";
 		row.progress = 0;
 		row.error = "";
-		const tooLarge = fileSizeLimitMessage(row.file);
+		const tooLarge = sizeLimitMessage(row.file, getConfig("maxFileSize"));
 		if (tooLarge) return refuse(row, tooLarge, true);
 		try {
 			const onProgress = (percent) => (row.progress = percent);

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Dialog, KeyboardShortcut, useCall, useList, useShortcut } from "frappe-ui";
+import { Dialog, KeyboardShortcut, useCall, useKeyboardShortcut, useList } from "frappe-ui";
 import { PALETTE_SHORTCUT, keepRecents, loadRecents, recents } from "@/data/commandPalette";
 import { currentProject } from "@/data/currentProject";
 import { DESTINATIONS } from "@/data/navigation";
@@ -15,6 +15,7 @@ import { openSettings } from "@/data/settingsRoute";
 import { visibleSettingsTabs } from "@/data/settingsTabs";
 import { THEMES, useTheme } from "@/utils/useTheme";
 import { MIN_QUERY_LENGTH, flattenGroups, rankGroups } from "@/utils/paletteRanking";
+import { send } from "@/utils/send";
 
 const open = defineModel("open", { type: Boolean, default: false });
 const props = defineProps({
@@ -35,8 +36,8 @@ const query = ref("");
 const activeKey = ref(null);
 const listbox = ref(null);
 
-useShortcut({
-	...PALETTE_SHORTCUT,
+useKeyboardShortcut({
+	combo: PALETTE_SHORTCUT,
 	description: "Open command palette",
 	allowInInput: true,
 	allowInDialog: true,
@@ -82,7 +83,7 @@ watch(open, (isOpen) => {
 	loadRecents();
 	recentsChecked.value = !recents.value.length;
 	if (recents.value.length)
-		recentsCheck.submit({ recents: recents.value.map(({ kind, name }) => ({ kind, name })) });
+		send(recentsCheck, { recents: recents.value.map(({ kind, name }) => ({ kind, name })) });
 	projects.fetch();
 });
 
@@ -90,7 +91,7 @@ let searchTimer = null;
 watch(query, (text) => {
 	clearTimeout(searchTimer);
 	if (text.trim().length < MIN_QUERY_LENGTH) return;
-	searchTimer = setTimeout(() => search.submit({ query: text.trim() }), SEARCH_DEBOUNCE_MS);
+	searchTimer = setTimeout(() => send(search, { query: text.trim() }), SEARCH_DEBOUNCE_MS);
 });
 
 function go(to) {
@@ -342,7 +343,7 @@ function reset() {
 					:key="item.key"
 					role="option"
 					:aria-selected="item === activeItem"
-					class="flex cursor-pointer items-center gap-3 rounded px-2 py-1.5"
+					class="flex cursor-pointer items-center gap-3 rounded-4 px-2 py-1.5"
 					:class="item === activeItem ? 'bg-surface-gray-3' : ''"
 					@mousemove="activeKey = item.key"
 					@click="select(item)"

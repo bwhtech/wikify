@@ -131,8 +131,6 @@ watch(
 	}
 );
 
-// frappe-ui's Checkbox emits `update:modelValue` twice per change (defineModel + explicit emit),
-// so use idempotent setRow / setAllRows instead of toggling.
 function setRow(name, checked) {
 	if (checked) {
 		if (!selectedSet.value.has(name)) selected.value = [...selected.value, name];
@@ -492,11 +490,11 @@ const actions = (value) => [
 	<SettingsBody ref="body">
 		<div v-if="filters.loading && !filters.data" class="pt-4" aria-busy="true">
 			<div class="space-y-3">
-				<div class="h-8 w-96 max-w-full animate-pulse rounded bg-surface-gray-3" />
+				<div class="h-8 w-96 max-w-full animate-pulse rounded-4 bg-surface-gray-3" />
 				<div
 					v-for="n in 4"
 					:key="n"
-					class="h-10 animate-pulse rounded bg-surface-gray-3"
+					class="h-10 animate-pulse rounded-4 bg-surface-gray-3"
 				/>
 			</div>
 		</div>
@@ -624,7 +622,7 @@ const actions = (value) => [
 				<template v-if="rows.length">
 					<div
 						v-if="!filteredRows.length"
-						class="rounded-lg border border-dashed border-outline-gray-2 py-8 text-center text-sm text-ink-gray-5"
+						class="rounded-6 border border-dashed border-outline-gray-2 py-8 text-center text-sm text-ink-gray-5"
 					>
 						No {{ pluralLabel(active) }} match “{{ search }}”.
 					</div>
@@ -700,7 +698,7 @@ const actions = (value) => [
 				</template>
 				<div
 					v-else
-					class="flex flex-col items-center gap-3 rounded-lg border border-dashed border-outline-gray-2 py-10"
+					class="flex flex-col items-center gap-3 rounded-6 border border-dashed border-outline-gray-2 py-10"
 				>
 					<p class="text-sm text-ink-gray-5">No {{ pluralLabel(active) }} yet.</p>
 					<Button

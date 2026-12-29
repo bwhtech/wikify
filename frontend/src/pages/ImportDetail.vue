@@ -16,6 +16,7 @@ import { recordRecent } from "@/data/commandPalette";
 import { useCurrentProject } from "@/data/currentProject";
 import { useCurrentView } from "@/data/currentView";
 import { canDeleteImport, canWriteImport } from "@/data/permissions";
+import { send } from "@/utils/send";
 
 const canWrite = canWriteImport();
 const canDelete = canDeleteImport();
@@ -32,26 +33,24 @@ const imp = useDoc({ doctype: "Wikify Import", name: props.name });
 const backLabel = computed(() => (imp.doc?.project ? "Back to project" : "Back to projects"));
 
 const tabs = [
-	{ label: "Overview", key: "overview" },
-	{ label: "Pages", key: "wiki" },
+	{ label: "Overview", value: "overview" },
+	{ label: "Pages", value: "wiki" },
 ];
-const tabKeys = tabs.map((t) => t.key);
+const isTab = (value) => tabs.some((tab) => tab.value === value);
 // A link without a tab passes "" rather than undefined, so the prop default never applies.
-const activeTab = ref(Math.max(0, tabKeys.indexOf(props.tab || "overview")));
+const activeTab = ref(isTab(props.tab) ? props.tab : "overview");
 
 // Replace keeps tab switches out of history. Each tab's query (spot, page) is its own.
-watch(activeTab, (i) => {
-	const key = tabKeys[i] ?? "overview";
-	if (route.params.tab !== key) {
-		router.replace({ name: "ImportDetail", params: { name: props.name, tab: key } });
+watch(activeTab, (tab) => {
+	if (route.params.tab !== tab) {
+		router.replace({ name: "ImportDetail", params: { name: props.name, tab } });
 	}
 });
 // Reflect external route changes (back/forward, deep link) back into the tab.
 watch(
 	() => props.tab,
-	(key) => {
-		const i = tabKeys.indexOf(key);
-		if (i >= 0 && i !== activeTab.value) activeTab.value = i;
+	(tab) => {
+		if (isTab(tab)) activeTab.value = tab;
 	}
 );
 
@@ -71,7 +70,7 @@ watch(
 	async (processing) => {
 		if (!processing || checkedStalled || !canWrite) return;
 		checkedStalled = true;
-		await stalledCheck.submit({ import_name: props.name });
+		await send(stalledCheck, { import_name: props.name });
 		if (stalledCheck.data) imp.reload();
 	},
 	{ immediate: true }
@@ -169,7 +168,7 @@ const retryCall = useCall({
 	immediate: false,
 });
 async function retry() {
-	await retryCall.submit({ import_name: props.name });
+	await send(retryCall, { import_name: props.name });
 	if (retryCall.error) {
 		toast.error(errorText(retryCall.error, "Could not retry the import"));
 		return;
@@ -305,9 +304,9 @@ onUnmounted(() => {
 						variant="solid"
 						label="Open wiki"
 						icon-right="lucide-arrow-up-right"
-						:link="wikiUrl"
+						:href="wikiUrl"
 					/>
-					<Dropdown v-if="imp.doc" :options="menu" placement="right">
+					<Dropdown v-if="imp.doc" :options="menu" align="end">
 						<Button
 							variant="ghost"
 							icon="lucide-more-horizontal"
@@ -320,12 +319,13 @@ onUnmounted(() => {
 
 		<Tabs
 			v-model="activeTab"
-			class="[&>[data-state=active]]:min-h-0 [&>[data-state=active]]:flex-1"
+			size="md"
+			class="min-h-0 flex-1 overflow-hidden [&>[data-slot=tab-list]]:px-5 [&>[data-state=active]]:flex [&>[data-state=active]]:min-h-0 [&>[data-state=active]]:flex-1 [&>[data-state=active]]:flex-col [&>[data-state=active]]:overflow-auto"
 			:tabs="tabs"
 		>
 			<template #tab-panel="{ tab }">
 				<ReviewWorkspace
-					v-if="tab.key === 'wiki'"
+					v-if="tab.value === 'wiki'"
 					ref="wikiTab"
 					:import-name="name"
 					:imp="imp.doc"

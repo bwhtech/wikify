@@ -130,7 +130,7 @@ onUnmounted(() => {
 			<div v-if="activity.loading && !activity.data" class="flex justify-center py-8">
 				<LoadingIndicator class="size-5 text-ink-gray-5" />
 			</div>
-			<p v-else-if="activity.error" class="text-p-sm text-ink-red-6">
+			<p v-else-if="activity.error" class="text-p-sm text-ink-red-5">
 				{{ errorText(activity.error, "Could not load the activity") }}
 			</p>
 			<p v-else-if="!runs.length" class="text-p-sm text-ink-gray-5">

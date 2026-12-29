@@ -270,7 +270,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				v-for="page in shownPages"
 				:key="page.page_no"
 				:data-page="page.page_no"
-				class="relative mx-auto max-w-[48rem] scroll-mt-4 rounded-sm bg-surface-white shadow-sm"
+				class="relative mx-auto max-w-[48rem] scroll-mt-4 rounded-1 bg-surface-white shadow-sm"
 				:class="
 					flagged.has(page.page_no)
 						? ['ring-2', FLAG[flagged.get(page.page_no)].ring]
@@ -283,7 +283,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 					:alt="`PDF page ${page.page_no}`"
 					loading="lazy"
 					decoding="async"
-					class="block h-auto w-full rounded-sm [aspect-ratio:auto_var(--page-ratio)]"
+					class="block h-auto w-full rounded-1 [aspect-ratio:auto_var(--page-ratio)]"
 				/>
 				<div
 					v-else
@@ -293,7 +293,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				</div>
 				<button
 					v-if="flagged.has(page.page_no)"
-					class="absolute -top-2.5 right-3 rounded"
+					class="absolute -top-2.5 right-3 rounded-4"
 					:aria-label="`Review page ${page.page_no}`"
 					@click="emit('flag', page.page_no)"
 				>
@@ -306,7 +306,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				<div
 					v-for="region in regionsOn(page.page_no)"
 					:key="region.box.join()"
-					class="region pointer-events-none scroll-my-4 absolute rounded-sm border-2 border-outline-amber-3 bg-surface-amber-2/20"
+					class="region pointer-events-none scroll-my-4 absolute rounded-1 border-2 border-outline-amber-3 bg-surface-amber-2/20"
 					:style="regionStyle(region)"
 					:title="region.label"
 				/>
