@@ -232,6 +232,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 			<ProcessingState
 				v-if="status === 'Processing' || status === 'Failed'"
 				class="h-full overflow-y-auto"
+				:import-name="importName"
 				:imp="imp"
 				@retry="emit('retry')"
 				@show-raw="emit('show-raw')"

@@ -1,52 +1,111 @@
 <script setup>
-import { computed } from "vue";
-import { Alert, Button, LoadingIndicator, Progress } from "frappe-ui";
+import { computed, ref, watch } from "vue";
+import { useIntervalFn } from "@vueuse/core";
+import { Alert, Button, LoadingIndicator, Progress, dayjs, dayjsLocal, useCall } from "frappe-ui";
 import { canWriteImport } from "@/data/permissions";
+import { duration } from "@/utils/format";
+import {
+	STEPS,
+	firstEstimate,
+	queueText,
+	remainingText,
+	stepIndex,
+	timeLeft,
+} from "@/utils/importProgress";
+import { isCancelled } from "@/utils/status";
 
 const canWrite = canWriteImport();
 
 const props = defineProps({
+	importName: { type: String, required: true },
 	imp: { type: Object, required: true },
 });
 const emit = defineEmits(["retry", "show-raw"]);
 
-const STEPS = [
-	{ label: "Read the pages", match: /^(Queued|Parsing|Removing)/ },
-	{ label: "Improve the pages", match: /^Improv/ },
-	{ label: "Split into sections", match: /^Building section/ },
-	{ label: "Tag sections", match: /^Tagging/ },
-	{ label: "Build the wiki", match: /^(Building wiki|Preparing wiki|Resolving)/ },
-];
+const stopped = computed(() => props.imp.status === "Failed");
+const cancelled = computed(() => isCancelled(props.imp));
 // The job stamps started_at as it begins; until then no step is running.
-const queued = computed(() => !props.imp.started_at);
-const currentStep = computed(() =>
-	queued.value
-		? -1
-		: Math.max(
-				0,
-				STEPS.findIndex((step) => step.match.test(props.imp.stage_label || ""))
-		  )
-);
+const queued = computed(() => !stopped.value && !props.imp.started_at);
+const running = computed(() => !stopped.value && !queued.value);
+const currentStep = computed(() => (running.value ? stepIndex(props.imp.stage_key) : -1));
 const failure = computed(() => props.imp.error || "No wiki was built.");
+
+const work = useCall({
+	url: "/api/v2/method/wikify.api.imports.get_remaining_work",
+	method: "GET",
+	params: () => ({ import_name: props.importName }),
+	immediate: false,
+});
+const stopping = computed(() => stopped.value && Boolean(work.data?.is_stopping));
+watch(
+	[stopped, queued],
+	() => {
+		if (!running.value) work.reload();
+	},
+	{ immediate: true }
+);
+const poll = useIntervalFn(() => !work.loading && work.reload(), 5_000, { immediate: false });
+watch(
+	() => queued.value || stopping.value,
+	(waits) => (waits ? poll.resume() : poll.pause()),
+	{ immediate: true }
+);
+
+const now = ref(dayjs());
+const clock = useIntervalFn(() => (now.value = dayjs()), 1_000, { immediate: false });
+watch(
+	running,
+	(runs) => {
+		now.value = dayjs();
+		if (runs) clock.resume();
+		else clock.pause();
+	},
+	{ immediate: true }
+);
+const percent = computed(() => Math.floor(props.imp.stage_progress || 0));
+const facts = computed(() => {
+	const end = props.imp.expected_end;
+	return [
+		currentStep.value < 0 && props.imp.stage_label,
+		`Running for ${duration(props.imp.started_at, now.value) || "0s"}`,
+		end && timeLeft(dayjsLocal(end).diff(now.value, "second")),
+	]
+		.filter(Boolean)
+		.join(" · ");
+});
+
+const action = computed(() => (cancelled.value ? "Continue" : "Retry"));
+const remaining = computed(() =>
+	canWrite && work.data ? remainingText(work.data.pages, action.value) : ""
+);
 </script>
 
 <template>
 	<div class="mx-auto w-full max-w-[44rem] px-5 pt-6 pb-10">
 		<Alert
-			v-if="imp.status === 'Failed'"
-			theme="red"
+			v-if="stopped"
+			:theme="cancelled ? 'gray' : 'red'"
 			:dismissible="false"
-			title="The import stopped before it finished"
-			:description="failure"
+			:title="
+				cancelled ? 'The import was cancelled' : 'The import stopped before it finished'
+			"
 		>
+			<template #description>
+				<p v-if="!cancelled" class="[overflow-wrap:anywhere]">{{ failure }}</p>
+				<p v-if="stopping">
+					Wikify is still finishing the pages it was reading. You can continue in a
+					moment.
+				</p>
+				<p v-else-if="remaining" :class="{ 'mt-1': !cancelled }">{{ remaining }}</p>
+			</template>
 			<template #actions>
 				<div class="flex gap-2">
 					<Button
 						v-if="canWrite"
-						variant="solid"
 						size="sm"
-						icon-left="lucide-rotate-ccw"
-						label="Retry"
+						:icon-left="cancelled ? 'lucide-play' : 'lucide-rotate-ccw'"
+						:label="action"
+						:disabled="stopping"
 						@click="emit('retry')"
 					/>
 					<Button size="sm" label="Show details" @click="emit('show-raw')" />
@@ -62,18 +121,30 @@ const failure = computed(() => props.imp.error || "No wiki was built.");
 						aria-hidden="true"
 					/>
 					<LoadingIndicator v-else class="size-4 text-ink-gray-6" />
-					<p class="text-base font-medium text-ink-gray-8">
+					<p class="flex-1 text-base font-medium text-ink-gray-8">
 						{{ queued ? "Waiting to start" : "Building the wiki draft" }}
 					</p>
+					<p
+						v-if="currentStep >= 0"
+						class="text-base font-medium tabular-nums text-ink-gray-8"
+					>
+						{{ percent }}%
+					</p>
 				</div>
-				<p v-if="queued" class="text-p-sm text-ink-gray-5">
-					It starts as soon as a background worker is free.
+				<template v-if="running">
+					<Progress v-if="currentStep >= 0" :value="imp.stage_progress || 0" size="md" />
+					<p class="text-p-sm tabular-nums text-ink-gray-6">{{ facts }}</p>
+				</template>
+				<p v-else class="text-p-sm text-ink-gray-6">
+					{{ queueText(work.data?.jobs_ahead) }}
+					{{ firstEstimate(work.data?.pages) }}
 				</p>
 				<ol class="space-y-3">
 					<li
 						v-for="(step, index) in STEPS"
-						:key="step.label"
-						class="flex items-center gap-3"
+						:key="step.key"
+						class="flex items-start gap-3"
+						:aria-current="index === currentStep ? 'step' : undefined"
 					>
 						<span
 							v-if="index < currentStep"
@@ -89,26 +160,28 @@ const failure = computed(() => props.imp.error || "No wiki was built.");
 							class="lucide-circle size-4 shrink-0 text-ink-gray-4"
 							aria-hidden="true"
 						/>
-						<span
-							class="flex-1 text-base"
-							:class="
-								index > currentStep || queued
-									? 'text-ink-gray-5'
-									: 'text-ink-gray-8'
-							"
-							>{{ step.label }}</span
-						>
-						<span
-							v-if="index === currentStep"
-							class="truncate text-sm tabular-nums text-ink-gray-5"
-							>{{ imp.stage_label }}</span
-						>
+						<div class="min-w-0 flex-1 text-base">
+							<p
+								class="leading-4"
+								:class="
+									index > currentStep ? 'text-ink-gray-5' : 'text-ink-gray-8'
+								"
+							>
+								{{ step.label }}
+							</p>
+							<p
+								v-if="index === currentStep"
+								class="mt-1 text-sm tabular-nums text-ink-gray-5 [overflow-wrap:anywhere]"
+							>
+								{{ imp.stage_label }}
+							</p>
+						</div>
 					</li>
 				</ol>
-				<Progress v-if="!queued" :value="imp.stage_progress || 0" size="sm" />
 			</div>
-			<p class="mt-4 text-p-sm text-ink-gray-5">
-				The wiki opens here when the draft is ready.
+			<p class="mt-4 text-p-sm text-ink-gray-6">
+				You can leave this page. The import goes on, and the wiki opens here when the draft
+				is ready.
 			</p>
 		</template>
 	</div>

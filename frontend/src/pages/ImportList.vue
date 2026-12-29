@@ -31,6 +31,7 @@ const imports = useList({
 		"thumbnail",
 		"status",
 		"stage_progress",
+		"stage_key",
 		"started_at",
 		"page_count",
 		"modified",

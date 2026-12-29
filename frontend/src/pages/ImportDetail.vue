@@ -1,10 +1,10 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, Dropdown, Tabs, toast, useCall, useDoc } from "frappe-ui";
+import { Badge, Button, Dropdown, Tabs, dialog, toast, useCall, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useDocRooms, useSocket } from "@/socket";
-import { displayStatus, statusTheme, isActive } from "@/utils/status";
+import { displayStatus, statusTheme, isActive, isCancelled } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { errorText } from "@/utils/format";
 import OverviewTab from "@/components/OverviewTab.vue";
@@ -176,6 +176,28 @@ async function retry() {
 	imp.reload();
 }
 
+const cancelCall = useCall({
+	url: "/api/v2/method/wikify.api.imports.cancel_import",
+	method: "POST",
+	immediate: false,
+});
+function confirmCancel() {
+	dialog.danger({
+		title: "Cancel this import?",
+		message:
+			"Finished pages are kept, and you can continue later. Pages that Wikify is reading right now are not kept. AI work that is already done is not refunded.",
+		confirmLabel: "Cancel import",
+		cancelLabel: "Keep importing",
+		async onConfirm() {
+			await send(cancelCall, { import_name: props.name });
+			imp.reload();
+			if (cancelCall.error) {
+				throw new Error(errorText(cancelCall.error, "Could not cancel the import"));
+			}
+		},
+	});
+}
+
 const showRaw = ref(false);
 const menu = computed(() => [
 	{ label: "Raw log", icon: "lucide-terminal", onClick: () => (showRaw.value = true) },
@@ -213,6 +235,8 @@ function onProgress(payload) {
 	const statusChanged = payload.status && payload.status !== imp.doc.status;
 	imp.doc.stage_progress = payload.percent;
 	imp.doc.stage_label = payload.stage_label;
+	imp.doc.stage_key = payload.stage_key;
+	imp.doc.expected_end = payload.expected_end;
 	if (payload.status) imp.doc.status = payload.status;
 	// Terminal transitions carry fields set server-side (source_document, wiki_space, error).
 	if (statusChanged && !isActive(payload.status)) {
@@ -294,11 +318,17 @@ onUnmounted(() => {
 					<Button
 						v-else-if="status === 'Failed' && canWrite"
 						variant="solid"
-						label="Retry"
-						icon-left="lucide-rotate-ccw"
+						:label="isCancelled(imp.doc) ? 'Continue' : 'Retry'"
+						:icon-left="isCancelled(imp.doc) ? 'lucide-play' : 'lucide-rotate-ccw'"
 						:loading="retryCall.loading"
 						@click="retry"
 					/>
+					<Button
+						v-else-if="status === 'Processing' && canWrite"
+						aria-label="Cancel import"
+						@click="confirmCancel"
+						>Cancel<span class="max-sm:hidden"> import</span></Button
+					>
 					<Button
 						v-else-if="status === 'Published' && wikiUrl"
 						variant="solid"

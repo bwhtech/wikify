@@ -24,6 +24,7 @@ const ICONS = {
 	undo: "lucide-undo-2",
 	assistant: "lucide-sparkles",
 	publish: "lucide-globe",
+	cancel: "lucide-circle-stop",
 	earlier: "lucide-history",
 	error: "lucide-circle-x",
 };
