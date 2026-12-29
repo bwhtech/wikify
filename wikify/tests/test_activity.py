@@ -309,6 +309,18 @@ class TestOtherRuns(unittest.TestCase):
 		self.assertEqual([step["title"] for step in run["steps"]][1], "Moved 2 pages under 'Fees'")
 		self.assertEqual([step["chat"] for step in run["steps"]], ["c1", "c1"])
 
+	def test_changes_by_hand_make_one_run_per_person(self):
+		log = Log()
+		log.add("wiki.edit", {"wiki_document": "w1"}, run=None, message="Renamed 'Fee' to 'Fees'")
+		log.add("wiki.edit", {"wiki_document": "w2"}, run=None, message="Edited 'Hostel'")
+		log.add("wiki.edit", {"wiki_document": "w1"}, run=None, message="Edited 'Fees'", owner="ana")
+		runs = fold(log.rows, context())
+		self.assertEqual(
+			[(run["title"], run["by"]) for run in runs],
+			[("Edited the wiki", "You"), ("Edited the wiki", "ANA")],
+		)
+		self.assertEqual(titles(runs[0]), [("done", "Renamed 'Fee' to 'Fees'"), ("done", "Edited 'Hostel'")])
+
 	def test_fix_all_shows_progress_while_it_runs(self):
 		log = Log().add("review.fix_all", {"spots": 3}, run="f1", stage="review")
 		log.add("review.fixed", {"title": "Heading", "outcome": "Fixed"}, run="f1")
