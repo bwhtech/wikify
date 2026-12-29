@@ -13,6 +13,7 @@ from frappe.utils.file_manager import save_file
 from PIL import Image
 
 from wikify.categories import project_defaults
+from wikify.jobs.cancel import is_stopping
 from wikify.source_pdf import assert_importable, attach_to_import, find_import_file
 
 RUNNING_STATUSES = ("Processing",)
@@ -78,6 +79,11 @@ class WikifyImport(Document):
 				_("{0} is still {1}. Delete it once the job finishes.").format(
 					frappe.bold(self.import_title), self.status.lower()
 				),
+				title=_("Cannot delete"),
+			)
+		if is_stopping(self):
+			frappe.throw(
+				_("Wikify is still finishing the pages it was reading. Delete the document in a moment."),
 				title=_("Cannot delete"),
 			)
 		frappe.db.delete("Import Log Entry", {"import": self.name})

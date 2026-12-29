@@ -23,6 +23,7 @@ KIND_OF_EVENT = {
 	"bulk_edit": "assistant",
 	"publish": "publish",
 	"import.error": "import",
+	"import.cancel": "cancel",
 }
 GROUPED_KINDS = {"review", "assistant", "legacy"}
 
@@ -119,5 +120,6 @@ def run_title(run: Run, imports: int) -> str:
 		"fix_all": "Ran Auto-fix",
 		"review": "Reviewed spots",
 		"publish": "Published the wiki",
+		"cancel": "Cancelled the import",
 		"legacy": "Earlier activity",
 	}[run.kind]

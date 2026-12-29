@@ -13,13 +13,14 @@ from wikify.api.permission import (
 	can_edit_wiki_space,
 	wiki_space_readers,
 )
-from wikify.engine import estimate, spend
+from wikify.engine import estimate, remaining, spend
 from wikify.engine.generate import count_wiki_pages, publish_wiki
 from wikify.engine.review import ReviewQueue
-from wikify.jobs import stalled
+from wikify.jobs import cancel, stalled
 from wikify.jobs._util import (
 	IMPORT_JOB_TIMEOUT,
 	announce_imports_changed,
+	count_jobs_ahead,
 	import_job_id,
 	log,
 	publish_progress,
@@ -54,13 +55,16 @@ def _start_over(_retry_state) -> None:
 	frappe.clear_messages()
 
 
-@tenacity.retry(
+_when_another_was_first = tenacity.retry(
 	retry=tenacity.retry_if_exception_type((frappe.UniqueValidationError, frappe.QueryDeadlockError)),
 	stop=tenacity.stop_after_attempt(MAX_TRIES),
 	wait=tenacity.wait_random(0, 0.2),
 	before_sleep=_start_over,
 	reraise=True,
 )
+
+
+@_when_another_was_first
 def _find_or_create_imports(files: list[dict], project: str) -> list[str]:
 	names = _find_started([f["request_key"] for f in files if f.get("request_key")])
 	new = [f for f in files if f.get("request_key") not in names]
@@ -196,13 +200,17 @@ def retry(import_name: str) -> str:
 	spend.assert_allowed()
 	job_id = import_job_id(import_name)
 	stalled.clear_dead_job(job_id)
+	if cancel.is_stopping(imp):
+		frappe.throw(_("Wikify is still finishing the pages it was reading. Try again in a moment."))
 	if is_job_enqueued(job_id):
 		frappe.throw(_("This import is already being processed."))
 	imp.db_set(
 		{
 			"status": "Processing",
 			"stage_label": "Queued",
+			"stage_key": None,
 			"stage_progress": 0,
+			"expected_end": None,
 			"error": None,
 			"traceback": None,
 			# Cleared so the page can tell a queued retry from a running one.
@@ -213,6 +221,34 @@ def retry(import_name: str) -> str:
 	_enqueue_parse(import_name)
 	log(import_name, "info", "parse", "Retrying the import", event="import.retry")
 	return import_name
+
+
+@frappe.whitelist(methods=["POST"])
+def cancel_import(import_name: str) -> None:
+	"""Stop a queued or running import. The finished pages stay, and `retry` goes on from them."""
+	imp = _lock_import(import_name)
+	imp.check_permission("write")
+	if imp.status != "Processing":
+		frappe.throw(_("This import is not running any more."))
+	cancel.cancel(imp)
+
+
+@_when_another_was_first
+def _lock_import(import_name: str):
+	return frappe.get_doc("Wikify Import", import_name, for_update=True)
+
+
+@frappe.whitelist(methods=["GET"])
+def get_remaining_work(import_name: str) -> dict:
+	"""What a waiting or stopped import still has to do, and what it waits for."""
+	imp = frappe.get_doc("Wikify Import", import_name)
+	imp.check_permission("read")
+	is_waiting = imp.status == "Processing" and not imp.started_at
+	return {
+		"pages": remaining.count_pages_left(imp),
+		"jobs_ahead": count_jobs_ahead(import_name) if is_waiting else None,
+		"is_stopping": cancel.is_stopping(imp),
+	}
 
 
 @frappe.whitelist(methods=["POST"])

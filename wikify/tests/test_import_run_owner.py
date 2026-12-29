@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from itertools import count
 from threading import Event
+from time import sleep
 from unittest.mock import patch
 
 import frappe
@@ -14,7 +16,7 @@ from rq.job import JobStatus
 from wikify.api import imports as imports_api
 from wikify.engine import generate, remediate, settings
 from wikify.errors import KeyRejectedError
-from wikify.jobs import _util, parse, stalled
+from wikify.jobs import _util, cancel, parse, stalled
 from wikify.tests import _cleanup
 from wikify.tests._projects import make_file, make_project
 from wikify.tests.test_import_idempotency import run_together
@@ -90,6 +92,15 @@ class TestImportRunOwner(IntegrationTestCase):
 		run_together(self.stop_run)
 		run_together(lambda: imports_api.retry(self.name))
 		self.lines_when_replaced = self.count_lines()
+
+	def cancel(self) -> None:
+		run_together(lambda: imports_api.cancel_import(self.name))
+		self.lines_when_cancelled = self.count_lines()
+
+	def assert_cancelled(self) -> None:
+		saved = self.saved("status", "stage_label", "stage_key", "error", "wiki_space")
+		self.assertEqual(saved, ("Failed", "Cancelled", cancel.CANCELLED, None, None))
+		self.assertEqual(self.count_lines(), self.lines_when_cancelled)
 
 	def refuse_changed_rows(self) -> None:
 		"""Stock MariaDB 11.8 refuses to lock a row that changed after the transaction's first read."""
@@ -223,3 +234,117 @@ class TestImportRunOwner(IntegrationTestCase):
 
 		self.assertEqual(self.saved("status", "import_title"), ("In Review", "Renamed"))
 		self.assertEqual((self.improved_pages(), self.reads), (PAGES, PAGES))
+
+	def test_a_cancelled_run_saves_nothing_more_and_stops_paying(self):
+		self.on_first_read = self.cancel
+		parse.run(**self.queued_job())
+
+		self.assert_cancelled()
+		self.assertEqual(self.improved_pages(), 0)
+		# One worker sends the next page while it waits for the first.
+		self.assertLessEqual(self.reads, 2)
+
+	def test_a_cancelled_run_ends_quietly_when_the_database_refuses_its_lock(self):
+		self.refuse_changed_rows()
+		self.on_first_read = self.cancel
+		parse.run(**self.queued_job())
+		self.assert_cancelled()
+
+	def test_an_import_that_is_cancelled_in_the_queue_never_starts(self):
+		self.cancel()
+		parse.run(**self.queued_job())
+
+		self.assert_cancelled()
+		self.assertEqual(self.reads, 0)
+		self.assertEqual(self.saved("started_at", "source_document"), (None, None))
+
+	def test_a_cancelled_import_goes_on_from_its_finished_pages(self):
+		def cancel_after_a_page():
+			while not run_together(self.improved_pages)[0]:
+				sleep(0.05)
+			self.cancel()
+
+		self.on_second_read = cancel_after_a_page
+		parse.run(**self.queued_job())
+		self.assert_cancelled()
+		kept = self.improved_pages()
+		pages = imports_api.get_remaining_work(self.name)["pages"]
+		self.assertEqual((pages["total"], pages["finished"]), (PAGES, kept))
+		self.assertGreater(kept, 0)
+
+		reads = self.reads
+		imports_api.retry(self.name)
+		self.assertEqual(self.saved("stage_label", "stage_key", "expected_end"), ("Queued", None, None))
+		parse.run(**self.queued_job())
+		self.assertEqual(self.saved("status", "stage_key"), ("In Review", None))
+		self.assertEqual(self.reads - reads, PAGES - kept)
+
+	def test_a_cancelled_import_can_be_deleted_while_its_job_still_runs(self):
+		def cancel_and_delete():
+			self.cancel()
+			run_together(lambda: frappe.delete_doc("Wikify Import", self.name))
+
+		self.on_first_read = cancel_and_delete
+		parse.run(**self.queued_job())
+		frappe.db.rollback()
+		self.assertFalse(frappe.db.exists("Wikify Import", self.name))
+		self.assertFalse(frappe.db.exists("Source Document", {"import": self.name}))
+		self.assertFalse(frappe.db.exists("Import Log Entry", {"import": self.name}))
+
+	def test_a_job_that_finishes_first_wins_from_a_cancel(self):
+		commit_run = _util.commit_run
+		site = frappe.local.site
+		cancels = []
+
+		def read_and_cancel():
+			if frappe.db.db_type == "mariadb":
+				frappe.db.sql("set session innodb_snapshot_isolation = 1")
+			frappe.db.get_value("Wikify Import", self.name, "status")
+			imports_api.cancel_import(self.name)
+
+		def cancel_on_another_thread():
+			frappe.init(site)
+			run_together(read_and_cancel)
+
+		def commit_while_cancelled():
+			finishing = frappe.db.get_value("Wikify Import", self.name, "status") == "In Review"
+			if finishing and not cancels:
+				cancels.append(pool.submit(cancel_on_another_thread))
+				# The cancel now waits for the row that this commit releases.
+				sleep(0.5)
+			commit_run()
+
+		with (
+			ThreadPoolExecutor(1) as pool,
+			patch.object(_util, "commit_run", side_effect=commit_while_cancelled),
+		):
+			parse.run(**self.queued_job())
+			with self.assertRaisesRegex(frappe.ValidationError, "not running any more"):
+				cancels[0].result()
+		status, wiki_space = self.saved("status", "wiki_space")
+		self.assertEqual(status, "In Review")
+		self.assertTrue(wiki_space)
+
+	def test_a_cancel_while_the_wiki_is_built_does_not_link_it(self):
+		set_document_wiki = generate.store.set_document_wiki
+
+		def cancel_at_the_end(*args, **kwargs):
+			set_document_wiki(*args, **kwargs)
+			if kwargs.get("status") == "Wiki-Generated":
+				self.cancel()
+
+		with patch.object(generate.store, "set_document_wiki", side_effect=cancel_at_the_end):
+			parse.run(**self.queued_job())
+		self.assert_cancelled()
+
+	def test_a_running_import_says_which_step_runs_and_when_it_may_end(self):
+		steps = []
+
+		def note_step():
+			[saved] = run_together(lambda: self.saved("stage_key", "stage_progress"))
+			steps.append(saved)
+
+		self.on_first_read = note_step
+		parse.run(**self.queued_job())
+		self.assertEqual(steps, [("improve", 25)])
+		self.assertEqual(self.saved("stage_key", "stage_progress", "expected_end"), (None, 100, None))

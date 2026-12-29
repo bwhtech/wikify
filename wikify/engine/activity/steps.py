@@ -162,6 +162,19 @@ def publish_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	]
 
 
+def cancel_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	return [
+		{
+			"id": f"{run.id}-cancel",
+			"icon": "cancel",
+			"title": "Stopped the import",
+			"summary": "The finished pages are kept",
+			"status": "done",
+			"start": run.entries[0]["creation"],
+		}
+	]
+
+
 def legacy_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	"""One plain step per streak of one stage, showing its last message."""
 	blocks: list[list[dict]] = []
@@ -259,5 +272,6 @@ KINDS = {
 	"review": review_steps,
 	"assistant": assistant_steps,
 	"publish": publish_steps,
+	"cancel": cancel_steps,
 	"legacy": legacy_steps,
 }
