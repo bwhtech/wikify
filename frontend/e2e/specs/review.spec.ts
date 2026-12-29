@@ -123,12 +123,12 @@ test.describe("review", () => {
 			await page.goto(`/wikify/import/${run.import}/wiki`);
 			const tray = page.getByRole("region", { name: "Review spots" });
 			await tray.locator("[data-spot]").first().click();
-			await expect(tray.getByText(`1 of ${issues.length}`)).toBeVisible();
+			await expect(tray.getByText(`1 of ${issues.length}`, { exact: true })).toBeVisible();
 			await expect(tray.locator("[data-spot]")).toHaveCount(0);
 			await expect(tray.getByRole("button", { name: "Previous spot" })).toBeDisabled();
 
 			await tray.getByRole("button", { name: "Next spot" }).click();
-			await expect(tray.getByText(`2 of ${issues.length}`)).toBeVisible();
+			await expect(tray.getByText(`2 of ${issues.length}`, { exact: true })).toBeVisible();
 			const spot = new URL(page.url()).searchParams.get("spot");
 			await expect(tray.getByRole("heading", { level: 3 })).toHaveText(
 				issues.find((issue: { id: string }) => issue.id === spot).title,
@@ -147,7 +147,7 @@ test.describe("review", () => {
 			await page.goto(`/wikify/import/${run.import}/wiki`);
 			const tray = page.getByRole("region", { name: "Review spots" });
 			const heading = tray.getByRole("heading", { level: 2 });
-			const grip = tray.getByTitle("Drag to move. Double-click to dock.");
+			const grip = tray.getByRole("button", { name: /^Move the tray/ });
 			const pane = tray.locator("xpath=ancestor::div[contains(@class, 'relative')][1]");
 			const docked = await tray.boundingBox();
 
@@ -179,6 +179,85 @@ test.describe("review", () => {
 			await grip.dblclick();
 			await expect.poll(async () => (await tray.boundingBox()).x).toBeCloseTo(docked.x, 0);
 			await expect.poll(async () => (await tray.boundingBox()).y).toBeCloseTo(docked.y, 0);
+
+			await grip.focus();
+			await page.keyboard.press("ArrowUp");
+			await page.keyboard.press("Shift+ArrowUp");
+			expect((await tray.boundingBox()).y).toBeCloseTo(docked.y - 144, 0);
+			await page.reload();
+			await expect(heading).toBeVisible();
+			expect((await tray.boundingBox()).y).toBeCloseTo(docked.y - 144, 0);
+			await grip.press("Home");
+			expect((await tray.boundingBox()).y).toBeCloseTo(docked.y, 0);
+		},
+	);
+
+	test(
+		"R-13 a filter narrows the list and the paging, and the keyboard keeps its place without swapping the pages",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			for (const target of (await leafPages(api)).slice(1, 3)) await breakTable(api, target);
+			const { issues } = await review(api);
+			// Answered here, because the fixture may hold no spot of another type.
+			await page.route(/wikify\.api\.review\.get_review/, async (route) => {
+				const response = await route.fetch();
+				const { data } = await response.json();
+				data.issues = data.issues.map((issue: { severity: string; category: string }, index: number) =>
+					index ? { ...issue, severity: "blocks" } : { ...issue, severity: "review", category: "text" },
+				);
+				await route.fulfill({ response, json: { data } });
+			});
+
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tray = page.getByRole("region", { name: "Review spots" });
+			const rows = tray.locator("[data-spot]");
+			const blockers = tray.getByRole("button", { name: /^Blockers/ });
+			await expect(rows).toHaveCount(issues.length);
+			await blockers.click();
+			await expect(blockers).toHaveAttribute("aria-pressed", "true");
+			await expect(rows).toHaveCount(issues.length - 1);
+
+			const url = page.url();
+			const peeked = page.waitForRequest(/preview_fix/, { timeout: 1000 }).catch(() => null);
+			await rows.first().focus();
+			await page.keyboard.press("ArrowDown");
+			await expect(rows.nth(1)).toBeFocused();
+			expect(await peeked).toBeNull();
+			expect(page.url()).toBe(url);
+
+			await page.keyboard.press("Enter");
+			await expect(tray.getByText(`2 of ${issues.length - 1}`, { exact: true })).toBeVisible();
+			await expect(tray.getByRole("group", { name: "Selected spot" })).toBeFocused();
+			await expect(tray.getByRole("status").first()).toContainText(`Spot 2 of ${issues.length - 1}. Blocks publishing.`);
+			await page.keyboard.press("Escape");
+			await expect(rows.nth(1)).toBeFocused();
+		},
+	);
+
+	test(
+		"R-14 Auto-fix names its spots and says what it costs, and a spot that fails to load offers Retry",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const [target] = await leafPages(api);
+			await breakTable(api, target);
+			const plan = await api.call("wikify.api.review.get_auto_fix_plan", { import_name: run.import });
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tray = page.getByRole("region", { name: "Review spots" });
+			await tray.getByRole("button", { name: /^Auto-fix/ }).click();
+			const dialog = page.getByRole("dialog");
+			await expect(dialog.getByRole("listitem")).toHaveCount(plan.spots.length);
+			await expect(dialog).toContainText("Add the missing table header lines");
+			await expect(dialog).toContainText("free");
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await expect(dialog).toHaveCount(0);
+
+			const detail = /wikify\.api\.review\.get_issue/;
+			await page.route(detail, (route) => route.fulfill({ status: 500, json: { errors: [] } }));
+			await tray.locator("[data-spot]").first().click();
+			await expect(tray.getByRole("alert")).toHaveText("Could not load this spot.");
+			await page.unroute(detail);
+			await tray.getByRole("button", { name: "Retry" }).click();
+			await expect(tray.getByRole("heading", { level: 3 })).toBeVisible();
 		},
 	);
 
@@ -289,6 +368,9 @@ test.describe("review", () => {
 				await expect(article.getByRole("heading", { level: 1 })).toHaveText(target.title);
 				await expect(page.getByRole("group", { name: "Selected spot" }).getByRole("heading")).toBeVisible();
 				await expect(page.locator(".wikify-change").first()).toBeVisible();
+				const tray = await page.getByRole("region", { name: "Review spots" }).boundingBox();
+				expect([tray.x, tray.width]).toEqual([0, 390]);
+				await expect(page.getByRole("button", { name: /^Move the tray/ })).toHaveCount(0);
 				await article.evaluate((el) => (el.scrollTop = 120));
 				const place = await scrolled();
 				expect(place).toBeGreaterThan(0);
