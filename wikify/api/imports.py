@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import frappe
 import tenacity
 from frappe import _
-from frappe.utils import now_datetime
+from frappe.utils import cstr, now_datetime
 from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import (
@@ -13,7 +13,7 @@ from wikify.api.permission import (
 	can_edit_wiki_space,
 	wiki_space_readers,
 )
-from wikify.engine import spend
+from wikify.engine import estimate, spend
 from wikify.engine.generate import count_wiki_pages, publish_wiki
 from wikify.engine.review import ReviewQueue
 from wikify.jobs import stalled
@@ -25,7 +25,14 @@ from wikify.jobs._util import (
 	publish_progress,
 	start_import_run,
 )
-from wikify.source_pdf import assert_importable, save_upload
+from wikify.source_pdf import (
+	assert_importable,
+	count_pages,
+	discard_uploads,
+	find_copies,
+	find_own_uploads,
+	save_upload,
+)
 
 if TYPE_CHECKING:
 	from frappe.core.doctype.file.file import File
@@ -84,7 +91,8 @@ def _find_started(request_keys: list[str]) -> dict[str, str]:
 
 def _create_import(pdf_file_url: str, title: str, project: str, request_key: str | None) -> str:
 	imp = frappe.new_doc("Wikify Import")
-	imp.import_title = title or pdf_file_url.rsplit("/", 1)[-1].removesuffix(".pdf")
+	file_title = pdf_file_url.rsplit("/", 1)[-1].removesuffix(".pdf")
+	imp.import_title = cstr(title).strip() or file_title.strip() or _("Untitled")
 	imp.pdf = pdf_file_url
 	imp.project = project
 	imp.status = "Processing"
@@ -116,6 +124,40 @@ def upload_pdf() -> File:
 	if content is None:
 		frappe.throw(_("No file was uploaded."))
 	return save_upload(frappe.local.uploaded_filename, content)
+
+
+@frappe.whitelist(methods=["GET"])
+def preview_uploads(files: list[str] | str, project: str | None = None) -> dict:
+	"""What the user should know before an import starts: the pages of each upload, a document of the
+	project that was made from the same PDF, and what the AI work will probably cost."""
+	frappe.has_permission("Wikify Import", "create", throw=True)
+	uploads = find_own_uploads(_file_names(files))
+	copies = find_copies(uploads, project) if project else {}
+	pages = {upload.name: count_pages(upload) for upload in uploads}
+	return {
+		"files": {
+			upload.name: {"pages": pages[upload.name], "copy": copies.get(upload.content_hash)}
+			for upload in uploads
+		},
+		"pages": sum(pages.values()),
+		"estimate": estimate.for_pages(sum(pages.values())),
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def discard_files(files: list[str] | str) -> None:
+	"""Delete uploads that the user took back. A file that an import uses is kept."""
+	frappe.has_permission("Wikify Import", "create", throw=True)
+	discard_uploads(_file_names(files))
+
+
+def _file_names(files: list[str] | str) -> list[str]:
+	names = frappe.parse_json(files)
+	if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+		frappe.throw(_("files must be a list of File names."))
+	if len(names) > MAX_BATCH:
+		frappe.throw(_("Send at most {0} files at a time.").format(MAX_BATCH))
+	return names
 
 
 @frappe.whitelist(methods=["POST"])

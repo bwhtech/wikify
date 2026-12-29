@@ -21,6 +21,8 @@ PDF_HEADER = b"%PDF-"
 HEADER_SEARCH_BYTES = 1024
 # In square points, so also the pixels of the 72 dpi image that the page parser makes. A0 is 8 million.
 MAX_PAGE_AREA = 50_000_000
+# Under the 140 characters of a Data field, because Frappe can add a few to make the name unique.
+MAX_FILE_NAME = 130
 
 
 class PdfRefusedError(frappe.ValidationError):
@@ -32,6 +34,8 @@ def save_upload(file_name: str, content: bytes) -> File:
 	is_small_enough = len(content) <= get_max_file_size()
 	if is_small_enough and (reason := find_upload_refusal(file_name, content)):
 		frappe.throw(reason, PdfRefusedError)
+	if len(file_name) > MAX_FILE_NAME:
+		file_name = file_name[: MAX_FILE_NAME - 4].strip() + file_name[-4:]
 	return frappe.new_doc("File", file_name=file_name, content=content, folder="Home", is_private=1).insert()
 
 
@@ -58,6 +62,49 @@ def find_upload_refusal(file_name: str, content: bytes) -> str | None:
 
 def damaged_message(file_name: str) -> str:
 	return _("{0} is damaged or is not a real PDF. Upload a new copy.").format(file_name)
+
+
+def find_own_uploads(names: list[str]) -> list[File]:
+	"""The Files among these that the current user uploaded and that no record uses."""
+	unused = {"owner": frappe.session.user, "is_private": 1, "attached_to_name": ["is", "not set"]}
+	found = frappe.get_all("File", filters={"name": ["in", names], **unused}, pluck="name")
+	return [frappe.get_doc("File", name) for name in found]
+
+
+def discard_uploads(names: list[str]) -> None:
+	for upload in find_own_uploads(names):
+		# An import that started a moment ago can have taken the file.
+		file = frappe.get_doc("File", upload.name, for_update=True)
+		if not file.attached_to_name and is_pdf(file):
+			file.delete()
+
+
+def count_pages(file: File) -> int:
+	with pymupdf.open(file.get_full_path()) as document:
+		return document.page_count
+
+
+def find_copies(files: list[File], project: str) -> dict[str, dict]:
+	"""By content hash, the newest import in this project that was made from the same PDF. Imports that
+	the user cannot read are left out."""
+	attached = frappe.get_all(
+		"File",
+		filters={
+			"content_hash": ["in", [file.content_hash for file in files] or [""]],
+			"attached_to_doctype": "Wikify Import",
+		},
+		fields=["content_hash", "attached_to_name"],
+	)
+	names = [row.attached_to_name for row in attached]
+	imports = frappe.get_list(
+		"Wikify Import",
+		filters={"name": ["in", names or [""]], "project": project},
+		fields=["name", "import_title"],
+		order_by="creation asc",
+		limit_page_length=0,
+	)
+	hashes = {row.attached_to_name: row.content_hash for row in attached}
+	return {hashes[row.name]: {"name": row.name, "title": row.import_title} for row in imports}
 
 
 def assert_importable(file_url: str) -> File:
