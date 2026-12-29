@@ -1,8 +1,11 @@
 <script setup>
 import { computed, ref, watch } from "vue";
-import { Button, Spinner } from "frappe-ui";
+import { Button, Spinner, TextInput } from "frappe-ui";
+import { useIsTouch } from "@/composables/useMediaQuery";
 import { useRowsBelow } from "@/composables/useRowsBelow";
-import { titleFor } from "@/composables/usePdfUpload";
+import { MAX_TITLE, titleFor } from "@/composables/usePdfUpload";
+import { formatBytes } from "@/utils/fileSize";
+import { plural } from "@/utils/plural";
 import { uploadSummary } from "@/utils/uploadSummary";
 
 // Shared by the New Document dialog and the drop zone of the document list. The state
@@ -15,8 +18,14 @@ const props = defineProps({
 	showsStart: { type: Boolean, default: false },
 	// The dialog has its own Retry when nothing else can be done.
 	hidesRetry: { type: Boolean, default: false },
+	// By upload: `pages`, and `copy`, the document of the project that has the same PDF.
+	// With it, a row has a second line for its size, state and pages.
+	files: { type: Object, default: null },
+	editsTitles: { type: Boolean, default: false },
+	locksTitles: { type: Boolean, default: false },
 });
-const emit = defineEmits(["remove", "remove-refused", "retry", "start", "dismiss"]);
+const emit = defineEmits(["remove", "remove-refused", "rename", "retry", "start", "dismiss"]);
+const isTouch = useIsTouch();
 
 const summary = computed(() => uploadSummary(props.rows, props.startError));
 const isTitled = computed(() => props.rows.length > 1 || !!props.startError);
@@ -66,8 +75,19 @@ function canRetry(row) {
 	return !summary.value.canRetryAll && !props.hidesRetry;
 }
 
-function isRenamed(row) {
-	return props.rows.length > 1 && row.title !== titleFor(row.file);
+function canRename(row) {
+	return props.editsTitles && row.status !== "error";
+}
+
+function details(row) {
+	const pages = props.files[row.uploadId]?.pages;
+	const state = stateText(row) || (pages && plural(pages, "page"));
+	const isRenamed = canRename(row) && row.title.trim() !== titleFor(row.file);
+	return [formatBytes(row.file.size), state, isRenamed && row.name].filter(Boolean).join(" · ");
+}
+
+function copyOf(row) {
+	return props.files?.[row.uploadId]?.copy;
 }
 </script>
 
@@ -170,7 +190,28 @@ function isRenamed(row) {
 						/>
 					</div>
 					<div class="pr-2">
+						<TextInput
+							v-if="canRename(row)"
+							:model-value="row.title"
+							variant="ghost"
+							:size="isTouch ? 'lg' : 'sm'"
+							:aria-label="`Title of ${row.name}`"
+							:placeholder="titleFor(row.file) || 'Untitled'"
+							:maxlength="MAX_TITLE"
+							:disabled="locksTitles"
+							class="group/title -ml-2 touch:-ml-3"
+							@update:model-value="emit('rename', row.id, $event)"
+						>
+							<template #suffix>
+								<span
+									v-if="!locksTitles"
+									class="lucide-pencil size-3.5 text-ink-gray-4 group-focus-within/title:hidden"
+									aria-hidden="true"
+								/>
+							</template>
+						</TextInput>
 						<p
+							v-else
 							class="truncate text-sm leading-7 text-ink-gray-8 touch:my-2.5 touch:line-clamp-2 touch:whitespace-normal touch:break-words touch:leading-5"
 							:title="row.name"
 						>
@@ -181,21 +222,39 @@ function isRenamed(row) {
 						</p>
 						<p
 							v-if="row.status === 'error' && !summary.sharedError"
-							class="-mt-0.5 pb-1 text-p-sm text-ink-red-7 touch:-mt-2 touch:pb-2"
+							class="-mt-0.5 break-words pb-1 text-p-sm text-ink-red-7 touch:-mt-2 touch:pb-2"
 							role="alert"
 						>
 							{{ row.error }}
 						</p>
 						<p
-							v-else-if="isRenamed(row)"
-							class="-mt-0.5 truncate pb-1 text-p-sm text-ink-gray-6 touch:-mt-2 touch:pb-2"
+							v-else-if="files && row.status !== 'error'"
+							class="-mt-0.5 truncate pb-1 text-p-sm tabular-nums text-ink-gray-6 touch:pb-2"
+							:class="!canRename(row) && 'touch:-mt-2'"
 						>
-							Title: {{ row.title }}
+							{{ details(row) }}
+						</p>
+						<p
+							v-if="copyOf(row)"
+							class="-mt-1 truncate pb-1 text-p-sm text-ink-gray-7 touch:pb-2"
+						>
+							<span
+								class="lucide-triangle-alert mr-1 inline-block size-3.5 align-[-2px] text-ink-amber-5"
+								aria-hidden="true"
+							/>
+							Same PDF as
+							<a
+								:href="`/wikify/import/${copyOf(row).name}`"
+								target="_blank"
+								class="underline underline-offset-2"
+								:title="copyOf(row).title"
+								>{{ copyOf(row).title }}</a
+							>
 						</p>
 					</div>
 
 					<p
-						v-if="row.status !== 'error'"
+						v-if="row.status !== 'error' && !files"
 						class="mr-1 w-14 text-right text-sm leading-7 tabular-nums text-ink-gray-6 touch:leading-10"
 					>
 						{{ stateText(row) }}

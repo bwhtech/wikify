@@ -19,7 +19,11 @@ export function uploadPdf(file, onProgress, signal) {
 		};
 		request.onerror = () => reject(readFailure(0, {}));
 		request.onabort = () => reject(signal.reason);
-		signal?.addEventListener("abort", () => request.abort());
+		// The server keeps a file that arrived in full, even when nobody waits for the answer. The
+		// caller needs its name to delete it.
+		let hasArrived = false;
+		request.upload.onload = () => (hasArrived = true);
+		signal?.addEventListener("abort", () => hasArrived || request.abort());
 		request.open("POST", UPLOAD_URL);
 		request.setRequestHeader("Accept", "application/json");
 		request.setRequestHeader("X-Frappe-CSRF-Token", window.csrf_token || "");
