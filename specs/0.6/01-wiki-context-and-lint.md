@@ -1,7 +1,8 @@
 # 0.6 — Wiki-Tab Agent Context & Markdown Lint
 
-> Behavior spec. Delivery order lives in
-> [`IMPLEMENTATION-PLAN.md`](IMPLEMENTATION-PLAN.md) (slices 29–31).
+> **Outdated parts:** section 1 and section 2.6 describe an assistant and screens that are gone.
+> `repair_markdown` in `engine/lint.py` now fixes more than the table separators.
+> The rest of this release is [archived](../README.md#archive).
 
 ## 1. Wiki-tab agent context
 

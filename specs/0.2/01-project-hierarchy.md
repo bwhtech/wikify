@@ -1,5 +1,9 @@
 # 0.2 / 01 — Project Hierarchy & Context
 
+> **Outdated parts:** the default "Uncategorized" project, `naming_series`, `agent_model`, the
+> classifier and the Explore page are gone. The app opens on Home, not on Projects.
+> The rest of this release is [archived](../README.md#archive).
+
 Today every Import and Source Document is global — one flat list. 0.2 introduces a
 **Project** as the top-level container: you create a project, then upload documents
 *into* it. A project also carries a **context prompt** that steers every LLM step and
@@ -102,7 +106,7 @@ prompt. No logic changes beyond prompt assembly; blank context = current behavio
 | VLM re-parse | `engine/parsers/vlm.py` | Same block in the vision prompt (e.g. "this is a surgical manual; label anatomical diagrams precisely"). |
 | Classification | `engine/loader/classifier.py` | Append context after the taxonomy so the classifier reads domain hints. |
 | Wiki generation | `engine/loader/wiki.py` | Context available for any title/intro normalization (light touch — generation is mostly structural). |
-| **Agent** | `wikify/agent/loop.py` | Injected into the system prompt whenever a project is in scope (see [`02-ai-agent.md`](02-ai-agent.md)). |
+| **Agent** | `wikify/agent/loop.py` | Injected into the system prompt whenever a project is in scope (see `02-ai-agent.md`). |
 
 Thread the value through the **jobs** (`jobs/parse.py`, `jobs/remediate.py`,
 `jobs/classify.py`, `jobs/generate.py`), which already load the Import — read

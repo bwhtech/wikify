@@ -1,5 +1,9 @@
 # 0.5 — Graph View: model, reference edges, API, frontend
 
+> **Outdated parts:** section types are gone, and with them the node colors, the type filter,
+> the legend and `meta.types`. The routes are `/import/:name/graph` and `/project/:name/graph`.
+> The rest of this release is [archived](../README.md#archive).
+
 ## 1. Lineage — the graph we already have
 
 The POC persisted a literal graph (`scratch/pdf_lab/loader/graph.py`):

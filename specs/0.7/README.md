@@ -78,7 +78,7 @@ are in [`01-review-queue.md`](01-review-queue.md).
 
 ## Conventions
 
-These are unchanged from [`../0.6/README.md`](../0.6/README.md). The backend follows
+These are unchanged from 0.6 ([archived](../README.md#archive)). The backend follows
 the `frappe-app-dev` skill, engine work goes behind the `store.py` seam, and APIs stay
 thin and whitelisted. The frontend uses frappe-ui v1 and semantic tokens. Verify each
 slice on a local site before starting the next. Numbering continues from 0.6, so this

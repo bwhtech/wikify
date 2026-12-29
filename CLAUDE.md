@@ -1,60 +1,69 @@
-# Wikify — agent guide
+# Wikify: agent guide
 
-PDFs → reviewed, navigable **Frappe Wiki** spaces. A Frappe app (`wikify/`) with
-a Frappe UI v1 SPA, porting the validated POC pipeline (`scratch/pdf_lab/`) into
-first-class DocTypes + a guided review UI.
+Wikify turns PDFs into reviewed **Frappe Wiki** spaces. It is a Frappe app (`wikify/`) with a
+Vue SPA built on Frappe UI v1 (`frontend/`).
 
 ## Read first
 
-- `specs/product/README.md` — product spec index (the **what**).
-- `specs/product/IMPLEMENTATION-PLAN.md` — tracer-bullet slices, delivery order, and
-  the **Verification** protocol (the **how/when**). Build in slice order; verify each
-  slice before moving on.
-- `scratch/pdf_lab/` — the working POC the `engine/` package is ported from. Logic is
-  unchanged on port; only the I/O boundaries change (no Flask, no SQLite → DocTypes).
+- `docs/what-is-wikify.md`: what the product does, for a user.
+- `specs/README.md`: the index of the specs. When two specs disagree, the newer one wins.
+
+## Where the code lives
+
+| Path | Holds |
+|---|---|
+| `wikify/api/` | Whitelisted methods. Keep them thin. |
+| `wikify/engine/` | The pipeline: parse, score, improve, split into sections, tag, generate the wiki. `store.py` is its ORM seam. |
+| `wikify/engine/review/` | The review queue: rules that find spots, and the fixes for them. |
+| `wikify/engine/activity/` | Folds log entries into the activity timeline. |
+| `wikify/home/` | Filters, counts and rows of the Home page. |
+| `wikify/jobs/` | Background jobs. |
+| `wikify/agent/` | The assistant, on Frappe Flow. |
+| `wikify/rag/` | Search over the wikis. |
+| `wikify/tests/` | Python tests. `evals/` calls a real model and is not part of the suite. |
+| `frontend/src/`, `frontend/tests/`, `frontend/e2e/` | The SPA, its unit tests, and the Playwright suite. |
 
 ## Dev environment
 
 | | |
 |---|---|
-| Bench root | the folder that holds `apps/` and `sites/` (run all `bench` commands here) |
-| Dev site | **`pdf.localhost`** |
+| Bench root | The folder that holds `apps/` and `sites/`. Run all `bench` commands there. |
+| Dev site | `wikify.localhost`, the name CI uses. Replace it with your own site in the commands below. |
 | Login | `Administrator`, with the password you chose for your site |
-| Installed apps | `frappe`, `wiki`, `wikify` (`wiki` is the wiki-generation target — Slice 7) |
-| SPA mount | `/wikify` (once Slice 1a lands) |
-| LLM key | `Wikify Settings`. In developer mode, `OPENROUTER_KEY` in `apps/wikify/.env` also works |
+| Apps on the site | `frappe`, `wiki`, `wikify` |
+| SPA | `/wikify` |
+| LLM key | `Wikify Settings`. In developer mode, `OPENROUTER_KEY` in `apps/wikify/.env` also works. |
 
-Frappe is installed on the bench; `bench` may not be on `PATH` in a bare shell — invoke
-from the bench root.
+On a bench managed by Pilot there is no `bench` command. Use
+`pilot frappe --site wikify.localhost <command>` instead of `bench --site wikify.localhost <command>`.
 
-## Common commands (from bench root)
+## Common commands
 
 ```bash
-bench start                                   # web + socketio + workers + redis (needed for jobs + realtime)
-bench --site pdf.localhost migrate            # apply DocType / schema changes
-bench --site pdf.localhost console            # interactive python REPL with frappe loaded
-bench --site pdf.localhost execute wikify.engine.parse_pdf --kwargs "{'pdf_path': '...'}"   # headless pipeline run
-bench --site pdf.localhost run-tests --app wikify
-bench build --app wikify                       # build the SPA (or use vite dev via the frontend)
-bench --site pdf.localhost set-config developer_mode 1   # export DocType json on change
-bench --site pdf.localhost clear-cache
+bench start                                                  # web, socketio, workers and redis
+bench --site wikify.localhost migrate                        # apply DocType and patch changes
+bench --site wikify.localhost run-tests --app wikify         # Python tests
+bench --site wikify.localhost execute wikify.engine.parse_pdf --kwargs "{'pdf_path': '...'}"
+bench build --app wikify                                     # build the SPA
+
+cd apps/wikify/frontend
+yarn test                                                    # frontend unit tests
+yarn check-bundle                                            # bundle size, after a build
+npx playwright test -c e2e                                   # needs frontend/e2e/.env.e2e
 ```
 
-Background jobs (parse/remediate/generate) run on the **long** queue and emit
-progress over realtime — `bench start` (or a running worker + socketio) must be up to
-exercise them end-to-end.
+Import and review jobs run on the **long** queue and report progress over realtime, so
+`bench start` must run to try them end to end.
 
 ## Conventions
 
-- **Backend:** follow `specs/product/` + the `frappe-app-dev` skill. DocTypes per
-  `02-data-model.md`; pipeline lives in `wikify/engine/` with `engine/store.py` as the
-  ORM seam; jobs in `wikify/jobs/`; thin whitelisted APIs in `wikify/api/`.
-- **Frontend:** Frappe UI v1 + the `frappe-ui` skill. Data via `useCall`/`useList`/
-  `useDoc` (v3 — **not** legacy `createResource`). Semantic tokens only (`bg-surface-*`,
-  `text-ink-*`, `border-outline-*`); one solid primary action per page.
-- **Verify each slice** against `pdf.localhost` per the plan's Verification section
-  before starting the next.
-- `pre-commit` (ruff/eslint/prettier/pyupgrade) runs on commit; keep it green.
+- **Backend:** follow the `frappe-app-dev` skill. Engine code reads and writes through
+  `engine/store.py`.
+- **Frontend:** follow the `frappe-ui` skill. Load data with `useCall`, `useList` and `useDoc`,
+  **not** the legacy `createResource`. Use semantic tokens only (`bg-surface-*`, `text-ink-*`,
+  `border-outline-*`), and one solid primary action per page.
+- **Specs:** when a change alters behavior that a spec describes, update the spec too.
+- `pre-commit` (gitleaks, ruff, prettier, eslint) runs on commit. Keep it green.
 
 ## Git
 
