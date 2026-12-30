@@ -27,7 +27,8 @@ const router = useRouter();
 const isNarrow = useIsNarrow();
 const split = usePaneSplit();
 const { wikiWidth, pdfOpen } = split;
-const hasPdf = computed(() => Boolean(props.imp?.source_document));
+// Until the document is here its PDF pane holds its place, or the page would jump aside.
+const hasPdf = computed(() => !props.imp || Boolean(props.imp.source_document));
 const showPdf = computed(
 	() => hasPdf.value && (isNarrow.value ? Boolean(route.query.pdf) : pdfOpen.value)
 );
@@ -335,8 +336,8 @@ defineExpose({
 				:class="isNarrow ? 'absolute inset-0 z-20 focus:outline-none' : 'flex-1'"
 				:tabindex="isNarrow ? -1 : undefined"
 				:sheet="isNarrow"
-				:source-document="imp.source_document"
-				:pdf="imp.pdf"
+				:source-document="imp?.source_document"
+				:pdf="imp?.pdf"
 				:flagged="flagged"
 				:regions="regions"
 				@collapse="closePdf"
