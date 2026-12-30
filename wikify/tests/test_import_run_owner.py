@@ -260,7 +260,9 @@ class TestImportRunOwner(IntegrationTestCase):
 
 	def test_a_cancelled_import_goes_on_from_its_finished_pages(self):
 		def cancel_after_a_page():
-			while not run_together(self.improved_pages)[0]:
+			for _attempt in range(200):
+				if run_together(self.improved_pages)[0]:
+					break
 				sleep(0.05)
 			self.cancel()
 

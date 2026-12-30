@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useIntervalFn } from "@vueuse/core";
-import { Alert, Button, LoadingIndicator, Progress, dayjs, dayjsLocal, useCall } from "frappe-ui";
+import { Alert, Button, LoadingIndicator, Progress, dayjs, dayjsLocal } from "frappe-ui";
 import { canWriteImport } from "@/data/permissions";
 import { duration } from "@/utils/format";
 import {
@@ -17,10 +17,11 @@ import { isCancelled } from "@/utils/status";
 const canWrite = canWriteImport();
 
 const props = defineProps({
-	importName: { type: String, required: true },
 	imp: { type: Object, required: true },
+	// From useRemainingWork.
+	work: { type: Object, required: true },
 });
-const emit = defineEmits(["retry", "show-raw", "stopping"]);
+const emit = defineEmits(["retry", "show-raw"]);
 
 const stopped = computed(() => props.imp.status === "Failed");
 const cancelled = computed(() => isCancelled(props.imp));
@@ -29,35 +30,6 @@ const queued = computed(() => !stopped.value && !props.imp.started_at);
 const running = computed(() => !stopped.value && !queued.value);
 const currentStep = computed(() => (running.value ? stepIndex(props.imp.stage_key) : -1));
 const failure = computed(() => props.imp.error || "No wiki was built.");
-
-const work = useCall({
-	url: "/api/v2/method/wikify.api.imports.get_remaining_work",
-	method: "GET",
-	params: () => ({ import_name: props.importName }),
-	immediate: false,
-});
-// useCall drops its data when the server answers with an error, and the wait has to go on.
-const known = shallowRef(null);
-watch(
-	() => work.data,
-	(data) => data && (known.value = data)
-);
-const stopping = computed(() => stopped.value && Boolean(known.value?.is_stopping));
-watch(stopping, (value) => emit("stopping", value));
-onBeforeUnmount(() => emit("stopping", false));
-watch(
-	[stopped, queued],
-	() => {
-		if (!running.value) work.reload();
-	},
-	{ immediate: true }
-);
-const poll = useIntervalFn(() => !work.loading && work.reload(), 5_000, { immediate: false });
-watch(
-	() => queued.value || stopping.value,
-	(waits) => (waits ? poll.resume() : poll.pause()),
-	{ immediate: true }
-);
 
 const now = ref(dayjs());
 const clock = useIntervalFn(() => (now.value = dayjs()), 1_000, { immediate: false });
@@ -84,7 +56,7 @@ const facts = computed(() => {
 
 const action = computed(() => (cancelled.value ? "Continue" : "Retry"));
 const remaining = computed(() =>
-	canWrite && known.value ? remainingText(known.value.pages, action.value) : ""
+	canWrite && props.work.pages ? remainingText(props.work.pages, action.value) : ""
 );
 </script>
 
@@ -100,7 +72,7 @@ const remaining = computed(() =>
 		>
 			<template #description>
 				<p v-if="!cancelled" class="[overflow-wrap:anywhere]">{{ failure }}</p>
-				<p v-if="stopping">
+				<p v-if="work.isStopping">
 					Wikify is still finishing the pages it was reading. You can continue in a
 					moment.
 				</p>
@@ -113,7 +85,7 @@ const remaining = computed(() =>
 						size="sm"
 						:icon-left="cancelled ? 'lucide-play' : 'lucide-rotate-ccw'"
 						:label="action"
-						:disabled="stopping"
+						:disabled="work.isStopping"
 						@click="emit('retry')"
 					/>
 					<Button size="sm" label="Show details" @click="emit('show-raw')" />
@@ -144,8 +116,8 @@ const remaining = computed(() =>
 					<p class="text-p-sm tabular-nums text-ink-gray-6">{{ facts }}</p>
 				</template>
 				<p v-else class="text-p-sm text-ink-gray-6">
-					{{ queueText(known?.jobs_ahead) }}
-					{{ firstEstimate(known?.pages) }}
+					{{ queueText(work.jobsAhead) }}
+					{{ firstEstimate(work.pages) }}
 				</p>
 				<ol class="space-y-3">
 					<li

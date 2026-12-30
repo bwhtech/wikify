@@ -19,8 +19,10 @@ const props = defineProps({
 	imp: { type: Object, default: null },
 	// The get_review call.
 	review: { type: Object, required: true },
+	// From useRemainingWork.
+	work: { type: Object, required: true },
 });
-const emit = defineEmits(["changed", "retry", "show-raw", "stopping"]);
+const emit = defineEmits(["changed", "retry", "show-raw"]);
 const route = useRoute();
 const router = useRouter();
 
@@ -232,10 +234,9 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 			<ProcessingState
 				v-if="status === 'Processing' || status === 'Failed'"
 				class="h-full overflow-y-auto"
-				:import-name="importName"
 				:imp="imp"
+				:work="work"
 				@retry="emit('retry')"
-				@stopping="emit('stopping', $event)"
 				@show-raw="emit('show-raw')"
 			/>
 			<WikiPane

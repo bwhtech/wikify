@@ -11,6 +11,7 @@ import OverviewTab from "@/components/OverviewTab.vue";
 import PublishDialog from "@/components/PublishDialog.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
+import { useRemainingWork } from "@/composables/useRemainingWork";
 import { useAgentChanges } from "@/data/agentChanges";
 import { recordRecent } from "@/data/commandPalette";
 import { useCurrentProject } from "@/data/currentProject";
@@ -167,8 +168,7 @@ const retryCall = useCall({
 	method: "POST",
 	immediate: false,
 });
-// The job of a cancelled import still ends its open reads, and the server refuses a retry until then.
-const isStopping = ref(false);
+const work = useRemainingWork(props.name, () => imp.doc);
 async function retry() {
 	await send(retryCall, { import_name: props.name });
 	if (retryCall.error) {
@@ -322,7 +322,7 @@ onUnmounted(() => {
 						variant="solid"
 						:label="isCancelled(imp.doc) ? 'Continue' : 'Retry'"
 						:icon-left="isCancelled(imp.doc) ? 'lucide-play' : 'lucide-rotate-ccw'"
-						:disabled="isStopping"
+						:disabled="work.isStopping"
 						:loading="retryCall.loading"
 						@click="retry"
 					/>
@@ -363,9 +363,9 @@ onUnmounted(() => {
 					:import-name="name"
 					:imp="imp.doc"
 					:review="review"
+					:work="work"
 					@changed="onReviewChanged"
 					@retry="retry"
-					@stopping="isStopping = $event"
 					@show-raw="showRaw = true"
 				/>
 				<OverviewTab
