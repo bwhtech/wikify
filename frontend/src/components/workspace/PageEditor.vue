@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { useEventListener } from "@vueuse/core";
 import { Alert, Button, LoadingIndicator, Textarea, dialog, toast, useCall } from "frappe-ui";
+import { SETTINGS_ROUTE_NAME } from "@/data/settingsRoute";
 import { errorText } from "@/utils/format";
 import { send } from "@/utils/send";
 
@@ -121,7 +122,8 @@ async function close() {
 	emit("close");
 }
 
-onBeforeRouteLeave(mayLeave);
+// Settings opens over this page, which stays as it is.
+onBeforeRouteLeave((to) => to.name === SETTINGS_ROUTE_NAME || mayLeave());
 onBeforeRouteUpdate(
 	(to, from) => (to.path === from.path && to.query.page === props.page) || mayLeave()
 );
