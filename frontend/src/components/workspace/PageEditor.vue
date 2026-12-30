@@ -83,7 +83,9 @@ async function save() {
 		return;
 	}
 	opened.value = { content: text.value };
-	await props.onSaved(props.page);
+	await props.onSaved();
+	// Does nothing if the user left this editor during a slow save.
+	emit("close");
 	toast.success("Page saved");
 }
 
