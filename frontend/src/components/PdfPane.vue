@@ -79,7 +79,7 @@ defineExpose({ show: turnTo });
 				v-if="pdf"
 				:href="pdf"
 				target="_blank"
-				class="flex min-w-0 items-center gap-1 text-sm text-ink-gray-6 hover:text-ink-gray-8 hover:underline"
+				class="flex min-w-0 items-center gap-1 text-sm text-ink-gray-6 hover:text-ink-gray-8 hover:underline touch:py-3"
 			>
 				<span class="truncate">Source PDF</span>
 				<span class="lucide-arrow-up-right size-3.5 shrink-0" aria-hidden="true" />

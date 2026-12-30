@@ -231,6 +231,7 @@ defineExpose({ reveal, focusRow });
 							variant="ghost"
 							size="xs"
 							icon="lucide-x"
+							class="touch:size-10"
 							label="Clear filter"
 							@click="clearFilter"
 						/>
@@ -339,7 +340,7 @@ defineExpose({ reveal, focusRow });
 					<span
 						v-if="row.spots"
 						data-spots
-						class="min-w-[18px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-xs-medium tabular-nums"
+						class="-my-0.5 min-w-[18px] shrink-0 rounded-full px-1.5 py-0.5 text-center text-xs-medium tabular-nums"
 						:class="
 							row.spots.blocks
 								? 'bg-surface-red-2 text-ink-red-7'

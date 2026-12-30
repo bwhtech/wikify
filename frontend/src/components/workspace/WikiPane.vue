@@ -22,6 +22,8 @@ import { allNodes } from "@/utils/wikiTree";
 
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
+	// The document itself is still on its way.
+	loading: { type: Boolean, default: false },
 	// Tree header when the space has no single top group, i.e. the document owns its space.
 	title: { type: String, default: "" },
 	// Open review spots; the tree counts them per page.
@@ -102,7 +104,9 @@ const tagCaptions = computed(() =>
 
 const treeLoading = computed(
 	() =>
-		(tree.loading && !tree.data) || (!tagsReady.value && spaceTags.loading && !spaceTags.data)
+		props.loading ||
+		(tree.loading && !tree.data) ||
+		(!tagsReady.value && spaceTags.loading && !spaceTags.data)
 );
 
 // When an admin renames, merges, or removes a page tag in Settings, refresh cached page
@@ -490,7 +494,7 @@ function readTreeOpen() {
 <template>
 	<div class="flex h-full min-h-0 min-w-0 flex-col">
 		<div
-			v-if="!wikiSpace"
+			v-if="!wikiSpace && !loading"
 			class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
 		>
 			<p class="text-base text-ink-gray-7">No wiki yet</p>
@@ -527,13 +531,16 @@ function readTreeOpen() {
 						@click="emit('show-pdf')"
 					/>
 				</div>
-				<div v-if="treeLoading" class="space-y-4 px-4 pt-3" aria-busy="true">
-					<Skeleton
-						v-for="i in 8"
-						:key="i"
-						class="h-4 rounded-4"
-						:class="i % 3 ? 'w-3/4' : 'w-1/2'"
-					/>
+				<div v-if="treeLoading" class="px-2" aria-busy="true">
+					<Skeleton class="h-7 rounded-4 touch:h-10" />
+					<div class="space-y-7 px-2 pt-6 lg:space-y-4 lg:pt-4">
+						<Skeleton
+							v-for="i in 8"
+							:key="i"
+							class="h-4 rounded-4"
+							:class="i % 3 ? 'w-3/4' : 'w-1/2'"
+						/>
+					</div>
 				</div>
 				<div
 					v-else-if="tree.error && !tree.data"
