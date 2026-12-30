@@ -57,10 +57,12 @@ watch(
 
 const status = computed(() => imp.doc?.status);
 const shownStatus = computed(() => displayStatus(imp.doc));
-// On a phone the title needs the room of the badge.
-const wikiTabTellsStatus = computed(
-	() => activeTab.value === "wiki" && ["Processing", "Failed"].includes(status.value)
-);
+// On a phone the title needs the room of the badge, and the tab or the button tells the status.
+const badgeClass = computed(() => {
+	if (!["Processing", "Failed"].includes(status.value)) return "";
+	if (activeTab.value === "wiki") return "max-sm:hidden";
+	return canWrite ? "max-[389px]:hidden" : "";
+});
 
 // A job that died never reports back, and the scheduled check may be off, so the page asks
 // once when it opens.
@@ -300,7 +302,7 @@ onUnmounted(() => {
 					<span class="text-ink-gray-4" aria-hidden="true">/</span></RouterLink
 				>
 				<h1
-					class="truncate text-md text-ink-gray-9 max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:leading-5"
+					class="truncate text-md text-ink-gray-9 max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:leading-5 max-sm:[overflow-wrap:anywhere]"
 				>
 					{{ imp.doc?.import_title || name }}
 				</h1>
@@ -310,7 +312,7 @@ onUnmounted(() => {
 					:theme="statusTheme(shownStatus)"
 					variant="subtle"
 					class="shrink-0"
-					:class="{ 'max-sm:hidden': wikiTabTellsStatus }"
+					:class="badgeClass"
 				/>
 			</div>
 			<template #actions>

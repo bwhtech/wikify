@@ -108,7 +108,7 @@ const remaining = computed(() =>
 					<Progress v-if="currentStep >= 0" :value="imp.stage_progress || 0" size="md" />
 					<p class="text-p-sm tabular-nums text-ink-gray-6">{{ facts }}</p>
 				</template>
-				<p v-else class="text-p-sm text-ink-gray-6">
+				<p v-else class="text-pretty text-p-sm text-ink-gray-6">
 					{{ queueText(work.jobsAhead) }}
 					{{ firstEstimate(work.pages) }}
 				</p>
