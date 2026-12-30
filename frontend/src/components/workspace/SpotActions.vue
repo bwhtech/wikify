@@ -76,7 +76,7 @@ const applyHint = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘↵" : "Ctrl�
 
 function fixDetail(fix) {
 	const work = aiWorkText(fix.ai);
-	return fix.ai.pages ? `${work} ${fix.detail}` : `${fix.detail} ${work}`;
+	return (fix.ai.pages ? [work, fix.detail] : [fix.detail, work]).filter(Boolean).join(" ");
 }
 
 const applyCall = reviewCall("apply");
@@ -232,7 +232,7 @@ function run(call, params = {}) {
 						<Radio
 							v-for="fix in fixes"
 							:key="fix.id"
-							class="touch:min-h-11"
+							class="[&_[data-slot=description]]:text-ink-gray-7 touch:min-h-11"
 							:value="fix.id"
 							:description="fix.id === choice ? fixDetail(fix) : undefined"
 						>
@@ -258,7 +258,7 @@ function run(call, params = {}) {
 							<p class="text-base leading-normal text-ink-gray-8">
 								{{ fixes[0].label }}
 							</p>
-							<p class="text-sm leading-normal text-ink-gray-5">
+							<p class="text-sm leading-normal text-ink-gray-7">
 								{{ fixDetail(fixes[0]) }}
 							</p>
 						</div>

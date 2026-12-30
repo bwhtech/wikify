@@ -267,6 +267,8 @@ const handle = computed(() => [
 	"flex h-12 items-center pr-2",
 	props.docked ? "pl-4" : "cursor-grab touch-none select-none pl-1.5",
 ]);
+// Every view has this height, so the buttons in the header stay where they are.
+const body = computed(() => (props.docked ? "h-[min(22rem,50dvh)]" : "h-[min(21rem,60vh)]"));
 const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 </script>
 
@@ -328,11 +330,7 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 				ref="spotActions"
 				:key="selectedId"
 				class="overflow-y-auto overscroll-contain border-t border-outline-gray-1"
-				:class="
-					docked
-						? 'h-[min(22rem,50dvh)]'
-						: 'max-h-[min(28rem,60vh)] min-h-[min(21rem,60vh)]'
-				"
+				:class="docked ? body : 'max-h-[min(28rem,60vh)] min-h-[min(21rem,60vh)]'"
 				:import-name="importName"
 				:issue-id="selectedId"
 				:fingerprint="issues.find(({ id }) => id === selectedId)?.fingerprint"
@@ -357,13 +355,16 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 				<h2 data-no-drag class="cursor-default text-base-semibold text-ink-gray-9">
 					Done
 				</h2>
-				<span data-no-drag class="cursor-default text-sm tabular-nums text-ink-gray-5">{{
-					done.length
-				}}</span>
+				<span
+					v-if="done.length"
+					data-no-drag
+					class="cursor-default text-sm tabular-nums text-ink-gray-5"
+					>{{ done.length }}</span
+				>
 			</div>
 			<DoneList
 				class="border-t border-outline-gray-1"
-				:class="docked ? 'max-h-[40dvh]' : 'max-h-[min(20rem,50vh)]'"
+				:class="body"
 				:decisions="done"
 				:read-only="readOnly"
 				:undoing="undoing"
@@ -471,24 +472,23 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 					/>
 				</div>
 			</div>
-			<template v-if="expanded">
+			<div v-if="expanded" class="flex flex-col" :class="body">
 				<SpotFilters
 					v-if="filters.length"
 					:model-value="filterKey"
-					class="border-b border-outline-gray-1"
+					class="shrink-0 border-b border-outline-gray-1"
 					:filters="filters"
 					@update:model-value="showOnly"
 				/>
 				<SpotList
 					:key="filterKey"
-					:class="docked ? 'max-h-[40dvh]' : 'max-h-[min(16rem,45vh)]'"
+					class="min-h-0 flex-1"
 					:issues="shown"
-					:rows="issues.length"
 					:read-only="readOnly"
 					@select="emit('select', $event)"
 					@hover="emit('hover', $event)"
 				/>
-			</template>
+			</div>
 		</template>
 		<AutoFixDialog
 			ref="autoFix"

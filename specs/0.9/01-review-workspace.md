@@ -191,8 +191,8 @@ Selecting a spot replaces the list.
   it is free.
 - **Scores** are out of 100: the score of the fix and of the version in use.
 - **Warning:** a fix that replaces earlier edits to the page says so on its own line.
-- **Size:** the tray keeps one height for most spots, and the list keeps its height when a
-  filter is on, so the buttons above them stay in place.
+- **Size:** the list, a spot and Done have one height, so the buttons in the header stay in
+  place. A spot grows only when its content needs more room.
 - **Apply fix** that cannot run says why above the footer: the page has to be re-read
   first, or there is no ready fix.
 - **Read only:** a user who may not change the spot sees a banner instead of the actions.

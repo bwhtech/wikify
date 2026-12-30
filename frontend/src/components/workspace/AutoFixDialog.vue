@@ -66,7 +66,7 @@ defineExpose({ ask, loading });
 		<div v-if="plan" class="space-y-3">
 			<p class="text-p-base text-ink-gray-7">{{ autoFixText(plan) }}</p>
 			<ul
-				class="max-h-[min(18rem,40dvh)] divide-y divide-outline-gray-1 overflow-y-auto overscroll-contain rounded-4 border border-outline-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
+				class="max-h-[min(19.5rem,40dvh)] divide-y divide-outline-gray-1 overflow-y-auto overscroll-contain rounded-4 border border-outline-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
 				tabindex="0"
 				aria-label="Spots to fix"
 			>
