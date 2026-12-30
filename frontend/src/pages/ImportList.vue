@@ -380,17 +380,18 @@ function actions(row) {
 			</TransitionGroup>
 
 			<div v-if="list.hasMore" class="mt-5 flex flex-col items-center gap-2">
-				<p v-if="moreFailed" role="alert" class="text-sm text-ink-red-7">
-					Could not load more documents.
-				</p>
 				<Button
 					class="touch:h-10"
 					:label="moreFailed ? 'Try again' : 'Load more'"
+					:icon-left="moreFailed ? 'lucide-rotate-cw' : undefined"
 					:loading="list.isMoreWanted && list.isLoading"
 					:disabled="list.isStale"
 					@click="loadMore"
 				/>
-				<p v-if="!moreFailed" class="text-sm tabular-nums text-ink-gray-5">
+				<p v-if="moreFailed" role="alert" class="text-sm text-ink-red-7">
+					Could not load more documents.
+				</p>
+				<p v-else class="text-sm tabular-nums text-ink-gray-5">
 					{{
 						countText({ shown: list.rows.length, total: list.total, isFiltered: true })
 					}}

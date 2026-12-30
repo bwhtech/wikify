@@ -41,7 +41,7 @@ const STATUS_OPTIONS = [
 					size="sm"
 					icon="lucide-x"
 					label="Clear search"
-					class="-mr-1"
+					class="-mr-1 touch:size-10"
 					@click="clearSearch"
 				/>
 			</template>
