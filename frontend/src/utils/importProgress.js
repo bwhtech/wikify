@@ -21,7 +21,9 @@ export function timeLeft(seconds) {
 
 export function queueText(jobsAhead) {
 	if (jobsAhead == null) return "It starts as soon as a background worker is free.";
-	return jobsAhead ? `${plural(jobsAhead, "job")} ahead of it in the queue.` : "It starts next.";
+	return jobsAhead
+		? `${plural(jobsAhead, "job is", "jobs are")} ahead of it.`
+		: "It starts next.";
 }
 
 export function firstEstimate(pages) {

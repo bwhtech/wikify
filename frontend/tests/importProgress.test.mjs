@@ -26,7 +26,7 @@ test("only a known key points at a step", () => {
 
 test("the time left is never negative", () => {
   assert.equal(timeLeft(250), "about 4 min left");
-  assert.equal(timeLeft(20), "less than a minute left");
+  assert.equal(timeLeft(20), "under a minute left");
   assert.equal(timeLeft(0), "");
   assert.equal(timeLeft(-90), "");
 });
@@ -35,8 +35,8 @@ test("the queue gives a number only when the server knows it", () => {
   assert.match(queueText(null), /as soon as a background worker is free/);
   assert.match(queueText(undefined), /as soon as a background worker is free/);
   assert.equal(queueText(0), "It starts next.");
-  assert.equal(queueText(1), "1 job ahead of it in the queue.");
-  assert.equal(queueText(12), "12 jobs ahead of it in the queue.");
+  assert.equal(queueText(1), "1 job is ahead of it.");
+  assert.equal(queueText(12), "12 jobs are ahead of it.");
 });
 
 test("the first estimate needs a timed document", () => {

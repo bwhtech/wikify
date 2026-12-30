@@ -187,7 +187,7 @@ function confirmCancel() {
 	dialog.danger({
 		title: "Cancel this import?",
 		message:
-			"Finished pages are kept, and you can continue later. Pages that Wikify is reading right now are not kept. AI work that is already done is not refunded.",
+			"Finished pages are kept, and you can continue later. AI work already done is not refunded.",
 		confirmLabel: "Cancel import",
 		cancelLabel: "Keep importing",
 		async onConfirm() {
