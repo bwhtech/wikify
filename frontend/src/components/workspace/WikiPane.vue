@@ -536,8 +536,8 @@ function readTreeOpen() {
 				class="min-w-0 flex-1 overflow-y-auto contain-layout"
 				:class="
 					articleBar
-						? '[&_.wikify-change]:scroll-mt-14'
-						: '[&_.wikify-change]:scroll-mt-4'
+						? '[&_.wikify-change]:scroll-mt-20'
+						: '[&_.wikify-change]:scroll-mt-10'
 				"
 			>
 				<div
@@ -655,7 +655,7 @@ function readTreeOpen() {
 	max-width: none;
 }
 .wiki-page-body .wikify-change {
-	@apply -ml-3 scroll-mt-6 rounded-r-1 border-l-2 pl-2.5;
+	@apply -ml-3 rounded-r-1 border-l-2 pl-2.5;
 }
 .wiki-page-body .wikify-change[data-change="added"] {
 	@apply border-outline-green-3 bg-surface-green-2;
