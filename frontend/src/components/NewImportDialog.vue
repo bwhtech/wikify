@@ -59,6 +59,9 @@ const copyText = computed(() => {
 	return `${pdfs} already in this project.`;
 });
 
+// A short list shows the copies on their rows. In a long one they can be out of sight.
+const showsCopies = computed(() => copyText.value && importable.value.length > 4);
+
 const { dragDepth } = useFileDrop(take, {
 	isAllowed: () => open.value && !isLocked.value && canPick.value,
 	anywhere: true,
@@ -267,12 +270,16 @@ function finish(names, batch) {
 					@keydown.enter.prevent="submit"
 				/>
 
-				<div v-if="importable.length" class="space-y-1 text-p-sm">
+				<div
+					v-if="importable.length"
+					v-show="costText || showsCopies"
+					class="space-y-1 text-p-sm"
+				>
 					<p v-if="costText" class="tabular-nums text-ink-gray-6">{{ costText }}</p>
-					<p class="text-ink-gray-7" role="status">
+					<p class="text-ink-gray-7" :class="{ 'sr-only': !showsCopies }" role="status">
 						<span
 							v-if="copyText"
-							class="lucide-triangle-alert mr-1 inline-block size-3.5 align-[-2px] text-ink-amber-5"
+							class="lucide-triangle-alert mr-1 inline-block size-3.5 align-[-2px] text-ink-amber-6"
 							aria-hidden="true"
 						/>
 						{{ copyText }}
