@@ -84,8 +84,8 @@ test.describe("smoke", () => {
 			await pickInDialog(page, pdf);
 			await dialog.getByLabel("Title").fill(uploadName);
 			await dialog.getByRole("button", { name: "Import", exact: true }).click();
-			await expect(page).toHaveURL(/\/wikify\/import\/IMP-[\d-]+$/);
-			run.upload = decodeURIComponent(page.url().split("/").pop()!);
+			await expect(page).toHaveURL(/\/wikify\/import\/IMP-[\d-]+\/wiki$/);
+			run.upload = decodeURIComponent(page.url().split("/").at(-2)!);
 			await expect(page.getByRole("heading", { name: uploadName })).toBeVisible();
 
 			const imp = await waitForImport(api, run.upload, "In Review", QUEUE_TIMEOUT);

@@ -190,7 +190,7 @@ function finish(names, batch) {
 	}
 	if (isStillOpen) open.value = false;
 	if (isStillOpen && names.length === 1) {
-		router.push({ name: "ImportDetail", params: { name: names[0] } });
+		router.push({ name: "ImportDetail", params: { name: names[0], tab: "wiki" } });
 	} else {
 		toast.success(`${plural(names.length, "document")} queued`);
 	}

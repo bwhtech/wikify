@@ -299,7 +299,9 @@ onUnmounted(() => {
 					>{{ imp.doc.project_name || "Project" }}
 					<span class="text-ink-gray-4" aria-hidden="true">/</span></RouterLink
 				>
-				<h1 class="truncate text-md text-ink-gray-9">
+				<h1
+					class="truncate text-md text-ink-gray-9 max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:leading-5"
+				>
 					{{ imp.doc?.import_title || name }}
 				</h1>
 				<Badge
