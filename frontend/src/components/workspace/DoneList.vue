@@ -89,7 +89,10 @@ function titleSaysAll(decision) {
 				/>
 			</div>
 		</div>
-		<p v-if="!decisions.length" class="px-2.5 py-2 text-p-sm text-ink-gray-6">
+		<p
+			v-if="!decisions.length"
+			class="flex h-full items-center justify-center px-2.5 text-center text-p-sm text-ink-gray-6"
+		>
 			Spots you fix or mark as fine show up here.
 		</p>
 	</div>

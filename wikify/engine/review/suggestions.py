@@ -148,7 +148,7 @@ def reparse() -> dict:
 	return suggestion(
 		"reparse",
 		"Re-read the page with the vision model",
-		"You see the change before anything is written.",
+		"You see the change first.",
 		on_request=True,
 	)
 
