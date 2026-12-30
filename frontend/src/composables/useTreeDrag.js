@@ -26,6 +26,8 @@ export function useTreeDrag({ list, ghost, rows, canDrag, canDrop, openGroup, on
 
 	useEventListener(window, "pointermove", (event) => {
 		if (!press) return;
+		// A context menu can take the release of the button.
+		if (!event.buttons) return stop();
 		pointer = { x: event.clientX, y: event.clientY };
 		const moved = Math.hypot(pointer.x - press.x, pointer.y - press.y);
 		if (!dragged.value) {

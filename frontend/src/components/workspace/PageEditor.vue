@@ -83,7 +83,7 @@ async function save() {
 		return;
 	}
 	opened.value = { content: text.value };
-	await props.onSaved();
+	await props.onSaved(props.page);
 	toast.success("Page saved");
 }
 

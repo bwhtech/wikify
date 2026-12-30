@@ -89,6 +89,7 @@ function hoverSpot(id) {
 
 async function selectSpot(id) {
 	clearTimeout(hoverTimer);
+	const pageToKeep = pageBeforeHover;
 	pageBeforeHover = null;
 	peekPage.value = null;
 	chosenFix.value = "";
@@ -97,7 +98,8 @@ async function selectSpot(id) {
 	const query = { ...route.query, spot: id, page, pdf: undefined };
 	const failure = await router.replace({ query });
 	const stopped = isNavigationFailure(failure, NavigationFailureType.aborted);
-	if (!stopped && issue?.first_page) showPdfPage(issue.first_page);
+	const pdfTarget = stopped ? pageToKeep : issue?.first_page;
+	if (pdfTarget) showPdfPage(pdfTarget);
 	// Unsaved text can keep the user on a page after its spot was settled.
 	if (stopped && spotId.value && !issues.value.some((found) => found.id === spotId.value))
 		clearSpot();

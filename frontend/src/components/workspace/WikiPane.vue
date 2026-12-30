@@ -254,10 +254,11 @@ async function closeEditor() {
 }
 
 let loading = null;
-async function onSaved() {
+async function onSaved(name) {
 	emit("changed");
 	await loading;
-	closeEditor();
+	// The user can discard the text during a slow save, and edit another page.
+	if (editing.value === name) closeEditor();
 }
 
 // An assistant change can rename, move or rewrite the page on screen, so both reload.
