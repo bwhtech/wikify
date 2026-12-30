@@ -201,6 +201,7 @@ const { dragged, target, onPointerDown } = useTreeDrag({
 	openGroup: (name) => setClosed(name, false),
 	onDrop: (move) => emit("move", move),
 });
+const CHEVRON = 24;
 const titleStart = (level) => rowIndent(level) + (groups.value.length ? 2 : 8);
 
 defineExpose({ reveal, focusRow });
@@ -359,7 +360,9 @@ defineExpose({ reveal, focusRow });
 						v-if="target?.row === row.name && target.edge !== 'inside'"
 						class="pointer-events-none absolute right-0 h-0.5 rounded-full bg-surface-blue-5"
 						:class="target.edge === 'after' ? '-bottom-0.5' : '-top-0.5'"
-						:style="{ left: `${titleStart(target.level)}px` }"
+						:style="{
+							left: `${titleStart(target.level) + (groups.length ? CHEVRON : 0)}px`,
+						}"
 						aria-hidden="true"
 					/>
 				</div>
