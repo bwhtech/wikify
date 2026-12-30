@@ -318,7 +318,7 @@ function run(call, params = {}) {
 				/>
 				<div
 					v-else
-					class="sticky bottom-0 -mx-4 mt-auto -mb-4 flex flex-wrap items-center gap-2 bg-surface-base px-4 pt-1 pb-4"
+					class="sticky -bottom-4 -mx-4 mt-auto -mb-4 flex flex-wrap items-center gap-2 bg-surface-base px-4 pt-1 pb-4"
 				>
 					<Button
 						v-if="canUseAssistant()"
