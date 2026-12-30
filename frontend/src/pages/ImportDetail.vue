@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, Dropdown, Tabs, toast, useCall, useDoc } from "frappe-ui";
+import { Badge, Button, Dropdown, Skeleton, Tabs, toast, useCall, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useDocRooms, useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
@@ -269,7 +269,8 @@ onUnmounted(() => {
 					>{{ imp.doc.project_name || "Project" }}
 					<span class="text-ink-gray-4" aria-hidden="true">/</span></RouterLink
 				>
-				<h1 class="truncate text-md text-ink-gray-9">
+				<Skeleton v-if="!imp.doc && !imp.error" class="h-4 w-40 rounded-4" />
+				<h1 v-else class="truncate text-md text-ink-gray-9">
 					{{ imp.doc?.import_title || name }}
 				</h1>
 				<Badge
@@ -319,11 +320,13 @@ onUnmounted(() => {
 
 		<div
 			v-if="imp.error && !imp.doc"
-			class="flex flex-col items-center gap-3 px-4 py-20 text-center"
+			class="flex flex-col items-center px-4 py-20 text-center"
+			role="alert"
 		>
-			<p class="text-p-sm text-ink-gray-6" role="alert">Could not load this document.</p>
+			<span class="lucide-cloud-off size-6 text-ink-gray-4" aria-hidden="true" />
+			<h2 class="mt-3 text-base-semibold text-ink-gray-8">Could not load this document</h2>
 			<Button
-				class="touch:h-10"
+				class="mt-4 touch:h-10"
 				label="Try again"
 				icon-left="lucide-rotate-cw"
 				:loading="imp.loading"

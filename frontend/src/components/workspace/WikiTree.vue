@@ -216,7 +216,7 @@ defineExpose({ reveal });
 					variant="ghost"
 					size="sm"
 					class="touch:size-10"
-					:class="{ invisible: filtering }"
+					:disabled="filtering"
 					:icon="allClosed ? 'lucide-chevrons-up-down' : 'lucide-chevrons-down-up'"
 					:label="allClosed ? 'Expand all' : 'Collapse all'"
 					:tooltip="allClosed ? 'Expand all' : 'Collapse all'"

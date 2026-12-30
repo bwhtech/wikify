@@ -165,7 +165,7 @@ defineExpose({ show: turnTo });
 						@ratio="setRatio(pageNo, $event)"
 					/>
 				</div>
-				<div v-else-if="rows.loading" class="p-4" aria-busy="true">
+				<div v-else-if="rows.loading || !sourceDocument" class="p-4" aria-busy="true">
 					<Skeleton class="aspect-[1/1.414] w-full rounded-1" />
 				</div>
 				<div
