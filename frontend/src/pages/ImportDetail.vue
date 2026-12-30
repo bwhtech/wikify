@@ -68,7 +68,8 @@ watch(
 	},
 	{ immediate: true }
 );
-function confirmDelete() {
+async function confirmDelete() {
+	if (wikiTab.value && !(await wikiTab.value.leaveEditor())) return;
 	const project = imp.doc?.project;
 	confirmDeleteDocument({
 		title: imp.doc?.import_title || props.name,
