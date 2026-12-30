@@ -36,7 +36,7 @@ def describe_spot(queue: ReviewQueue, found: dict) -> str:
 	for fix in fixes:
 		suggested = " (suggested)" if fix["recommended"] else ""
 		detail = PAID_FIX_DETAILS.get(fix["id"], fix["detail"])
-		text = " ".join(filter(None, [detail, fix["warning"]]))
+		text = " ".join(part for part in (detail, fix["warning"]) if part)
 		lines.append(f"- `{fix['id']}`{suggested}: {fix['label']}. {text}")
 	return "\n".join(lines)
 
