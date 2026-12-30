@@ -63,7 +63,7 @@ test.describe("processing", () => {
 
 			await expect(page.getByText("The import was cancelled")).toBeVisible();
 			await expect(page.getByText(/No page is finished yet/)).toBeVisible();
-			await expect(page.getByRole("button", { name: "Continue" }).first()).toBeEnabled();
+			await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
 			expect(await api.getValue("Wikify Import", name, "status")).toBe("Failed");
 
 			await page.getByRole("button", { name: "More actions" }).click();

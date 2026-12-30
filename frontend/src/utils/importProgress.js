@@ -21,14 +21,12 @@ export function timeLeft(seconds) {
 
 export function queueText(jobsAhead) {
 	if (jobsAhead == null) return "It starts as soon as a background worker is free.";
-	if (!jobsAhead) return "It is next in the queue and starts when a background worker is free.";
-	const jobs = jobsAhead === 1 ? "1 job is" : `${jobsAhead} jobs are`;
-	return `${jobs} ahead of it in the queue. Other imports and background work share this queue.`;
+	return jobsAhead ? `${plural(jobsAhead, "job")} ahead of it in the queue.` : "It starts next.";
 }
 
 export function firstEstimate(pages) {
 	const seconds = pages?.estimate?.seconds;
-	return seconds ? `The work takes ${aboutTime(seconds)}, going by past documents.` : "";
+	return seconds ? `The work takes ${aboutTime(seconds)}.` : "";
 }
 
 /** What `action` ("Retry" or "Continue") does again and what that costs. */

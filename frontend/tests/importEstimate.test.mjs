@@ -27,14 +27,11 @@ test("a time gets rougher as it gets longer", () => {
 test("the estimate says what it does not know", () => {
   assert.equal(
     importEstimate(1, { cost: 0.0041, seconds: 2.4 }),
-    "1 page. The AI work costs less than $0.01 and takes less than a minute, going by past documents."
+    "1 page · AI cost less than $0.01 · less than a minute"
   );
   assert.equal(
     importEstimate(42, { cost: 0.17, seconds: null }),
-    "42 pages. The AI work costs about $0.17, going by past documents."
+    "42 pages · AI cost about $0.17"
   );
-  assert.equal(
-    importEstimate(42, null),
-    "42 pages. There is no cost estimate yet."
-  );
+  assert.equal(importEstimate(42, null), "42 pages · no cost estimate yet");
 });

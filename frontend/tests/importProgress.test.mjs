@@ -34,15 +34,15 @@ test("the time left is never negative", () => {
 test("the queue gives a number only when the server knows it", () => {
   assert.match(queueText(null), /as soon as a background worker is free/);
   assert.match(queueText(undefined), /as soon as a background worker is free/);
-  assert.match(queueText(0), /^It is next in the queue/);
-  assert.match(queueText(1), /^1 job is ahead of it/);
-  assert.match(queueText(12), /^12 jobs are ahead of it/);
+  assert.equal(queueText(0), "It starts next.");
+  assert.equal(queueText(1), "1 job ahead of it in the queue.");
+  assert.equal(queueText(12), "12 jobs ahead of it in the queue.");
 });
 
 test("the first estimate needs a timed document", () => {
   assert.equal(
     firstEstimate({ total: 40, finished: 0, estimate }),
-    "The work takes about 4 min, going by past documents."
+    "The work takes about 4 min."
   );
   assert.equal(firstEstimate({ total: 40, finished: 0, estimate: null }), "");
   assert.equal(firstEstimate(null), "");
@@ -51,7 +51,7 @@ test("the first estimate needs a timed document", () => {
 test("a retry says what it keeps and what the rest costs", () => {
   assert.equal(
     remainingText({ total: 40, finished: 12, estimate }, "Continue"),
-    "Continue keeps 12 finished pages and goes on with the other 28. The AI work costs about $0.11 and takes about 4 min, going by past documents."
+    "Continue keeps 12 finished pages and goes on with the other 28. The AI work costs about $0.11 and takes about 4 min."
   );
   assert.equal(
     remainingText({ total: 40, finished: 0, estimate: null }, "Retry"),

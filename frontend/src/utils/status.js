@@ -5,6 +5,7 @@ const THEMES = {
 	"In Review": "amber",
 	Published: "green",
 	Failed: "red",
+	Cancelled: "gray",
 };
 
 export function statusTheme(status) {

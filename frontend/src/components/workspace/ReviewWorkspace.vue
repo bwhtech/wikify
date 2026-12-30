@@ -22,7 +22,7 @@ const props = defineProps({
 	// From useRemainingWork.
 	work: { type: Object, required: true },
 });
-const emit = defineEmits(["changed", "retry", "show-raw"]);
+const emit = defineEmits(["changed", "show-raw"]);
 const route = useRoute();
 const router = useRouter();
 
@@ -236,7 +236,6 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				class="h-full overflow-y-auto"
 				:imp="imp"
 				:work="work"
-				@retry="emit('retry')"
 				@show-raw="emit('show-raw')"
 			/>
 			<WikiPane

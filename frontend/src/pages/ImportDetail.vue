@@ -365,7 +365,6 @@ onUnmounted(() => {
 					:review="review"
 					:work="work"
 					@changed="onReviewChanged"
-					@retry="retry"
 					@show-raw="showRaw = true"
 				/>
 				<OverviewTab

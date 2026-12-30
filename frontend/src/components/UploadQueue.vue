@@ -191,20 +191,18 @@ function copyOf(row) {
 					</div>
 					<div class="pr-2">
 						<TextInput
-							v-if="canRename(row)"
+							v-if="canRename(row) && !locksTitles"
 							:model-value="row.title"
 							variant="ghost"
 							:size="isTouch ? 'lg' : 'sm'"
 							:aria-label="`Title of ${row.name}`"
 							:placeholder="titleFor(row.file) || 'Untitled'"
 							:maxlength="MAX_TITLE"
-							:disabled="locksTitles"
-							class="group/title -ml-2 touch:-ml-3"
+							class="group/title -ml-2 touch:-ml-3 [&_input]:text-ellipsis"
 							@update:model-value="emit('rename', row.id, $event)"
 						>
 							<template #suffix>
 								<span
-									v-if="!locksTitles"
 									class="lucide-pencil size-3.5 text-ink-gray-4 group-focus-within/title:hidden"
 									aria-hidden="true"
 								/>
@@ -212,10 +210,11 @@ function copyOf(row) {
 						</TextInput>
 						<p
 							v-else
-							class="truncate text-sm leading-7 text-ink-gray-8 touch:my-2.5 touch:line-clamp-2 touch:whitespace-normal touch:break-words touch:leading-5"
+							:class="editsTitles ? 'text-base' : 'text-sm'"
+							class="truncate leading-7 text-ink-gray-8 touch:my-2.5 touch:line-clamp-2 touch:whitespace-normal touch:break-words touch:leading-5"
 							:title="row.name"
 						>
-							{{ row.name }}
+							{{ (editsTitles && row.title.trim()) || row.name }}
 							<span v-if="row.status === 'uploaded'" class="sr-only"
 								>, uploaded</span
 							>
@@ -230,13 +229,13 @@ function copyOf(row) {
 						<p
 							v-else-if="files && row.status !== 'error'"
 							class="-mt-0.5 truncate pb-1 text-p-sm tabular-nums text-ink-gray-6 touch:pb-2"
-							:class="!canRename(row) && 'touch:-mt-2'"
+							:class="(!canRename(row) || locksTitles) && 'touch:-mt-2'"
 						>
 							{{ details(row) }}
 						</p>
 						<p
 							v-if="copyOf(row)"
-							class="-mt-1 truncate pb-1 text-p-sm text-ink-gray-7 touch:pb-2"
+							class="-mt-1 break-words pb-1 text-p-sm text-ink-gray-7 touch:pb-2"
 						>
 							<span
 								class="lucide-triangle-alert mr-1 inline-block size-3.5 align-[-2px] text-ink-amber-5"

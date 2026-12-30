@@ -21,7 +21,7 @@ const props = defineProps({
 	// From useRemainingWork.
 	work: { type: Object, required: true },
 });
-const emit = defineEmits(["retry", "show-raw"]);
+const emit = defineEmits(["show-raw"]);
 
 const stopped = computed(() => props.imp.status === "Failed");
 const cancelled = computed(() => isCancelled(props.imp));
@@ -79,17 +79,12 @@ const remaining = computed(() =>
 				<p v-else-if="remaining" :class="{ 'mt-1': !cancelled }">{{ remaining }}</p>
 			</template>
 			<template #actions>
-				<div class="flex gap-2">
-					<Button
-						v-if="canWrite"
-						size="sm"
-						:icon-left="cancelled ? 'lucide-play' : 'lucide-rotate-ccw'"
-						:label="action"
-						:disabled="work.isStopping"
-						@click="emit('retry')"
-					/>
-					<Button size="sm" label="Show details" @click="emit('show-raw')" />
-				</div>
+				<Button
+					size="sm"
+					class="touch:h-10"
+					label="Show details"
+					@click="emit('show-raw')"
+				/>
 			</template>
 		</Alert>
 		<template v-else>
@@ -100,9 +95,9 @@ const remaining = computed(() =>
 						class="lucide-clock size-4 text-ink-gray-6"
 						aria-hidden="true"
 					/>
-					<LoadingIndicator v-else class="size-4 text-ink-gray-6" />
+					<LoadingIndicator v-else-if="currentStep < 0" class="size-4 text-ink-gray-6" />
 					<p class="flex-1 text-base font-medium text-ink-gray-8">
-						{{ queued ? "Waiting to start" : "Building the wiki draft" }}
+						{{ queued ? "Waiting to start" : "Importing" }}
 					</p>
 					<p
 						v-if="currentStep >= 0"
@@ -128,7 +123,7 @@ const remaining = computed(() =>
 					>
 						<span
 							v-if="index < currentStep"
-							class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
+							class="lucide-circle-check size-4 shrink-0 text-ink-green-7"
 							aria-hidden="true"
 						/>
 						<LoadingIndicator

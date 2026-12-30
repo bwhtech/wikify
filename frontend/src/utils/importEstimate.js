@@ -15,12 +15,18 @@ export function aboutTime(seconds) {
 /** What the user reads before an import starts. `estimate` is `{ cost, seconds }`, or null when the
  *  site has no finished document to go by. */
 export function importEstimate(pages, estimate) {
-	return `${plural(pages, "page")}. ${estimateText(estimate)}`;
+	const facts = estimate
+		? [
+				`AI cost ${aboutCost(estimate.cost)}`,
+				estimate.seconds != null && aboutTime(estimate.seconds),
+		  ]
+		: ["no cost estimate yet"];
+	return [plural(pages, "page"), ...facts].filter(Boolean).join(" · ");
 }
 
 export function estimateText(estimate) {
 	if (!estimate) return "There is no cost estimate yet.";
 	const cost = `The AI work costs ${aboutCost(estimate.cost)}`;
 	const time = estimate.seconds == null ? "" : ` and takes ${aboutTime(estimate.seconds)}`;
-	return `${cost}${time}, going by past documents.`;
+	return `${cost}${time}.`;
 }
