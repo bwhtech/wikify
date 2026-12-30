@@ -707,9 +707,9 @@ function readTreeOpen() {
 								/>
 								<Button
 									:class="{ 'ml-auto': !(editable && isPage) }"
+									class="touch:size-10"
 									variant="ghost"
 									size="sm"
-									class="touch:size-10"
 									icon="lucide-arrow-up-right"
 									label="Open in Wiki"
 									tooltip="Open in Wiki"
