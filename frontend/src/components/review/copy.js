@@ -38,7 +38,6 @@ export function spotAnnouncement(issue, position, total) {
 
 // Why Apply fix cannot run, or "" when it can.
 export function applyBlocker({ issue, fix, canAsk }) {
-	if (fix?.on_request) return "Re-read the page first. Then you can apply the new version.";
 	if (fix) return "";
 	const ask = canAsk ? "Ask the assistant to fix it, or mark it as fine." : "";
 	const edit = issue.target.wiki_document

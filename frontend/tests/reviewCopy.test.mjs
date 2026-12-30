@@ -75,10 +75,6 @@ test("Apply fix says what is missing", () => {
     applyBlocker({ issue, fix: { on_request: false }, canAsk: true }),
     ""
   );
-  assert.match(
-    applyBlocker({ issue, fix: { on_request: true } }),
-    /Re-read the page first/
-  );
   assert.match(applyBlocker({ issue, canAsk: true }), /Ask the assistant/);
   assert.match(
     applyBlocker({ issue, canAsk: false }),

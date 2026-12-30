@@ -61,9 +61,10 @@ defineExpose({ send });
 			@keydown.enter.exact="onEnter"
 		/>
 		<div class="flex justify-end gap-2">
-			<Button variant="subtle" label="Cancel" @click="emit('close')" />
+			<Button variant="subtle" class="touch:h-10" label="Cancel" @click="emit('close')" />
 			<Button
 				variant="solid"
+				class="touch:h-10"
 				label="Send"
 				:disabled="!message.trim()"
 				:loading="askCall.loading"

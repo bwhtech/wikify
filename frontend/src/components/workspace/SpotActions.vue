@@ -62,6 +62,7 @@ const fixes = computed(() => issue.value?.suggestions || []);
 const chosen = computed(() => fixes.value.find((s) => s.id === choice.value));
 watch(choice, (id) => emit("choose", id || ""));
 const canApply = computed(() => editable.value && chosen.value && !chosen.value.on_request);
+const needsReread = computed(() => Boolean(chosen.value?.on_request));
 const latest = computed(() => issue.value?.history[0]);
 const settledText = computed(() => {
 	if (!latest.value || latest.value.action === "accepted") return "Marked as fine";
@@ -273,26 +274,16 @@ function run(call, params = {}) {
 						/>
 						{{ chosen.warning }}
 					</p>
-					<div v-if="chosen?.on_request" class="space-y-1.5">
-						<div class="flex flex-wrap items-center gap-2">
-							<TextInput
-								v-model="reread.instruction"
-								class="min-w-48 flex-1 touch:[&_input]:h-10"
-								size="sm"
-								placeholder="What should change?"
-								aria-label="What should change (optional)"
-								:disabled="reread.running"
-								@keydown.enter.exact="startReread"
-							/>
-							<Button
-								variant="solid"
-								class="touch:h-10"
-								icon-left="lucide-scan-text"
-								label="Re-read page"
-								:loading="reread.running"
-								@click="startReread"
-							/>
-						</div>
+					<div v-if="needsReread" class="space-y-1.5">
+						<TextInput
+							v-model="reread.instruction"
+							class="touch:[&_input]:h-10"
+							size="sm"
+							placeholder="What should change? (optional)"
+							aria-label="What should change (optional)"
+							:disabled="reread.running"
+							@keydown.enter.exact="startReread"
+						/>
 						<p v-if="reread.running" class="text-sm text-ink-gray-5" role="status">
 							Reading the page. This takes 10 to 30 seconds.
 						</p>
@@ -339,15 +330,15 @@ function run(call, params = {}) {
 							@click="accept"
 						/>
 						<Button
-							:variant="chosen?.on_request ? 'subtle' : 'solid'"
-							label="Apply fix"
+							variant="solid"
+							:label="needsReread ? 'Re-read page' : 'Apply fix'"
 							class="touch:h-10"
-							:disabled="!canApply"
+							:disabled="!needsReread && !canApply"
 							:aria-describedby="blocker ? 'apply-blocker' : undefined"
-							:loading="applyCall.loading"
-							@click="apply"
+							:loading="needsReread ? reread.running : applyCall.loading"
+							@click="needsReread ? startReread() : apply()"
 						>
-							<template #suffix>
+							<template v-if="!needsReread" #suffix>
 								<span
 									class="ml-1 text-xs opacity-60 max-sm:hidden"
 									aria-hidden="true"

@@ -185,7 +185,7 @@ Selecting a spot replaces the list.
 - **Fixes:** a frappe-ui `RadioGroup`, so the fixes are one tab stop and the arrow keys
   pick one. The picked fix shows what it does and what it costs. With a single fix, the
   row shows a wand instead of a radio and no **Suggested** badge. An `on_request` fix
-  shows the re-read instruction and **Re-read page** below the fixes.
+  shows a field for the re-read instruction below the fixes.
 - **Cost:** `get_issue` returns `ai` with each fix: the PDF pages that AI reads, and the
   expected cost and seconds, or null when unknown. A fix that makes no AI call says that
   it is free.
@@ -193,14 +193,13 @@ Selecting a spot replaces the list.
 - **Warning:** a fix that replaces earlier edits to the page says so on its own line.
 - **Size:** the list, a spot and Done have one height, so the buttons in the header stay in
   place. A spot grows only when its content needs more room.
-- **Apply fix** that cannot run says why above the footer: the page has to be re-read
-  first, or there is no ready fix.
+- **Apply fix** that cannot run says why above the footer: there is no ready fix.
 - **Read only:** a user who may not change the spot sees a banner instead of the actions.
 - **Load error:** the message and **Try again**. A spot that is gone has no such button.
 - **Footer:** **Ask assistant** opens the assistant panel with a new chat. The context
   chips hold the spot's page, and the prompt starts with the spot's title and reason.
-  **Mark as fine** and **Apply fix**. The tray has one solid button: **Re-read page** while
-  the page has to be read first, else **Apply fix**. A
+  **Mark as fine** and **Apply fix**, which is the only solid button. While the page has to
+  be read first, **Re-read page** takes its place. A
   settled spot shows its outcome and **Reopen** instead.
 
 ### Done view
