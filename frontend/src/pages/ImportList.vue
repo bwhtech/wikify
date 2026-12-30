@@ -234,7 +234,7 @@ function actions(row) {
 						aria-hidden="true"
 					>
 						<Skeleton class="aspect-[4/3] w-full rounded-none" />
-						<div class="space-y-1.5 p-3">
+						<div class="min-h-[5.78rem] space-y-1.5 p-3">
 							<Skeleton class="h-4 rounded-4" :class="i % 2 ? 'w-3/4' : 'w-3/5'" />
 							<Skeleton class="h-5 w-16 rounded-full" />
 							<Skeleton class="h-4 w-1/2 rounded-4" />
