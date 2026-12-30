@@ -235,20 +235,22 @@ function copyOf(row) {
 						</p>
 						<p
 							v-if="copyOf(row)"
-							class="-mt-1 break-words pb-1 text-p-sm text-ink-gray-7 touch:pb-2"
+							class="-mt-1 flex items-start gap-1.5 pb-1 text-p-sm text-ink-gray-7 touch:pb-2"
 						>
 							<span
-								class="lucide-triangle-alert mr-1 inline-block size-3.5 align-[-2px] text-ink-amber-6"
+								class="lucide-triangle-alert mt-[3px] size-3.5 shrink-0 text-ink-amber-6"
 								aria-hidden="true"
 							/>
-							Same PDF as
-							<a
-								:href="`/wikify/import/${copyOf(row).name}`"
-								target="_blank"
-								class="underline underline-offset-2"
-								:title="copyOf(row).title"
-								>{{ copyOf(row).title }}</a
-							>
+							<span class="min-w-0 break-words">
+								Same PDF as
+								<a
+									:href="`/wikify/import/${copyOf(row).name}`"
+									target="_blank"
+									class="underline underline-offset-2"
+									:title="copyOf(row).title"
+									>{{ copyOf(row).title }}</a
+								>
+							</span>
 						</p>
 					</div>
 
