@@ -176,17 +176,16 @@ useKeyboardShortcut({
 	},
 });
 
-const selected = computed(
-	() =>
-		route.query.page ||
-		(isNarrow.value
-			? null
-			: (
-					nodes.value.find((n) => !n.is_group && n.title !== "Contents") ||
-					nodes.value.find((n) => !n.is_group) ||
-					nodes.value[0]
-			  )?.name)
-);
+// Stays the same page when a move puts another one first.
+const firstPage = computed((shown) => {
+	const page =
+		nodes.value.find((n) => n.name === shown) ||
+		nodes.value.find((n) => !n.is_group && n.title !== "Contents") ||
+		nodes.value.find((n) => !n.is_group) ||
+		nodes.value[0];
+	return page?.name;
+});
+const selected = computed(() => route.query.page || (isNarrow.value ? null : firstPage.value));
 useCurrentView(() => ({ wiki_page: selected.value }));
 function select(name) {
 	router.replace({ query: { ...route.query, page: name, pdf: undefined } });

@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref } from "vue";
+import { onBeforeUnmount, ref, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { dropTarget } from "@/utils/treeMoves";
 
@@ -82,6 +82,8 @@ export function useTreeDrag({ list, ghost, rows, canDrag, canDrop, openGroup, on
 		if (ghost.value)
 			ghost.value.style.transform = `translate(${pointer.x + 12}px, ${pointer.y + 8}px)`;
 	}
+
+	watch(ghost, placeGhost);
 
 	function aim() {
 		const place = findTarget();

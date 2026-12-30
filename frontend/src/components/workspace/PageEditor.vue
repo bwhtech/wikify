@@ -79,14 +79,16 @@ async function check() {
 	else show(source);
 }
 
+let request = null;
 async function save() {
 	if (!canSave.value) return;
 	saving.value = true;
-	await send(saveCall, {
+	request = send(saveCall, {
 		wiki_document: props.page,
 		content: text.value,
 		fingerprint: opened.value.fingerprint,
 	});
+	await request;
 	const { error } = saveCall;
 	if (error) {
 		saving.value = false;
@@ -109,7 +111,8 @@ function keepMine() {
 
 let asking = null;
 // Resolves to whether the text may go. One question at a time, also when Back is pressed twice.
-function mayLeave() {
+async function mayLeave() {
+	if (saving.value) await request;
 	if (!dirty.value) return true;
 	asking ??= new Promise((resolve) =>
 		dialog.confirm({

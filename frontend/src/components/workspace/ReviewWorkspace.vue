@@ -118,13 +118,19 @@ function clearSpot() {
 // still has to turn to them, until the user touches it.
 let followsWiki = false;
 let loadedSpot = null;
+// A spot in the URL beside another page: the user went on to that page and left the spot open.
+let openSpot = route.query.page ? spotId.value : null;
+watch(spotId, () => (openSpot = null));
 
 async function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
-	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
+	const isAway = Boolean(page) && route.query.page !== page;
+	const stays = isAway && Boolean(route.query.page) && issue.id === openSpot;
 	const turns = !route.query.pdf || (followsWiki && issue.id !== loadedSpot);
-	loadedSpot = issue.id;
+	loadedSpot = openSpot = issue.id;
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
+	if (stays) return;
+	if (isAway && (await router.replace({ query: { ...route.query, page } }))) return;
 	if (!issue.first_page || !turns) return;
 	await nextTick();
 	showPdfPage(issue.first_page);
