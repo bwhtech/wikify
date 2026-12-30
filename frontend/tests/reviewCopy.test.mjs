@@ -13,7 +13,7 @@ test("a fix says what its AI work costs, or that it is free", () => {
   assert.equal(aiWorkText(FREE), "Free.");
   assert.equal(
     aiWorkText({ pages: 1, cost: 0.004, seconds: 20 }),
-    "AI reads 1 PDF page again: less than $0.01, less than a minute."
+    "AI reads 1 PDF page again: under $0.01, under a minute."
   );
 });
 
