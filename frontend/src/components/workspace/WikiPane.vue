@@ -688,7 +688,7 @@ function readTreeOpen() {
 								<Button
 									v-if="editable && isPage"
 									ref="editButton"
-									class="ml-auto"
+									class="ml-auto touch:h-10"
 									variant="ghost"
 									size="sm"
 									icon-left="lucide-pencil"
