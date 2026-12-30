@@ -158,16 +158,19 @@ async function canGoOn(batch, project) {
 	const known = expected.filter(isCopy);
 	const mine = { isReleased: false };
 	hold.value = mine;
-	for (const wait of [batch.settled, preview.settled]) {
-		await wait();
-		if (mine.isReleased) return false;
-		if (batch !== current) {
-			batch.startAway(project);
-			return false;
+	// The user can retry a failed file during the wait, and then it starts again.
+	while (batch.uploading || preview.loading) {
+		for (const wait of [batch.settled, preview.settled]) {
+			await wait();
+			if (mine.isReleased) return false;
+			if (batch !== current) {
+				batch.startAway(project);
+				return false;
+			}
 		}
 	}
 	const hasFailure = expected.some((row) => row.status !== "uploaded");
-	const hasNewCopy = expected.some((row) => isCopy(row) && !known.includes(row));
+	const hasNewCopy = importable.value.some((row) => isCopy(row) && !known.includes(row));
 	if (!hasFailure && !hasNewCopy) return true;
 	hold.value = null;
 	return false;
@@ -176,7 +179,9 @@ async function canGoOn(batch, project) {
 function finish(names, batch) {
 	const isStillOpen = batch === current;
 	if (!names.length) {
-		if (!isStillOpen) toast.error(batch.error);
+		if (isStillOpen) return;
+		toast.error(batch.error);
+		batch.cancel();
 		return;
 	}
 	if (isStillOpen) open.value = false;
