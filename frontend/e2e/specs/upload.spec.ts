@@ -139,7 +139,9 @@ test.describe("upload", () => {
 			const names = ["up-05", "up-06"].map((suffix) => `${AREA_PREFIX} ${suffix}`);
 			const files = writePdfs(testInfo.outputPath("pdfs"), names);
 			const uploads = () =>
-				api.getList("File", { filters: { file_name: ["like", `${AREA_PREFIX} up-0%`] } });
+				api.getList("File", {
+					filters: { file_name: ["in", names.map((name) => `${name}.pdf`)] },
+				});
 
 			await page.goto("/wikify/home");
 			await page.getByRole("button", { name: "Upload PDF" }).first().click();
