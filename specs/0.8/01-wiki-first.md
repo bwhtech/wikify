@@ -19,7 +19,7 @@ Three fields carry the detail that the old statuses carried:
 | Field | Holds |
 |---|---|
 | `stage_key` | The step that runs: `read`, `improve`, `sections`, `tags` or `build`, or `cancelled` after a cancel. The screen maps steps with it. Without a key it knows, it shows the label and no step, percentage or time. |
-| `stage_label` | Free text for people, such as `Improving page 12/40`. No code reads it. |
+| `stage_label` | Free text for people, such as `Improving page 12 of 40`. No code reads it. |
 | `stage_progress` | One percentage over all steps, so it never goes back. The shares are in `jobs/progress.py`. The progress bar on the card reads it too. |
 
 `expected_end` is about when the import ends. It starts from the time that past documents took, and

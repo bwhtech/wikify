@@ -204,7 +204,7 @@ class _ImportRunner:
 
 		if cached_pages and self.pdf_total:
 			self.progress.enter(
-				"read", f"Parsing page {cached_pages}/{self.pdf_total}", kept=cached_pages / self.pdf_total
+				"read", f"Reading page {cached_pages} of {self.pdf_total}", kept=cached_pages / self.pdf_total
 			)
 
 		self.source_document = parse_pdf(
@@ -293,7 +293,9 @@ class _ImportRunner:
 
 		def rem_progress_cb(done: int, _total: int) -> None:
 			overall = cached + done
-			self.progress.advance("improve", overall / page_count, f"Improving page {overall}/{page_count}")
+			self.progress.advance(
+				"improve", overall / page_count, f"Improving page {overall} of {page_count}"
+			)
 
 		result = remediate_pdf(
 			self.source_document,
@@ -384,7 +386,7 @@ class _ImportRunner:
 		publish_progress(self.import_name, 100, "Ready for review", status="In Review")
 
 	def _parse_progress(self, done: int, total: int) -> None:
-		self.progress.advance("read", done / total, f"Parsing page {done}/{total}")
+		self.progress.advance("read", done / total, f"Reading page {done} of {total}")
 
 	def _event(self, event: str, meta: dict) -> None:
 		log_engine_event(self.import_name, event, meta)

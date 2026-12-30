@@ -6,7 +6,7 @@ export const STEPS = [
 	{ key: "read", label: "Read the pages" },
 	{ key: "improve", label: "Improve the pages" },
 	{ key: "sections", label: "Split into sections" },
-	{ key: "tags", label: "Tag sections" },
+	{ key: "tags", label: "Tag the sections" },
 	{ key: "build", label: "Build the wiki" },
 ];
 
