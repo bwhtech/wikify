@@ -153,7 +153,7 @@ test.describe("upload", () => {
 
 			await pickInDialog(page, files);
 			await expect(dialog.getByText("2 PDFs ready")).toBeVisible();
-			await expect(dialog.getByText(/^2 pages\. /)).toBeVisible();
+			await expect(dialog.getByText(/^2 pages · /)).toBeVisible();
 			await dialog.getByLabel(`Title of ${names[0]}.pdf`).fill("A new title");
 			expect(await uploads()).toHaveLength(2);
 
