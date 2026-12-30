@@ -533,6 +533,7 @@ function readTreeOpen() {
 				v-if="current"
 				ref="article"
 				class="min-w-0 flex-1 overflow-y-auto contain-layout"
+				:class="articleBar ? 'scroll-pt-14' : 'scroll-pt-4'"
 			>
 				<div
 					v-if="articleBar"
