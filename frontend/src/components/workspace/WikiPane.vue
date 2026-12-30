@@ -592,6 +592,7 @@ function readTreeOpen() {
 									class="ml-auto"
 									variant="ghost"
 									size="sm"
+									class="touch:size-10"
 									icon="lucide-arrow-up-right"
 									label="Open in Wiki"
 									tooltip="Open in Wiki"
