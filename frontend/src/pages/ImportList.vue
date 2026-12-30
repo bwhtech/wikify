@@ -318,7 +318,7 @@ function actions(row) {
 					>
 						<RouterLink
 							:to="{ name: 'ImportDetail', params: { name: row.name } }"
-							class="block focus-visible:outline-none"
+							class="block active:bg-surface-gray-1 focus-visible:outline-none"
 						>
 							<div
 								class="aspect-[4/3] overflow-hidden border-b border-outline-gray-1 bg-surface-gray-1"
