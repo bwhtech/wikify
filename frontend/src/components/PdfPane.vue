@@ -81,11 +81,13 @@ defineExpose({ show: turnTo });
 				target="_blank"
 				class="flex min-w-0 items-center gap-1 text-sm text-ink-gray-6 hover:text-ink-gray-8 hover:underline touch:py-3"
 			>
-				<span class="truncate">Source PDF</span>
+				<span class="truncate"><span class="max-sm:hidden">Source </span>PDF</span>
 				<span class="lucide-arrow-up-right size-3.5 shrink-0" aria-hidden="true" />
 				<span class="sr-only">(opens in a new tab)</span>
 			</a>
-			<span v-else class="text-sm text-ink-gray-6">Source PDF</span>
+			<span v-else class="text-sm text-ink-gray-6"
+				><span class="max-sm:hidden">Source </span>PDF</span
+			>
 			<span class="sr-only" role="status">{{ announced }}</span>
 			<div class="flex shrink-0 items-center gap-1">
 				<template v-if="count">
@@ -115,9 +117,12 @@ defineExpose({ show: turnTo });
 					size="sm"
 					class="touch:h-10"
 					icon-left="lucide-book-open"
-					label="Show wiki"
+					aria-label="Show wiki"
 					@click="emit('collapse')"
-				/>
+				>
+					<span class="max-sm:hidden">Show wiki</span>
+					<span class="sm:hidden">Wiki</span>
+				</Button>
 				<Button
 					v-else
 					variant="ghost"
