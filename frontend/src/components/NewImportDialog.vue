@@ -154,8 +154,8 @@ async function submit(event) {
  *  to be checked, because a file failed or turned out to be a copy. */
 async function canGoOn(batch, project) {
 	const expected = importable.value;
-	// `copies` is empty while a file uploads, and `files` keeps the last answer.
-	const known = Object.values(preview.files).flatMap(({ copy }) => copy?.name || []);
+	const isCopy = (row) => Boolean(preview.files[row.uploadId]?.copy);
+	const known = expected.filter(isCopy);
 	const mine = { isReleased: false };
 	hold.value = mine;
 	for (const wait of [batch.settled, preview.settled]) {
@@ -167,7 +167,7 @@ async function canGoOn(batch, project) {
 		}
 	}
 	const hasFailure = expected.some((row) => row.status !== "uploaded");
-	const hasNewCopy = preview.copies.some((copy) => !known.includes(copy.name));
+	const hasNewCopy = expected.some((row) => isCopy(row) && !known.includes(row));
 	if (!hasFailure && !hasNewCopy) return true;
 	hold.value = null;
 	return false;
