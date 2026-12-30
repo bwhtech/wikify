@@ -1,15 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import {
-	Badge,
-	Button,
-	LoadingIndicator,
-	call,
-	toast,
-	useCall,
-	useKeyboardShortcut,
-} from "frappe-ui";
+import { Badge, Button, Skeleton, call, toast, useCall, useKeyboardShortcut } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
 import { useWikiEdits } from "@/composables/useWikiEdits";
@@ -20,6 +12,7 @@ import ShortcutTooltip from "@/components/ShortcutTooltip.vue";
 import PageEditor from "@/components/workspace/PageEditor.vue";
 import PageMenu from "@/components/workspace/PageMenu.vue";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
+import PageSkeleton from "@/components/workspace/PageSkeleton.vue";
 import WikiTree from "@/components/workspace/WikiTree.vue";
 import { errorText } from "@/utils/format";
 import { renderMermaidIn } from "@/utils/mermaid";
@@ -274,6 +267,7 @@ defineExpose({
 		editing.value = null;
 		return true;
 	},
+	isEditing: computed(() => Boolean(editing.value)),
 });
 
 let sourced = null;
@@ -326,12 +320,28 @@ watch(
 			if (props.peek && article.value) article.value.scrollTop = 0;
 			return;
 		}
-		const smooth = !fixPreview.value.hover && reducedMotion.value !== "reduce";
-		body.value
-			?.querySelector(".wikify-change")
-			?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+		showChange();
 	},
 	// Runs before the body watcher below can take the diagrams, so the scroll waits for them.
+	{ flush: "post" }
+);
+
+function showChange() {
+	const smooth = !fixPreview.value.hover && reducedMotion.value !== "reduce";
+	body.value
+		?.querySelector(".wikify-change")
+		?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" });
+}
+
+// A taller tray can cover the change, and before it grew the page could not scroll far enough.
+watch(
+	() => props.bottomSpace,
+	(space) => {
+		const change = fixPreview.value && body.value?.querySelector(".wikify-change");
+		if (!change || !article.value) return;
+		const visibleEnd = article.value.getBoundingClientRect().bottom - space;
+		if (change.getBoundingClientRect().top > visibleEnd) showChange();
+	},
 	{ flush: "post" }
 );
 
@@ -492,7 +502,7 @@ function readTreeOpen() {
 				class="flex w-full shrink-0 flex-col lg:w-[220px] lg:border-r lg:border-outline-gray-1"
 				aria-label="Wiki pages"
 			>
-				<div class="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-4">
+				<div class="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-4 touch:h-12">
 					<span
 						class="min-w-0 flex-1 truncate text-sm-medium text-ink-gray-6"
 						:title="treeTitle"
@@ -511,23 +521,30 @@ function readTreeOpen() {
 						v-else-if="hasPdf"
 						variant="ghost"
 						size="sm"
+						class="touch:h-10"
 						icon-left="lucide-file-text"
 						label="Show PDF"
 						@click="emit('show-pdf')"
 					/>
 				</div>
-				<div v-if="treeLoading" class="flex justify-center py-10">
-					<LoadingIndicator class="size-4 text-ink-gray-5" />
+				<div v-if="treeLoading" class="space-y-4 px-4 pt-3" aria-busy="true">
+					<Skeleton
+						v-for="i in 8"
+						:key="i"
+						class="h-4 rounded-4"
+						:class="i % 3 ? 'w-3/4' : 'w-1/2'"
+					/>
 				</div>
 				<div
 					v-else-if="tree.error && !tree.data"
 					class="flex flex-col items-center gap-2 px-4 py-8 text-center"
 				>
-					<p class="text-sm text-ink-gray-6">Could not load pages</p>
+					<p class="text-sm text-ink-gray-6">Could not load the pages.</p>
 					<Button
-						variant="subtle"
 						size="sm"
-						label="Retry"
+						class="touch:h-10"
+						label="Try again"
+						icon-left="lucide-rotate-cw"
 						@click="
 							tree.reload();
 							loadSpaceTags();
@@ -604,19 +621,20 @@ function readTreeOpen() {
 				<div
 					v-if="articleBar"
 					v-show="!editing"
-					class="sticky top-0 z-10 flex h-10 items-center bg-surface-base px-3"
+					class="sticky top-0 z-10 flex h-10 items-center bg-surface-base px-3 touch:h-12"
 				>
 					<Button
 						v-if="isNarrow"
 						variant="ghost"
 						size="sm"
+						class="-ml-2 touch:h-10"
 						icon-left="lucide-arrow-left"
 						label="All pages"
 						@click="back"
 					/>
 					<Button
 						v-if="!isNarrow || hasPdf"
-						class="ml-auto"
+						class="-mr-2 ml-auto touch:h-10"
 						variant="ghost"
 						size="sm"
 						:icon-left="isNarrow ? 'lucide-file-text' : 'lucide-panel-right-open'"
@@ -630,15 +648,19 @@ function readTreeOpen() {
 					:class="articleBar ? 'pt-2' : 'pt-4 sm:pt-6'"
 					:style="bottomSpace ? { paddingBottom: `${bottomSpace}px` } : undefined"
 				>
-					<div v-if="!shown && page.loading" class="flex justify-center py-10">
-						<LoadingIndicator class="size-5 text-ink-gray-5" />
-					</div>
+					<PageSkeleton v-if="!shown && page.loading" />
 					<div
 						v-else-if="!shown && pageError"
 						class="flex flex-col items-center gap-3 py-12 text-center"
 					>
-						<p class="text-sm text-ink-gray-6">Could not load this page</p>
-						<Button variant="subtle" size="sm" label="Retry" @click="load(current)" />
+						<p class="text-sm text-ink-gray-6">Could not load this page.</p>
+						<Button
+							size="sm"
+							class="touch:h-10"
+							label="Try again"
+							icon-left="lucide-rotate-cw"
+							@click="load(current)"
+						/>
 					</div>
 					<template v-else-if="shown">
 						<div class="space-y-2">

@@ -32,7 +32,7 @@ const options = computed(() => [
 		onClick: () => emit("step", 1),
 	},
 	{
-		label: "Move to...",
+		label: "Move to…",
 		icon: "lucide-corner-down-right",
 		disabled: !props.canMoveTo,
 		onClick: () => emit("move-to"),

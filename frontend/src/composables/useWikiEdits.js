@@ -60,7 +60,7 @@ export function useWikiEdits({ saved, top, fixed, onChanged }) {
 		const before = placeOf(nodes.value, change.name);
 		if (!(await move(change))) return;
 		const undo = { name: change.name, parent: before.parent, index: before.index };
-		toast.success(`Moved "${title}"`, {
+		toast.success(`Moved “${title}”`, {
 			action: { label: "Undo", onClick: () => tryMove(undo) },
 		});
 	}
@@ -107,7 +107,7 @@ export function useWikiEdits({ saved, top, fixed, onChanged }) {
 	// `onClosed` gets the page once the dialog is gone, moved or not.
 	function askWhereTo({ name, title }, onClosed) {
 		dialog.prompt({
-			title: `Move "${title}"`,
+			title: `Move “${title}”`,
 			fields: [
 				{
 					name: "parent",
@@ -129,6 +129,8 @@ export function useWikiEdits({ saved, top, fixed, onChanged }) {
 			},
 			onCancel: () => onClosed(name),
 		});
+		// The dialog puts the focus in a text field, but not in a combobox.
+		setTimeout(() => document.querySelector("[role=dialog] [role=combobox]")?.focus());
 	}
 
 	function askNewTitle({ name, title, node }, onClosed) {
@@ -175,7 +177,7 @@ export function useWikiEdits({ saved, top, fixed, onChanged }) {
 }
 
 function renamedText({ title, links_updated: pages }) {
-	const done = `Renamed to "${title}"`;
+	const done = `Renamed to “${title}”`;
 	if (!pages.length) return done;
 	const where = pages.length === 1 ? pages[0] : `${pages.length} pages`;
 	return `${done}, also in the links on ${where}`;

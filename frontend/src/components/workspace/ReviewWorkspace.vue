@@ -217,6 +217,8 @@ function showPdfPage(pageNo) {
 
 const workspace = ref(null);
 const wikiPane = ref(null);
+// On a phone the tray would leave only a few lines of the text that is being edited.
+const hidesTray = computed(() => isNarrow.value && Boolean(wikiPane.value?.isEditing));
 const stage = ref(null);
 const trayBox = ref(null);
 const trayDrag = useDragOffset(trayBox, stage, "wikify.workspace.tray");
@@ -276,6 +278,7 @@ defineExpose({
 			/>
 			<div
 				v-if="showTray"
+				v-show="!hidesTray"
 				class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4"
 			>
 				<div

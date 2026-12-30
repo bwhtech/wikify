@@ -80,24 +80,24 @@ User and a published wiki show none of these actions, and the server refuses the
 publishing, pages are edited in the Wiki app, through **Open in Wiki**. No AI runs here.
 
 - **Menu.** Each row ends in a menu: **Edit text**, **Rename**, **Move up**, **Move down**
-  and **Move to...**. It shows on hover and focus, and always on touch screens. Tab goes from
+  and **Move to…**. It shows on hover and focus, and always on touch screens. Tab goes from
   the focused row to its menu. A group has no **Edit text**, because the live wiki opens a
   group on its first page. Its own text is on its "Overview" page.
 - **Rename** keeps the page's address, so links to it keep working. Links that show the old
   title, such as those on Contents, get the new one.
 - **Move up** and **Move down** stay inside the group. Alt+Up and Alt+Down on a row do the
-  same. **Move to...** asks for a group, or the top level, and puts the page at its end.
+  same. **Move to…** asks for a group, or the top level, and puts the page at its end.
 - **Drag** a row with a mouse or pen. A blue line shows the new place, and a ring marks the
   group it goes into. Under the last page of a group, the pointer's sideways distance picks
   the level. A closed group opens after 600 ms, the tree scrolls near its edges, and Escape
   cancels. Touch screens scroll instead, and use the menu.
 - A filter hides the pages between two rows, so it turns off dragging, **Move up** and
-  **Move down**. **Move to...** still works.
+  **Move down**. **Move to…** still works.
 - A page cannot move into itself or its own pages. The "Overview" page of a group cannot
-  leave its group, for the assistant too, because it is found by its place. Its **Move to...**
+  leave its group, for the assistant too, because it is found by its place. Its **Move to…**
   is off, and a drag shows no place outside the group.
 - A move shows at once. When the server refuses it, the tree goes back and a toast says why.
-  A drag and **Move to...** offer **Undo** in their toast.
+  A drag and **Move to…** offer **Undo** in their toast.
 - Contents keeps the order of the PDF after a move. Its links still work.
 - **Edit text** swaps the page for its Markdown, with **Save** (Ctrl+S) and **Cancel**
   (Escape). Leaving with unsaved text asks "Discard your changes?": on another page, tab or
@@ -155,9 +155,9 @@ not drive the wiki: scrolling the PDF never changes the wiki page.
   user scrolls. A page that a button, a link or the wiki turned to stays current until the
   user scrolls away, even when a page under it shows a larger area.
 - A page with no image shows a gray box with "No image for page N". An image that fails to
-  load shows "Could not load page N" and **Retry**.
+  load shows "Could not load page N." and **Try again**.
 - When the list of pages fails to load, the pane shows "Could not load the PDF pages" and
-  **Retry**. "No pages yet." is only for a document without pages.
+  **Try again**. "No pages yet." is only for a document without pages.
 
 ### Zoom and page text
 
@@ -442,7 +442,7 @@ sidebar leaves no room for a split.
   the page asked for is at the top at each zoom level.
 - The tree has one tab stop, closes and opens groups by keyboard, filters with the parents
   kept, and reveals the page of an opened spot.
-- A page is renamed from its menu, moved by keyboard, **Move to...** and drag, and edited.
+- A page is renamed from its menu, moved by keyboard, **Move to…** and drag, and edited.
   A refused move puts the tree back. Unsaved text and a newer version are never lost silently.
 - Dragging the divider resizes the panes. Collapse and reload keep the PDF collapsed.
 - Hovering a spot shows the highlighted change on the wiki and scrolls the PDF to the

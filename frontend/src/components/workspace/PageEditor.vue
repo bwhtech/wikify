@@ -117,7 +117,7 @@ async function mayLeave() {
 	asking ??= new Promise((resolve) =>
 		dialog.confirm({
 			title: "Discard your changes?",
-			message: `Your changes to "${props.title}" are not saved.`,
+			message: `Your changes to “${props.title}” are not saved.`,
 			theme: "red",
 			confirmLabel: "Discard",
 			cancelLabel: "Keep editing",
@@ -175,15 +175,24 @@ defineExpose({ check, mayLeave });
 				v-if="showPdfButton"
 				variant="ghost"
 				size="sm"
+				class="touch:size-10"
 				icon="lucide-file-text"
 				label="Show PDF"
 				tooltip="Show PDF"
 				@click="emit('show-pdf')"
 			/>
-			<Button variant="ghost" size="sm" label="Cancel" :disabled="saving" @click="close" />
 			<Button
-				variant="subtle"
+				variant="ghost"
 				size="sm"
+				class="touch:h-10"
+				label="Cancel"
+				:disabled="saving"
+				@click="close"
+			/>
+			<Button
+				variant="solid"
+				size="sm"
+				class="touch:h-10"
 				label="Save"
 				:disabled="!canSave && !saving"
 				:loading="saving"
@@ -213,8 +222,14 @@ defineExpose({ check, mayLeave });
 			v-else-if="sourceCall.error && !sourceCall.loading"
 			class="flex flex-col items-center gap-3 py-12 text-center"
 		>
-			<p class="text-sm text-ink-gray-6">Could not load the text of this page</p>
-			<Button variant="subtle" size="sm" label="Retry" @click="open" />
+			<p class="text-sm text-ink-gray-6">Could not load the text of this page.</p>
+			<Button
+				size="sm"
+				class="touch:h-10"
+				label="Try again"
+				icon-left="lucide-rotate-cw"
+				@click="open"
+			/>
 		</div>
 		<div v-else class="flex justify-center py-10">
 			<LoadingIndicator class="size-5 text-ink-gray-5" />

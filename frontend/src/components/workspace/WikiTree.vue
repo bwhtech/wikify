@@ -218,7 +218,7 @@ defineExpose({ reveal, focusRow });
 					v-model="filter"
 					type="search"
 					size="sm"
-					class="min-w-0 flex-1"
+					class="min-w-0 flex-1 touch:[&_input]:h-10"
 					placeholder="Filter pages"
 					aria-label="Filter pages by title"
 					@keydown="onFilterKeydown"
@@ -237,9 +237,11 @@ defineExpose({ reveal, focusRow });
 					</template>
 				</TextInput>
 				<Button
-					v-if="groups.length && !filtering"
+					v-if="groups.length"
 					variant="ghost"
 					size="sm"
+					class="touch:size-10"
+					:class="{ invisible: filtering }"
 					:icon="allClosed ? 'lucide-chevrons-up-down' : 'lucide-chevrons-down-up'"
 					:label="allClosed ? 'Expand all' : 'Collapse all'"
 					:tooltip="allClosed ? 'Expand all' : 'Collapse all'"
@@ -254,9 +256,9 @@ defineExpose({ reveal, focusRow });
 				class="flex flex-col items-center gap-2 px-4 py-6 text-center"
 			>
 				<p class="line-clamp-3 max-w-full break-words text-sm text-ink-gray-6">
-					No page title has "{{ filter.trim() }}"
+					No page title has “{{ filter.trim() }}”
 				</p>
-				<Button variant="subtle" size="sm" label="Clear filter" @click="clearFilter" />
+				<Button size="sm" class="touch:h-10" label="Clear filter" @click="clearFilter" />
 			</div>
 			<div
 				v-else
@@ -285,8 +287,11 @@ defineExpose({ reveal, focusRow });
 					:class="[
 						row.name === current
 							? 'bg-surface-gray-3 text-ink-gray-9'
-							: 'text-ink-gray-7 active:bg-surface-gray-3 [@media(hover:hover)]:hover:bg-surface-gray-2',
-						dragged && '!cursor-grabbing',
+							: 'text-ink-gray-7 active:bg-surface-gray-3',
+						dragged
+							? '!cursor-grabbing'
+							: row.name !== current &&
+							  '[@media(hover:hover)]:hover:bg-surface-gray-2',
 						dragged?.name === row.name && 'opacity-40',
 						target?.edge === 'inside' &&
 							target.row === row.name &&
