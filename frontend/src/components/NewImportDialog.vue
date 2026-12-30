@@ -276,10 +276,14 @@ function finish(names, batch) {
 					class="space-y-1 text-p-sm"
 				>
 					<p v-if="costText" class="tabular-nums text-ink-gray-6">{{ costText }}</p>
-					<p class="text-ink-gray-7" :class="{ 'sr-only': !showsCopies }" role="status">
+					<p
+						class="text-ink-gray-7"
+						:class="showsCopies ? 'flex items-start gap-1.5' : 'sr-only'"
+						role="status"
+					>
 						<span
 							v-if="copyText"
-							class="lucide-triangle-alert mr-1 inline-block size-3.5 align-[-2px] text-ink-amber-6"
+							class="lucide-triangle-alert mt-[3px] size-3.5 shrink-0 text-ink-amber-6"
 							aria-hidden="true"
 						/>
 						{{ copyText }}
