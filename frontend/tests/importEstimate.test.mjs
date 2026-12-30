@@ -7,14 +7,14 @@ import {
 } from "../src/utils/importEstimate.js";
 
 test("a cost is never shown as zero", () => {
-  assert.equal(aboutCost(0.0004), "less than $0.01");
+  assert.equal(aboutCost(0.0004), "under $0.01");
   assert.equal(aboutCost(0.226), "about $0.23");
   assert.equal(aboutCost(12), "about $12.00");
 });
 
 test("a time gets rougher as it gets longer", () => {
   for (const [seconds, text] of [
-    [8, "less than a minute"],
+    [8, "under a minute"],
     [61, "about 1 min"],
     [991, "about 17 min"],
     [3599, "about 1 h"],
@@ -27,7 +27,7 @@ test("a time gets rougher as it gets longer", () => {
 test("the estimate says what it does not know", () => {
   assert.equal(
     importEstimate(1, { cost: 0.0041, seconds: 2.4 }),
-    "1 page · AI cost less than $0.01 · less than a minute"
+    "1 page · AI cost under $0.01 · under a minute"
   );
   assert.equal(
     importEstimate(42, { cost: 0.17, seconds: null }),
