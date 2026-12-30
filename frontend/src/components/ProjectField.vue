@@ -11,6 +11,9 @@ const MAX_SHOWN = 50;
 const MAX_NAME = 140;
 
 const project = defineModel({ type: String, default: "" });
+// The option of `project`. The parent keeps it, because a search or the first page of the list can
+// leave it out.
+const picked = defineModel("option", { type: Object, default: null });
 // loading | failed | empty | ready
 const state = defineModel("state", { type: String, default: "loading" });
 const props = defineProps({
@@ -35,14 +38,17 @@ const projects = useList({
 	limit: MAX_SHOWN,
 });
 
-// Kept apart from the results, because the next search can leave it out.
-const picked = ref(null);
+const isSearching = computed(() => searched.value !== typed.value || projects.loading);
+
 const found = computed(() =>
 	(projects.data || []).map(({ name, project_name }) => ({ label: project_name, value: name }))
 );
+const isFound = computed(() => found.value.some(({ value }) => value === project.value));
+// The results of a search show the picked project only if it matches.
+const isListed = computed(() => isFound.value || !typed.value || isSearching.value);
 const options = computed(() => {
-	const isFound = found.value.some((option) => option.value === picked.value?.value);
-	const all = picked.value && !isFound ? [picked.value, ...found.value] : found.value;
+	const isMissing = picked.value && isListed.value && !isFound.value;
+	const all = isMissing ? [picked.value, ...found.value] : found.value;
 	return canCreate ? [...all, createOption.value] : all;
 });
 
@@ -56,18 +62,17 @@ const createOption = computed(() => ({
 }));
 // Only after the search, or Enter could create a project that is there already.
 const canCreateTyped = computed(() => {
-	const isSearching = searched.value !== typed.value || projects.loading;
 	const isSame = ({ label }) => label.toLowerCase() === typed.value.toLowerCase();
 	return (
 		!!typed.value &&
 		typed.value.length <= MAX_NAME &&
-		!isSearching &&
+		!isSearching.value &&
 		!found.value.some(isSame)
 	);
 });
 const emptyText = computed(() => {
 	if (projects.error) return "Could not load projects";
-	if (searched.value !== typed.value || projects.loading) return "Searching";
+	if (isSearching.value) return "Searching";
 	return typed.value ? "No projects found" : "No projects yet. Type a name to create one.";
 });
 
@@ -79,6 +84,7 @@ const creation = useCall({
 const createError = ref("");
 const placeholder = computed(() => {
 	if (creation.loading) return "Creating the project";
+	if (!isListed.value && picked.value) return picked.value.label;
 	return state.value === "loading" ? "Loading projects" : "Pick a project";
 });
 
@@ -133,7 +139,7 @@ const hasFailed = ref(false);
 watchEffect(() => {
 	if (projects.data) isLoaded.value = true;
 	if (projects.error) hasFailed.value = true;
-	if (state.value === "ready" || state.value === "empty") return;
+	if (state.value === "ready") return;
 	if (isLoaded.value) state.value = projects.data?.length || canCreate ? "ready" : "empty";
 	else state.value = hasFailed.value ? "failed" : "loading";
 });
@@ -163,7 +169,8 @@ watchEffect(() => {
 		v-else
 		ref="field"
 		v-model:query="query"
-		:model-value="project || null"
+		:model-value="(isListed && project) || null"
+		:filterable="isSearching"
 		trigger="button"
 		label="Project"
 		:placeholder="placeholder"
