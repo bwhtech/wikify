@@ -80,7 +80,10 @@ test("Apply fix says what is missing", () => {
     /Re-read the page first/
   );
   assert.match(applyBlocker({ issue, canAsk: true }), /Ask the assistant/);
-  assert.match(applyBlocker({ issue, canAsk: false }), /Change the page yourself/);
+  assert.match(
+    applyBlocker({ issue, canAsk: false }),
+    /Change the page yourself/
+  );
   assert.doesNotMatch(
     applyBlocker({ issue: { target: {} }, canAsk: false }),
     /yourself/

@@ -216,7 +216,7 @@ function run(call, params = {}) {
 			</div>
 
 			<Alert
-				v-if="issue.read_only"
+				v-if="isOpen && issue.read_only"
 				theme="gray"
 				title="You can only read this spot"
 				description="Changing it needs edit access to this document and its wiki. Ask someone who has it to fix the spot or mark it as fine."
