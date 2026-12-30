@@ -57,6 +57,10 @@ watch(
 
 const status = computed(() => imp.doc?.status);
 const shownStatus = computed(() => displayStatus(imp.doc));
+// On a phone the title needs the room of the badge.
+const wikiTabTellsStatus = computed(
+	() => activeTab.value === "wiki" && ["Processing", "Failed"].includes(status.value)
+);
 
 // A job that died never reports back, and the scheduled check may be off, so the page asks
 // once when it opens.
@@ -304,6 +308,7 @@ onUnmounted(() => {
 					:theme="statusTheme(shownStatus)"
 					variant="subtle"
 					class="shrink-0"
+					:class="{ 'max-sm:hidden': wikiTabTellsStatus }"
 				/>
 			</div>
 			<template #actions>
@@ -321,7 +326,6 @@ onUnmounted(() => {
 						v-else-if="status === 'Failed' && canWrite"
 						variant="solid"
 						:label="isCancelled(imp.doc) ? 'Continue' : 'Retry'"
-						:icon-left="isCancelled(imp.doc) ? 'lucide-play' : 'lucide-rotate-ccw'"
 						:disabled="work.isStopping"
 						:loading="retryCall.loading"
 						@click="retry"

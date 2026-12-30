@@ -90,12 +90,10 @@ const remaining = computed(() =>
 		<template v-else>
 			<div class="space-y-4 rounded-5 border border-outline-gray-1 p-5">
 				<div class="flex items-center gap-2">
-					<span
-						v-if="queued"
-						class="lucide-clock size-4 text-ink-gray-6"
-						aria-hidden="true"
+					<LoadingIndicator
+						v-if="!queued && currentStep < 0"
+						class="size-4 text-ink-gray-6"
 					/>
-					<LoadingIndicator v-else-if="currentStep < 0" class="size-4 text-ink-gray-6" />
 					<p class="flex-1 text-base font-medium text-ink-gray-8">
 						{{ queued ? "Waiting to start" : "Importing" }}
 					</p>
@@ -146,7 +144,7 @@ const remaining = computed(() =>
 							</p>
 							<p
 								v-if="index === currentStep"
-								class="mt-1 text-sm tabular-nums text-ink-gray-5 [overflow-wrap:anywhere]"
+								class="mt-1 text-sm tabular-nums text-ink-gray-6 [overflow-wrap:anywhere]"
 							>
 								{{ imp.stage_label }}
 							</p>

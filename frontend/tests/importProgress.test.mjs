@@ -32,8 +32,8 @@ test("the time left is never negative", () => {
 });
 
 test("the queue gives a number only when the server knows it", () => {
-  assert.match(queueText(null), /as soon as a background worker is free/);
-  assert.match(queueText(undefined), /as soon as a background worker is free/);
+  assert.equal(queueText(null), "It starts by itself.");
+  assert.equal(queueText(undefined), "It starts by itself.");
   assert.equal(queueText(0), "It starts next.");
   assert.equal(queueText(1), "1 job is ahead of it.");
   assert.equal(queueText(12), "12 jobs are ahead of it.");

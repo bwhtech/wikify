@@ -20,7 +20,7 @@ export function timeLeft(seconds) {
 }
 
 export function queueText(jobsAhead) {
-	if (jobsAhead == null) return "It starts as soon as a background worker is free.";
+	if (jobsAhead == null) return "It starts by itself.";
 	return jobsAhead
 		? `${plural(jobsAhead, "job is", "jobs are")} ahead of it.`
 		: "It starts next.";
