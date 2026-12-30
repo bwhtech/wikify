@@ -99,7 +99,7 @@ test.describe("document list", () => {
 			await page.getByRole("button", { name: "Try again" }).click();
 			await expect(cards(page)).toHaveCount(50);
 
-			await page.route(LIST_API, (route) => route.abort());
+			await page.route(LIST_API, (route) => route.fulfill({ status: 500, json: {} }));
 			await page.getByRole("button", { name: "Load more" }).click();
 			await expect(page.getByText("Could not load more documents.")).toBeVisible();
 			await expect(cards(page)).toHaveCount(50);

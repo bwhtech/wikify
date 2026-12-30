@@ -1,4 +1,4 @@
-import { computed, nextTick, reactive, ref, watch, watchEffect } from "vue";
+import { computed, nextTick, reactive, ref, shallowRef, watch, watchEffect } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { until, useTimeoutFn } from "@vueuse/core";
 import { useCall } from "frappe-ui";
@@ -27,17 +27,25 @@ export function useDocumentList(project) {
 		transform: reactive,
 	});
 
-	const rows = computed(() => list.data?.rows || []);
-	const total = computed(() => list.data?.total || 0);
-	const projectTotal = computed(() => list.data?.project_total || 0);
-	const hasMore = computed(() => rows.value.length < total.value);
-	const isMoreWanted = computed(() => hasMore.value && rows.value.length < limit.value);
-
+	// useCall drops its data when the server answers with an error, and the list has to stay.
+	const loaded = shallowRef(null);
 	const shownFilters = ref(filters.value);
 	watch(
 		() => list.data,
-		() => (shownFilters.value = filters.value)
+		(data) => {
+			if (!data) return;
+			loaded.value = data;
+			shownFilters.value = filters.value;
+		},
+		{ flush: "sync" }
 	);
+
+	const rows = computed(() => loaded.value?.rows || []);
+	const total = computed(() => loaded.value?.total || 0);
+	const projectTotal = computed(() => loaded.value?.project_total || 0);
+	const hasMore = computed(() => rows.value.length < total.value);
+	const isMoreWanted = computed(() => hasMore.value && rows.value.length < limit.value);
+
 	const isStale = computed(
 		() =>
 			list.loading &&
@@ -76,7 +84,7 @@ export function useDocumentList(project) {
 		projectTotal,
 		hasMore,
 		isMoreWanted,
-		isLoaded: computed(() => Boolean(list.data)),
+		isLoaded: computed(() => Boolean(loaded.value)),
 		isLoading: computed(() => list.loading),
 		isStale,
 		hasFailed,
