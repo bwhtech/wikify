@@ -11,6 +11,9 @@ const MAX_SHOWN = 50;
 const MAX_NAME = 140;
 
 const project = defineModel({ type: String, default: "" });
+// The option of `project`. The parent keeps it, because a search or the first page of the list can
+// leave it out.
+const picked = defineModel("option", { type: Object, default: null });
 // loading | failed | empty | ready
 const state = defineModel("state", { type: String, default: "loading" });
 const props = defineProps({
@@ -35,8 +38,6 @@ const projects = useList({
 	limit: MAX_SHOWN,
 });
 
-// Kept apart from the results, because the next search can leave it out.
-const picked = ref(null);
 const found = computed(() =>
 	(projects.data || []).map(({ name, project_name }) => ({ label: project_name, value: name }))
 );

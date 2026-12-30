@@ -17,6 +17,7 @@ const props = defineProps({
 });
 
 const pickedProject = ref("");
+const pickedOption = ref(null);
 const projectState = ref(props.project ? "ready" : "loading");
 const targetProject = computed(() => props.project || pickedProject.value);
 
@@ -204,6 +205,7 @@ function finish(names, batch) {
 				<ProjectField
 					v-if="!project"
 					v-model="pickedProject"
+					v-model:option="pickedOption"
 					v-model:state="projectState"
 					:error="projectError"
 					:disabled="isLocked"
