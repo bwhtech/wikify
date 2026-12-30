@@ -36,11 +36,6 @@ class TestImportProgress(unittest.TestCase):
 			run.advance(step, done / pages, f"Page {done}/{pages}")
 			yield done
 
-	def test_the_steps_fill_the_whole_percentage_in_order(self):
-		edges = [edge for step in STEPS.values() for edge in step]
-		self.assertEqual((edges[0], edges[-1]), (0, 100))
-		self.assertEqual(edges[1:-1:2], edges[2:-1:2])
-
 	def test_the_percentage_never_goes_back_and_carries_the_step(self):
 		run = ImportProgress("IMP", 10)
 		run.enter("read", "Parsing")

@@ -281,7 +281,7 @@ class TestImportRunOwner(IntegrationTestCase):
 		self.assertEqual(self.saved("status", "stage_key"), ("In Review", None))
 		self.assertEqual(self.reads - reads, PAGES - kept)
 
-	def test_a_cancelled_import_can_be_deleted_while_its_job_still_runs(self):
+	def test_a_job_saves_nothing_to_an_import_that_was_deleted(self):
 		def cancel_and_delete():
 			self.cancel()
 			run_together(lambda: frappe.delete_doc("Wikify Import", self.name))
