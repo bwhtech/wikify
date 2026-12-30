@@ -529,11 +529,16 @@ function readTreeOpen() {
 			</div>
 
 			<!-- contain-layout and isolate keep position: fixed in a page's own HTML from covering the app. -->
+			<!-- No scroll-padding here: Chrome then loses the scroll position while the PDF hides the page. -->
 			<article
 				v-if="current"
 				ref="article"
 				class="min-w-0 flex-1 overflow-y-auto contain-layout"
-				:class="articleBar ? 'scroll-pt-14' : 'scroll-pt-4'"
+				:class="
+					articleBar
+						? '[&_.wikify-change]:scroll-mt-14'
+						: '[&_.wikify-change]:scroll-mt-4'
+				"
 			>
 				<div
 					v-if="articleBar"
