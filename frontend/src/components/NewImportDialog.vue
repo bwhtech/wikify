@@ -48,14 +48,15 @@ const preview = reactive(
 		() => targetProject.value
 	)
 );
-const costText = computed(() =>
-	queue.value.uploading ? "Wikify estimates the AI cost after the upload." : preview.summary
-);
+const costText = computed(() => {
+	if (!queue.value.uploading) return preview.summary;
+	return hold.value ? "" : "The AI cost shows here after the upload.";
+});
 const copyText = computed(() => {
 	const count = preview.copies.length;
 	if (!count) return "";
 	const pdfs = importable.value.length > 1 ? plural(count, "PDF is", "PDFs are") : "This PDF is";
-	return `${pdfs} already in this project. Importing it again makes a second copy.`;
+	return `${pdfs} already in this project.`;
 });
 
 const { dragDepth } = useFileDrop(take, {
@@ -267,8 +268,15 @@ function finish(names, batch) {
 				/>
 
 				<div v-if="importable.length" class="space-y-1 text-p-sm">
-					<p class="text-ink-gray-6">{{ costText }}</p>
-					<p class="text-ink-gray-7" role="status">{{ copyText }}</p>
+					<p v-if="costText" class="tabular-nums text-ink-gray-6">{{ costText }}</p>
+					<p class="text-ink-gray-7" role="status">
+						<span
+							v-if="copyText"
+							class="lucide-triangle-alert mr-1 inline-block size-3.5 align-[-2px] text-ink-amber-5"
+							aria-hidden="true"
+						/>
+						{{ copyText }}
+					</p>
 				</div>
 
 				<p
