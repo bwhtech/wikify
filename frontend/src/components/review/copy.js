@@ -50,7 +50,7 @@ export function applyBlocker({ issue, fix, canAsk }) {
 	if (fix) return "";
 	const ask = canAsk ? "Ask the assistant to fix it, or mark it as fine." : "";
 	const edit = issue.target.wiki_document
-		? "Change the page in the Wiki app, or mark it as fine."
+		? "Change the page yourself, or mark it as fine."
 		: "Mark it as fine if it is not a problem.";
 	return `Wikify has no ready fix for this spot. ${ask || edit}`;
 }

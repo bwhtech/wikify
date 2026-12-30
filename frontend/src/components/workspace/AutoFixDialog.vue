@@ -19,6 +19,10 @@ const planCall = useCall({
 const fixAllCall = reviewCall("fix_all");
 const open = ref(false);
 const plan = computed(() => planCall.data);
+// Every fix needs AI, and AI work is stopped, so a run would fix nothing.
+const cannotRun = computed(
+	() => Boolean(plan.value?.ai_stopped) && plan.value.spots.every((spot) => spot.uses_ai)
+);
 const title = computed(() => {
 	if (!plan.value) return "";
 	const { spots, open: total } = plan.value;
@@ -101,6 +105,7 @@ defineExpose({ ask, loading });
 					variant="solid"
 					class="touch:h-10 max-sm:flex-1"
 					label="Auto-fix"
+					:disabled="cannotRun"
 					:loading="fixAllCall.loading"
 					@click="start"
 				/>

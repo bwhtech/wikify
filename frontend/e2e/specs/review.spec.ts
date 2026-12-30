@@ -193,7 +193,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-13 a filter narrows the list and the paging, and the keyboard keeps its place without swapping the pages",
+		"R-17 a filter narrows the list and the paging, and the keyboard keeps its place without swapping the pages",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			for (const target of (await leafPages(api)).slice(1, 3)) await breakTable(api, target);
@@ -235,7 +235,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-14 Auto-fix names its spots and says what it costs, and a spot that fails to load offers Retry",
+		"R-18 Auto-fix names its spots and says what it costs, and a spot that fails to load offers Retry",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
