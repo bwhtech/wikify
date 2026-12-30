@@ -551,7 +551,7 @@ function readTreeOpen() {
 					:class="articleBar ? 'pt-2' : 'pt-4 sm:pt-6'"
 					:style="bottomSpace ? { paddingBottom: `${bottomSpace}px` } : undefined"
 				>
-					<PageSkeleton v-if="!shown && (page.loading || treeLoading)" />
+					<PageSkeleton v-if="!shown && page.loading" />
 					<div
 						v-else-if="!shown && pageError"
 						class="flex flex-col items-center gap-3 py-12 text-center"
@@ -612,6 +612,12 @@ function readTreeOpen() {
 					</template>
 				</div>
 			</article>
+			<div
+				v-else-if="treeLoading && !isNarrow"
+				class="mx-auto w-full max-w-3xl min-w-0 flex-1 px-6 pt-6"
+			>
+				<PageSkeleton />
+			</div>
 		</div>
 	</div>
 </template>
