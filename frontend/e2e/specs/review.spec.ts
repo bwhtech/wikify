@@ -59,6 +59,8 @@ test.describe("review", () => {
 			const tray = page.getByRole("region", { name: "Review spots" });
 			const row = tray.getByRole("button", { name: /A table lost its header line/ }).first();
 			const added = page.locator('.wikify-change[data-change="added"]');
+			// The first move of a page has no distance, and the list ignores a pointer that stands still.
+			await page.mouse.move(1, 1);
 			await row.hover();
 			await expect(added.first()).toBeVisible();
 			await expect(page.getByText("Preview", { exact: true })).toBeVisible();
@@ -314,6 +316,8 @@ test.describe("review", () => {
 			await page.goto(`/wikify/import/${run.import}/wiki?page=${other.name}`);
 			await expect(pdfAt(otherStart)).toBeVisible();
 
+			// The first move of a page has no distance, and the list ignores a pointer that stands still.
+			await page.mouse.move(1, 1);
 			await row.hover();
 			await expect(current).toContainText(target.title);
 			await expect(heading).toHaveText(target.title);
