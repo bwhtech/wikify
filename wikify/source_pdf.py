@@ -51,11 +51,12 @@ def find_upload_refusal(file_name: str, content: bytes) -> str | None:
 		# Frappe checks this too when it saves the file, but there a damaged PDF is only a server error.
 		if pdf_contains_js(content):
 			return _("{0} contains scripts. Print it to a new PDF, then upload that.").format(file_name)
-	except RecursionError:
-		return _(
-			"{0} has too many links to check it for scripts. Print it to a new PDF, then upload that."
-		).format(file_name)
-	except Exception:
+	except Exception as error:
+		# pypdf 7 raises its own error in place of the RecursionError, and keeps that as the cause.
+		if isinstance(error, RecursionError) or isinstance(error.__cause__, RecursionError):
+			return _(
+				"{0} has too many links to check it for scripts. Print it to a new PDF, then upload that."
+			).format(file_name)
 		return damaged_message(file_name)
 	return None
 
