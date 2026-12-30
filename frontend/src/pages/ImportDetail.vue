@@ -271,7 +271,7 @@ onUnmounted(() => {
 				>
 				<Skeleton v-if="!imp.doc && !imp.error" class="h-4 w-40 rounded-4" />
 				<h1 v-else class="truncate text-md text-ink-gray-9">
-					{{ imp.doc?.import_title || name }}
+					{{ imp.doc?.import_title || "Document" }}
 				</h1>
 				<Badge
 					v-if="status"

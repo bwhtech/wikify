@@ -473,7 +473,7 @@ function readTreeOpen() {
 					/>
 				</div>
 				<div v-if="treeLoading" class="px-2" aria-busy="true">
-					<Skeleton class="h-7 rounded-4 touch:h-10" />
+					<Skeleton class="mr-8 h-7 rounded-4 touch:mr-11 touch:h-10" />
 					<div class="space-y-7 px-2 pt-6 lg:space-y-4 lg:pt-4">
 						<Skeleton
 							v-for="i in 8"
