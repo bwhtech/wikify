@@ -98,6 +98,8 @@ test.describe("document list", () => {
 			await page.unroute(LIST_API);
 			await page.getByRole("button", { name: "Try again" }).click();
 			await expect(cards(page)).toHaveCount(50);
+			// The old message fades out, and its button has the same name as the next one.
+			await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
 
 			await page.route(LIST_API, (route) => route.fulfill({ status: 500, json: {} }));
 			await page.getByRole("button", { name: "Load more" }).click();
