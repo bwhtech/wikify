@@ -52,7 +52,10 @@ function step(by) {
 	if (next) select(next.id);
 }
 
+let settled = null;
+
 function onApplied(result) {
+	settled = props.selectedId;
 	emit("changed");
 	toast.success(result.wiki ? "Fixed on the wiki" : result.outcome, {
 		action: result.decision
@@ -63,6 +66,7 @@ function onApplied(result) {
 }
 
 function onAccepted() {
+	settled = props.selectedId;
 	emit("changed");
 	selectNext();
 }
@@ -82,7 +86,11 @@ watch(
 	(queue, before) => {
 		const ids = new Set(queue.map((issue) => issue.id));
 		const wasOpen = before?.some((issue) => issue.id === props.selectedId);
+		const wasSettled = settled === props.selectedId;
+		if (!ids.has(settled)) settled = null;
 		if (!wasOpen || ids.has(props.selectedId)) return;
+		// Unsaved text kept the user on a spot they settled here.
+		if (wasSettled) return emit("clear");
 		toast.success("This spot is fixed.");
 		selectNext(before.filter((issue) => ids.has(issue.id) || issue.id === props.selectedId));
 	}

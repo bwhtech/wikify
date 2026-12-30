@@ -207,7 +207,7 @@ defineExpose({ check, mayLeave });
 			class="min-h-0 flex-1 resize-none !rounded-none !px-4 !pt-4 font-mono touch:!text-[16px] sm:!px-6"
 			:style="{ paddingBottom: `${Math.max(bottomSpace, 24)}px` }"
 			:aria-label="`Markdown of ${title}`"
-			:disabled="saving"
+			:readonly="saving"
 		/>
 		<div
 			v-else-if="sourceCall.error && !sourceCall.loading"

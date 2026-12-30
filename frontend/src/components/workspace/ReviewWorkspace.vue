@@ -87,6 +87,7 @@ function hoverSpot(id) {
 	pageBeforeHover = null;
 }
 
+let isLeaving = false;
 async function selectSpot(id) {
 	clearTimeout(hoverTimer);
 	const pageToKeep = pageBeforeHover;
@@ -96,7 +97,9 @@ async function selectSpot(id) {
 	const issue = issues.value.find((found) => found.id === id);
 	const page = issue?.target.wiki_document || route.query.page;
 	const query = { ...route.query, spot: id, page, pdf: undefined };
+	isLeaving = true;
 	const failure = await router.replace({ query });
+	isLeaving = false;
 	const stopped = isNavigationFailure(failure, NavigationFailureType.aborted);
 	const pdfTarget = stopped ? pageToKeep : issue?.first_page;
 	if (pdfTarget) showPdfPage(pdfTarget);
@@ -106,6 +109,8 @@ async function selectSpot(id) {
 }
 
 function clearSpot() {
+	// `selectSpot` clears the spot itself when the user stays.
+	if (isLeaving) return;
 	const query = { ...route.query };
 	delete query.spot;
 	router.replace({ query });
@@ -125,7 +130,7 @@ watch(spotId, () => (openSpot = null));
 async function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
 	const isAway = Boolean(page) && route.query.page !== page;
-	const stays = isAway && Boolean(route.query.page) && issue.id === openSpot;
+	const stays = isAway && Boolean(route.query.page || isNarrow.value) && issue.id === openSpot;
 	const turns = !route.query.pdf || (followsWiki && issue.id !== loadedSpot);
 	loadedSpot = openSpot = issue.id;
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
