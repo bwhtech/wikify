@@ -55,7 +55,7 @@ defineExpose({ send });
 			ref="field"
 			v-model="message"
 			label="Ask assistant"
-			class="[&_textarea]:max-h-40 [&_textarea]:resize-none [&_textarea]:[field-sizing:content]"
+			class="touch:[&_textarea]:!text-[16px] [&_textarea]:max-h-40 [&_textarea]:resize-none [&_textarea]:[field-sizing:content]"
 			:rows="3"
 			maxlength="2000"
 			@keydown.enter.exact="onEnter"
