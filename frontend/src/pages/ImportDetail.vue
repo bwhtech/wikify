@@ -281,7 +281,7 @@ onUnmounted(() => {
 						v-if="
 							status === 'In Review' && canWrite && review.data?.read_only === false
 						"
-						variant="solid"
+						:variant="wikiTab?.isEditing ? 'subtle' : 'solid'"
 						label="Publish"
 						:loading="publishSummary.loading"
 						@click="askToPublish"

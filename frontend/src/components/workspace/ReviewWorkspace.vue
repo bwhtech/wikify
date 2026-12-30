@@ -239,6 +239,7 @@ onBeforeUnmount(() => {
 
 defineExpose({
 	reload: () => wikiPane.value?.reload(),
+	isEditing: computed(() => Boolean(wikiPane.value?.isEditing)),
 	// Resolves to false when the user stays with text that is not saved.
 	leaveEditor: async () => (await wikiPane.value?.leaveEditor()) ?? true,
 });
