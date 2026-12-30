@@ -314,7 +314,7 @@ function actions(row) {
 					<div
 						v-for="row in list.rows"
 						:key="row.name"
-						class="group relative overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-white transition-colors hover:border-outline-gray-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-outline-gray-3"
+						class="group relative overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-base transition-colors hover:border-outline-gray-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-outline-gray-3"
 					>
 						<RouterLink
 							:to="{ name: 'ImportDetail', params: { name: row.name } }"
@@ -339,7 +339,7 @@ function actions(row) {
 							</div>
 							<div class="space-y-1.5 p-3">
 								<p
-									class="line-clamp-2 break-words text-base-medium text-ink-gray-8"
+									class="line-clamp-2 text-pretty break-words text-base-medium text-ink-gray-8"
 									:title="row.import_title"
 								>
 									{{ row.import_title }}
@@ -369,7 +369,7 @@ function actions(row) {
 							align="end"
 						>
 							<button
-								class="absolute top-2 right-2 rounded-4 border border-outline-gray-2 bg-surface-white p-1 text-ink-gray-6 shadow-sm transition-opacity duration-150 after:absolute after:-inset-2 hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+								class="absolute top-2 right-2 rounded-4 border border-outline-gray-2 bg-surface-base p-1 text-ink-gray-6 shadow-sm transition-opacity duration-150 after:absolute after:-inset-2 hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
 								:aria-label="`Actions for ${row.import_title}`"
 							>
 								<span class="lucide-more-horizontal size-4" aria-hidden="true" />
@@ -380,6 +380,9 @@ function actions(row) {
 			</TransitionGroup>
 
 			<div v-if="list.hasMore" class="mt-5 flex flex-col items-center gap-2">
+				<p v-if="moreFailed" role="alert" class="text-sm text-ink-red-7">
+					Could not load more documents.
+				</p>
 				<Button
 					class="touch:h-10"
 					:label="moreFailed ? 'Try again' : 'Load more'"
@@ -387,10 +390,7 @@ function actions(row) {
 					:disabled="list.isStale"
 					@click="loadMore"
 				/>
-				<p v-if="moreFailed" role="alert" class="text-sm text-ink-red-7">
-					Could not load more documents.
-				</p>
-				<p v-else class="text-sm tabular-nums text-ink-gray-5">
+				<p v-if="!moreFailed" class="text-sm tabular-nums text-ink-gray-5">
 					{{
 						countText({ shown: list.rows.length, total: list.total, isFiltered: true })
 					}}

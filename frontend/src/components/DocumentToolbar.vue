@@ -54,7 +54,7 @@ const STATUS_OPTIONS = [
 			class="shrink-0 touch:h-10"
 		/>
 		<p
-			class="text-sm tabular-nums text-ink-gray-5 max-sm:w-full sm:ml-auto"
+			class="min-h-4 text-sm tabular-nums text-ink-gray-5 max-sm:w-full sm:ml-auto"
 			aria-live="polite"
 		>
 			{{ count }}
