@@ -143,27 +143,28 @@ defineExpose({ show: turnTo });
 				@pointerdown="onUserScroll"
 				@keydown="onUserScroll"
 			>
-				<div
-					v-if="count"
-					class="relative mx-auto"
-					:style="{ width: `${layout.width}px`, height: `${layout.height}px` }"
-				>
-					<PdfPage
-						v-for="{ page, pageNo, top, height } in shown"
-						:key="page.name"
-						class="absolute inset-x-0"
-						:style="{ top: `${top}px`, height: `${height}px` }"
-						:page="page"
-						:count="count"
-						:flag="flagged.get(pageNo)"
-						:regions="regionsOn(pageNo)"
-						:show-text="showText"
-						:wait="rushing"
-						:text="texts.get(pageNo)"
-						@flag="emit('flag', $event)"
-						@read="texts.set(pageNo, $event)"
-						@ratio="setRatio(pageNo, $event)"
-					/>
+				<div v-if="count" class="mx-auto w-fit px-4">
+					<div
+						class="relative"
+						:style="{ width: `${layout.width}px`, height: `${layout.height}px` }"
+					>
+						<PdfPage
+							v-for="{ page, pageNo, top, height } in shown"
+							:key="page.name"
+							class="absolute inset-x-0"
+							:style="{ top: `${top}px`, height: `${height}px` }"
+							:page="page"
+							:count="count"
+							:flag="flagged.get(pageNo)"
+							:regions="regionsOn(pageNo)"
+							:show-text="showText"
+							:wait="rushing"
+							:text="texts.get(pageNo)"
+							@flag="emit('flag', $event)"
+							@read="texts.set(pageNo, $event)"
+							@ratio="setRatio(pageNo, $event)"
+						/>
+					</div>
 				</div>
 				<div v-else-if="rows.loading || !sourceDocument" class="p-4" aria-busy="true">
 					<Skeleton class="aspect-[1/1.414] w-full rounded-1" />

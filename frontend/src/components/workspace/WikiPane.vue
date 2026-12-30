@@ -507,7 +507,11 @@ function readTreeOpen() {
 				aria-label="Wiki pages"
 			>
 				<div class="flex h-10 shrink-0 items-center gap-1 pr-1.5 pl-4 touch:h-12">
+					<div v-if="pending" class="flex-1">
+						<Skeleton class="h-3.5 w-24 rounded-4" />
+					</div>
 					<span
+						v-else
 						class="min-w-0 flex-1 truncate text-sm-medium text-ink-gray-6"
 						:title="treeTitle"
 						>{{ treeTitle }}</span
