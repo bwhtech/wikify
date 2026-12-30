@@ -97,7 +97,7 @@ async function create(name) {
 		// The name of an archived project is taken too, and the list does not show that one.
 		createError.value =
 			failure.type === "UniqueValidationError"
-				? `There is already a project named "${name}". It can be archived.`
+				? `There is already a project named “${name}”. It can be archived.`
 				: errorText(failure, "Could not create the project. Try again.");
 	}
 	keepFocus();
@@ -160,6 +160,7 @@ watchEffect(() => {
 		</p>
 		<Button
 			label="Try again"
+			icon-left="lucide-rotate-cw"
 			class="touch:h-10"
 			:loading="projects.loading"
 			@click="projects.reload()"
