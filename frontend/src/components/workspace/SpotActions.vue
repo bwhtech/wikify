@@ -105,6 +105,7 @@ async function reopen() {
 }
 
 async function startReread() {
+	if (reread.running) return;
 	reread.error = "";
 	reread.running = true;
 	const started = await submitCall(previewCall, {
@@ -145,7 +146,11 @@ onUnmounted(() => socket?.off("wikify_review_preview", onPreview));
 
 function submit() {
 	if (asking.value) askBox.value?.send();
-	else apply();
+	else act();
+}
+
+function act() {
+	return needsReread.value ? startReread() : apply();
 }
 
 defineExpose({ submit });
@@ -337,9 +342,9 @@ function run(call, params = {}) {
 							:disabled="!needsReread && !canApply"
 							:aria-describedby="blocker ? 'apply-blocker' : undefined"
 							:loading="needsReread ? reread.running : applyCall.loading"
-							@click="needsReread ? startReread() : apply()"
+							@click="act"
 						>
-							<template v-if="!needsReread" #suffix>
+							<template #suffix>
 								<span
 									class="ml-1 text-xs opacity-60 max-sm:hidden"
 									aria-hidden="true"
