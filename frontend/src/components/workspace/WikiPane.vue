@@ -19,7 +19,7 @@ import { allNodes } from "@/utils/wikiTree";
 const props = defineProps({
 	wikiSpace: { type: String, default: null },
 	// The document itself is still on its way.
-	loading: { type: Boolean, default: false },
+	pending: { type: Boolean, default: false },
 	// Tree header when the space has no single top group, i.e. the document owns its space.
 	title: { type: String, default: "" },
 	// Open review spots; the tree counts them per page.
@@ -97,7 +97,7 @@ const tagCaptions = computed(() =>
 
 const treeLoading = computed(
 	() =>
-		props.loading ||
+		props.pending ||
 		(tree.loading && !tree.data) ||
 		(!tagsReady.value && spaceTags.loading && !spaceTags.data)
 );
@@ -431,7 +431,7 @@ function readTreeOpen() {
 <template>
 	<div class="flex h-full min-h-0 min-w-0 flex-col">
 		<div
-			v-if="!wikiSpace && !loading"
+			v-if="!wikiSpace && !pending"
 			class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center"
 		>
 			<p class="text-base text-ink-gray-7">No wiki yet</p>
