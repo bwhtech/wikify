@@ -148,7 +148,7 @@ test.describe("upload", () => {
 			const dialog = page.getByRole("dialog", { name: /New Document/ });
 			await dialog.getByLabel("Project").click();
 			await page.keyboard.type(projectName);
-			await page.getByRole("option", { name: `Create "${projectName}"` }).click();
+			await page.getByRole("option", { name: `Create “${projectName}”` }).click();
 			await expect(dialog.getByLabel("Project")).toHaveText(projectName);
 
 			await pickInDialog(page, files);

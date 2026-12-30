@@ -55,7 +55,7 @@ const options = computed(() => {
 const createOption = computed(() => ({
 	type: "custom",
 	key: "create",
-	label: `Create "${typed.value}"`,
+	label: `Create “${typed.value}”`,
 	icon: "lucide-plus",
 	condition: () => canCreateTyped.value,
 	onClick: () => create(typed.value),

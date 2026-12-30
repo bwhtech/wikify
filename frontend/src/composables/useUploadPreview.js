@@ -25,8 +25,10 @@ export function useUploadPreview(getUploads, getProject) {
 	});
 	const copies = computed(() => getUploads().flatMap((name) => files.value[name]?.copy || []));
 	const summary = computed(() => {
-		if (request.data && answered.value.uploads === getUploads().join())
-			return importEstimate(request.data.pages, request.data.estimate);
+		if (request.data && answered.value.uploads === getUploads().join()) {
+			const pages = getUploads().length > 1 ? request.data.pages : null;
+			return importEstimate(pages, request.data.estimate);
+		}
 		return request.loading ? "Estimating the AI cost" : "Could not estimate the AI cost.";
 	});
 
