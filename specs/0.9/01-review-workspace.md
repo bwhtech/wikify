@@ -101,7 +101,8 @@ publishing, pages are edited in the Wiki app, through **Open in Wiki**. No AI ru
 - Contents keeps the order of the PDF after a move. Its links still work.
 - **Edit text** swaps the page for its Markdown, with **Save** (Ctrl+S) and **Cancel**
   (Escape). Leaving with unsaved text asks "Discard your changes?": on another page, tab or
-  route, on **Publish**, and in the browser's own words when the tab closes.
+  route, on **Publish**, and in the browser's own words when the tab closes. The review tray
+  hides until then, because the text cursor could go behind it.
 - `wikify.api.page_edits.save` takes the fingerprint of the text that was opened. When the
   page changed since, it saves nothing, and the editor offers **Keep my text** and **Load new
   version**. A change made in this workspace, by the assistant or on a spot, shows that at once.
