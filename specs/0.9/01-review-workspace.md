@@ -115,9 +115,9 @@ not drive the wiki: scrolling the PDF never changes the wiki page.
   user scrolls. A page that a button, a link or the wiki turned to stays current until the
   user scrolls away, even when a page under it shows a larger area.
 - A page with no image shows a gray box with "No image for page N". An image that fails to
-  load shows "Could not load page N" and **Retry**.
+  load shows "Could not load page N." and **Try again**.
 - When the list of pages fails to load, the pane shows "Could not load the PDF pages" and
-  **Retry**. "No pages yet." is only for a document without pages.
+  **Try again**. "No pages yet." is only for a document without pages.
 
 ### Zoom and page text
 

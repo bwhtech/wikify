@@ -72,7 +72,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 		role="group"
 		:aria-label="`Page ${page.page_no} of ${count}`"
 		:data-page="page.page_no"
-		class="rounded-1 bg-surface-white shadow-sm"
+		class="rounded-1 bg-surface-base shadow-sm"
 		:class="flagged ? ['ring-2', flagged.ring] : 'ring-1 ring-outline-gray-2'"
 	>
 		<!-- Sticks to the visible part of a page that is taller or wider than the pane. -->
@@ -96,9 +96,15 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				class="flex flex-col items-center gap-2 py-6 text-center"
 			>
 				<p class="text-sm text-ink-gray-6">
-					Could not load the text of page {{ page.page_no }}
+					Could not load the text of page {{ page.page_no }}.
 				</p>
-				<Button variant="subtle" size="sm" label="Retry" @click="readText" />
+				<Button
+					size="sm"
+					class="touch:h-10"
+					label="Try again"
+					icon-left="lucide-rotate-cw"
+					@click="readText"
+				/>
 			</div>
 			<div v-else class="flex justify-center py-6">
 				<LoadingIndicator class="size-4 text-ink-gray-5" />
@@ -110,11 +116,13 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 				class="flex h-full flex-col items-center justify-center gap-2 rounded-1 bg-surface-gray-2 text-center text-sm text-ink-gray-6"
 			>
 				<template v-if="imageFailed">
-					<p>Could not load page {{ page.page_no }}</p>
+					<p>Could not load page {{ page.page_no }}.</p>
 					<Button
 						variant="outline"
 						size="sm"
-						label="Retry"
+						class="touch:h-10"
+						label="Try again"
+						icon-left="lucide-rotate-cw"
 						@click="imageFailed = false"
 					/>
 				</template>

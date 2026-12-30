@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, toRef } from "vue";
-import { Button, LoadingIndicator, useList } from "frappe-ui";
+import { Button, Skeleton, useList } from "frappe-ui";
 import PdfPage from "@/components/pdf/PdfPage.vue";
 import PdfPageJump from "@/components/pdf/PdfPageJump.vue";
 import { usePdfScroll } from "@/composables/usePdfScroll";
@@ -73,7 +73,7 @@ defineExpose({ show: turnTo });
 		class="flex h-full min-h-0 min-w-0 flex-col bg-surface-gray-1"
 	>
 		<div
-			class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-3"
+			class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-outline-gray-1 px-3 touch:h-12"
 		>
 			<a
 				v-if="pdf"
@@ -92,6 +92,7 @@ defineExpose({ show: turnTo });
 					<Button
 						variant="ghost"
 						size="sm"
+						class="touch:size-10"
 						icon="lucide-chevron-up"
 						label="Previous page"
 						:disabled="current <= 1"
@@ -101,6 +102,7 @@ defineExpose({ show: turnTo });
 					<Button
 						variant="ghost"
 						size="sm"
+						class="touch:size-10"
 						icon="lucide-chevron-down"
 						label="Next page"
 						:disabled="current >= count"
@@ -111,6 +113,7 @@ defineExpose({ show: turnTo });
 					v-if="sheet"
 					variant="ghost"
 					size="sm"
+					class="touch:h-10"
 					icon-left="lucide-book-open"
 					label="Show wiki"
 					@click="emit('collapse')"
@@ -119,6 +122,7 @@ defineExpose({ show: turnTo });
 					v-else
 					variant="ghost"
 					size="sm"
+					class="touch:size-10"
 					icon="lucide-panel-right-close"
 					label="Hide PDF"
 					@click="emit('collapse')"
@@ -161,16 +165,22 @@ defineExpose({ show: turnTo });
 						@ratio="setRatio(pageNo, $event)"
 					/>
 				</div>
-				<div v-else-if="rows.loading" class="flex justify-center py-10">
-					<LoadingIndicator class="size-5 text-ink-gray-5" />
+				<div v-else-if="rows.loading" class="p-4" aria-busy="true">
+					<Skeleton class="aspect-[1/1.414] w-full rounded-1" />
 				</div>
 				<div
 					v-else-if="rows.error"
 					role="alert"
 					class="flex flex-col items-center gap-3 px-4 py-10 text-center"
 				>
-					<p class="text-sm text-ink-gray-6">Could not load the PDF pages</p>
-					<Button variant="subtle" size="sm" label="Retry" @click="rows.reload()" />
+					<p class="text-sm text-ink-gray-6">Could not load the PDF pages.</p>
+					<Button
+						class="touch:h-10"
+						size="sm"
+						label="Try again"
+						icon-left="lucide-rotate-cw"
+						@click="rows.reload()"
+					/>
 				</div>
 				<p v-else class="py-10 text-center text-sm text-ink-gray-5">No pages yet.</p>
 			</div>
@@ -186,6 +196,7 @@ defineExpose({ show: turnTo });
 					<Button
 						variant="ghost"
 						size="sm"
+						class="touch:size-10"
 						icon="lucide-minus"
 						label="Zoom out"
 						:disabled="zoom <= ZOOM_LEVELS[0]"
@@ -194,7 +205,7 @@ defineExpose({ show: turnTo });
 					<Button
 						variant="ghost"
 						size="sm"
-						class="w-20 tabular-nums"
+						class="w-20 tabular-nums touch:h-10"
 						:label="zoom === 1 ? 'Fit width' : `${zoom * 100}%`"
 						:tooltip="zoom === 1 ? undefined : 'Fit width'"
 						:aria-label="zoom === 1 ? 'Fit width' : `Fit width, now ${zoom * 100}%`"
@@ -203,6 +214,7 @@ defineExpose({ show: turnTo });
 					<Button
 						variant="ghost"
 						size="sm"
+						class="touch:size-10"
 						icon="lucide-plus"
 						label="Zoom in"
 						:disabled="zoom >= ZOOM_LEVELS.at(-1)"
@@ -212,6 +224,7 @@ defineExpose({ show: turnTo });
 					<Button
 						:variant="showText ? 'subtle' : 'ghost'"
 						size="sm"
+						class="touch:size-10"
 						icon="lucide-type"
 						label="Show page text"
 						tooltip="Show page text"

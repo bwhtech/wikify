@@ -346,7 +346,7 @@ test.describe("review", () => {
 			await expect(pdf.getByText("Could not load the PDF pages")).toBeVisible();
 			await expect(pdf.getByText("No pages yet.")).toHaveCount(0);
 			fail = false;
-			await pdf.getByRole("button", { name: "Retry" }).click();
+			await pdf.getByRole("button", { name: "Try again" }).click();
 
 			const list = pdf.getByRole("group", { name: "PDF pages" });
 			const offset = async (pageNo: number) => {
@@ -370,7 +370,7 @@ test.describe("review", () => {
 			const jump = pdf.getByLabel("Go to page");
 			await jump.fill("301");
 			await jump.press("Enter");
-			await expect(pdf.getByRole("alert")).toHaveText("Enter a page from 1 to 300");
+			await expect(pdf.getByRole("alert")).toHaveText("Enter a page from 1 to 300.");
 			await jump.fill("272");
 			await jump.press("Enter");
 			await expect(pdf.getByRole("button", { name: "272 of 300" })).toBeFocused();

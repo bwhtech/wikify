@@ -42,7 +42,7 @@ function jump() {
 		<TextInput
 			v-if="typing"
 			v-model="typed"
-			class="w-16"
+			class="w-16 touch:[&_input]:h-10"
 			:class="{ 'rounded-4 ring-1 ring-outline-red-3': invalid }"
 			size="sm"
 			inputmode="numeric"
@@ -57,7 +57,7 @@ function jump() {
 			v-else
 			variant="ghost"
 			size="sm"
-			class="min-w-16 tabular-nums"
+			class="min-w-16 tabular-nums touch:h-10"
 			:label="`${current} of ${count}`"
 			@click="open"
 		/>
@@ -65,9 +65,9 @@ function jump() {
 			v-if="typing && invalid"
 			id="pdf-jump-error"
 			role="alert"
-			class="absolute right-0 top-full z-20 mt-1.5 whitespace-nowrap rounded-4 border border-outline-gray-2 bg-surface-elevation-2 px-2 py-1.5 text-sm text-ink-red-6 shadow-md"
+			class="absolute left-1/2 top-full z-20 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-4 border border-outline-gray-2 bg-surface-elevation-2 px-2 py-1.5 text-sm text-ink-red-6 shadow-md"
 		>
-			Enter a page from 1 to {{ count }}
+			Enter a page from 1 to {{ count }}.
 		</p>
 	</div>
 </template>
