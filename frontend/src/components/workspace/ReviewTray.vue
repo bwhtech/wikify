@@ -268,7 +268,7 @@ const handle = computed(() => [
 	props.docked ? "pl-4" : "cursor-grab touch-none select-none pl-1.5",
 ]);
 // Every view has this height, so the buttons in the header stay where they are.
-const body = computed(() => (props.docked ? "h-[min(24rem,50dvh)]" : "h-[min(21rem,60vh)]"));
+const body = computed(() => (props.docked ? "h-[min(24.5rem,50dvh)]" : "h-[min(21rem,60vh)]"));
 const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 </script>
 
@@ -434,7 +434,7 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 					:title="`${done.length} of ${total} done`"
 				>
 					<div
-						class="h-full origin-left bg-surface-green-5 transition-transform duration-300 ease-out-strong"
+						class="h-full origin-left bg-surface-green-5 transition-transform duration-300 ease-out-strong motion-reduce:transition-none"
 						:style="{ transform: `scaleX(${done.length / total})` }"
 					/>
 				</div>

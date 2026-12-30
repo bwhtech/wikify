@@ -238,7 +238,7 @@ function run(call, params = {}) {
 							:description="fix.id === choice ? fixDetail(fix) : undefined"
 						>
 							<template #label>
-								<span class="flex flex-wrap items-center gap-x-2">
+								<span class="flex flex-wrap items-center gap-x-2 gap-y-1">
 									{{ fix.label }}
 									<Badge
 										v-if="fix.recommended"

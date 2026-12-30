@@ -50,7 +50,7 @@ defineExpose({ send });
 </script>
 
 <template>
-	<div ref="box" class="space-y-2" @keydown.esc.stop.prevent="emit('close')">
+	<div ref="box" class="flex flex-1 flex-col gap-2" @keydown.esc.stop.prevent="emit('close')">
 		<Textarea
 			ref="field"
 			v-model="message"
@@ -60,7 +60,7 @@ defineExpose({ send });
 			maxlength="2000"
 			@keydown.enter.exact="onEnter"
 		/>
-		<div class="flex justify-end gap-2">
+		<div class="mt-auto flex justify-end gap-2">
 			<Button variant="subtle" class="touch:h-10" label="Cancel" @click="emit('close')" />
 			<Button
 				variant="solid"

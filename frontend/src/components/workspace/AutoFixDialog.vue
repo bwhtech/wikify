@@ -78,7 +78,7 @@ defineExpose({ ask, loading });
 					<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
 						<p class="text-p-sm text-ink-gray-8">{{ spot.title }}</p>
 						<p
-							class="flex flex-wrap items-center gap-x-2 gap-y-1 text-p-sm text-ink-gray-5"
+							class="flex flex-wrap items-center gap-x-2 gap-y-1 text-p-sm text-ink-gray-6"
 						>
 							{{ spot.fix }}
 							<Badge

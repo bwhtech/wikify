@@ -1,12 +1,15 @@
 <script setup>
-import { onBeforeUnmount } from "vue";
+import { onBeforeUnmount, ref } from "vue";
 import { issueLocation } from "@/components/review/meta";
 import { moveRowFocus } from "@/components/review/rowFocus";
+import { useRowsBelow } from "@/composables/useRowsBelow";
 
 defineProps({
 	issues: { type: Array, required: true },
 	readOnly: { type: Boolean, default: false },
 });
+const list = ref(null);
+const rowsBelow = useRowsBelow(list);
 const emit = defineEmits(["select", "hover"]);
 
 let hovered = null;
@@ -29,7 +32,12 @@ onBeforeUnmount(stopHover);
 
 <template>
 	<div
-		class="overflow-y-auto overscroll-contain p-1.5"
+		ref="list"
+		class="relative overflow-y-auto overscroll-contain p-1.5"
+		:class="
+			rowsBelow &&
+			'[mask-image:linear-gradient(to_bottom,black_calc(100%-2.75rem),transparent_calc(100%-0.75rem))]'
+		"
 		@keydown="moveRowFocus"
 		@pointerleave="stopHover"
 	>
