@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useIntervalFn } from "@vueuse/core";
 import { Alert, Button, LoadingIndicator, Progress, dayjs, dayjsLocal, useCall } from "frappe-ui";
 import { canWriteImport } from "@/data/permissions";
@@ -20,7 +20,7 @@ const props = defineProps({
 	importName: { type: String, required: true },
 	imp: { type: Object, required: true },
 });
-const emit = defineEmits(["retry", "show-raw"]);
+const emit = defineEmits(["retry", "show-raw", "stopping"]);
 
 const stopped = computed(() => props.imp.status === "Failed");
 const cancelled = computed(() => isCancelled(props.imp));
@@ -36,7 +36,15 @@ const work = useCall({
 	params: () => ({ import_name: props.importName }),
 	immediate: false,
 });
-const stopping = computed(() => stopped.value && Boolean(work.data?.is_stopping));
+// useCall drops its data when the server answers with an error, and the wait has to go on.
+const known = shallowRef(null);
+watch(
+	() => work.data,
+	(data) => data && (known.value = data)
+);
+const stopping = computed(() => stopped.value && Boolean(known.value?.is_stopping));
+watch(stopping, (value) => emit("stopping", value));
+onBeforeUnmount(() => emit("stopping", false));
 watch(
 	[stopped, queued],
 	() => {
@@ -76,7 +84,7 @@ const facts = computed(() => {
 
 const action = computed(() => (cancelled.value ? "Continue" : "Retry"));
 const remaining = computed(() =>
-	canWrite && work.data ? remainingText(work.data.pages, action.value) : ""
+	canWrite && known.value ? remainingText(known.value.pages, action.value) : ""
 );
 </script>
 
@@ -136,8 +144,8 @@ const remaining = computed(() =>
 					<p class="text-p-sm tabular-nums text-ink-gray-6">{{ facts }}</p>
 				</template>
 				<p v-else class="text-p-sm text-ink-gray-6">
-					{{ queueText(work.data?.jobs_ahead) }}
-					{{ firstEstimate(work.data?.pages) }}
+					{{ queueText(known?.jobs_ahead) }}
+					{{ firstEstimate(known?.pages) }}
 				</p>
 				<ol class="space-y-3">
 					<li

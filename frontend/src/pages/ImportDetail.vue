@@ -167,6 +167,8 @@ const retryCall = useCall({
 	method: "POST",
 	immediate: false,
 });
+// The job of a cancelled import still ends its open reads, and the server refuses a retry until then.
+const isStopping = ref(false);
 async function retry() {
 	await send(retryCall, { import_name: props.name });
 	if (retryCall.error) {
@@ -320,6 +322,7 @@ onUnmounted(() => {
 						variant="solid"
 						:label="isCancelled(imp.doc) ? 'Continue' : 'Retry'"
 						:icon-left="isCancelled(imp.doc) ? 'lucide-play' : 'lucide-rotate-ccw'"
+						:disabled="isStopping"
 						:loading="retryCall.loading"
 						@click="retry"
 					/>
@@ -362,6 +365,7 @@ onUnmounted(() => {
 					:review="review"
 					@changed="onReviewChanged"
 					@retry="retry"
+					@stopping="isStopping = $event"
 					@show-raw="showRaw = true"
 				/>
 				<OverviewTab

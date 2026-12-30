@@ -20,7 +20,7 @@ const props = defineProps({
 	// The get_review call.
 	review: { type: Object, required: true },
 });
-const emit = defineEmits(["changed", "retry", "show-raw"]);
+const emit = defineEmits(["changed", "retry", "show-raw", "stopping"]);
 const route = useRoute();
 const router = useRouter();
 
@@ -235,6 +235,7 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:import-name="importName"
 				:imp="imp"
 				@retry="emit('retry')"
+				@stopping="emit('stopping', $event)"
 				@show-raw="emit('show-raw')"
 			/>
 			<WikiPane

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
+
 from frappe.utils.background_jobs import get_job, is_job_enqueued
+from rq.exceptions import InvalidJobOperation
 from rq.job import JobStatus
 
 from wikify.jobs._util import import_job_id, log, publish_progress, stop_import_run
@@ -37,6 +40,8 @@ def is_stopping(imp) -> bool:
 def remove_job(job_id: str) -> None:
 	job = get_job(job_id)
 	if job and job.get_status(refresh=False) == JobStatus.QUEUED:
-		job.delete()
+		# A worker can take and end the job at this moment. It saves nothing, because its run is stopped.
+		with suppress(InvalidJobOperation):
+			job.delete()
 	else:
 		clear_dead_job(job_id)
