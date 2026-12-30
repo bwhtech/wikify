@@ -115,7 +115,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-07 a spot opens in place of the list, and steps through the queue",
+		"R-07 a spot opens in place of the list, takes a question, and steps through the queue",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			for (const target of (await leafPages(api)).slice(1, 3)) await breakTable(api, target);
@@ -124,10 +124,20 @@ test.describe("review", () => {
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
 			const tray = page.getByRole("region", { name: "Review spots" });
+			await expect(tray.locator("[data-spot]").first()).toBeVisible();
+			// The test site has no model key, so it does not offer the assistant.
+			await page.evaluate(() => {
+				(window as any).permissions.can_use_assistant = true;
+			});
 			await tray.locator("[data-spot]").first().click();
 			await expect(tray.getByText(`1 of ${issues.length}`, { exact: true })).toBeVisible();
 			await expect(tray.locator("[data-spot]")).toHaveCount(0);
 			await expect(tray.getByRole("button", { name: "Previous spot" })).toBeDisabled();
+
+			await tray.getByRole("button", { name: "Ask assistant" }).click();
+			await expect(tray.getByRole("textbox", { name: "Ask assistant" })).toBeFocused();
+			await page.keyboard.press("Escape");
+			await expect(tray.getByRole("button", { name: "Ask assistant" })).toBeFocused();
 
 			await tray.getByRole("button", { name: "Next spot" }).click();
 			await expect(tray.getByText(`2 of ${issues.length}`, { exact: true })).toBeVisible();

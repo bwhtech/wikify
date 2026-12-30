@@ -1,9 +1,9 @@
 <script setup>
 import { computed, ref } from "vue";
-import { Badge, Button, Dialog, toast, useCall } from "frappe-ui";
+import { Button, Dialog, toast, useCall } from "frappe-ui";
 import { reviewCall } from "@/components/review/calls";
 import { autoFixText } from "@/components/review/copy";
-import { issueLocation } from "@/components/review/meta";
+import AutoFixList from "@/components/workspace/AutoFixList.vue";
 import { errorText, plural } from "@/utils/format";
 import { send } from "@/utils/send";
 
@@ -65,36 +65,7 @@ defineExpose({ ask, loading });
 	<Dialog v-model:open="open" :title="title" size="lg" @after-leave="emit('closed')">
 		<div v-if="plan" class="space-y-3">
 			<p class="text-p-base text-ink-gray-7">{{ autoFixText(plan) }}</p>
-			<ul
-				class="max-h-[min(19.5rem,40dvh)] divide-y divide-outline-gray-1 overflow-y-auto overscroll-contain rounded-4 border border-outline-gray-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-outline-gray-3"
-				tabindex="0"
-				aria-label="Spots to fix"
-			>
-				<li
-					v-for="spot in plan.spots"
-					:key="spot.id"
-					class="flex items-start gap-3 px-3 py-2"
-				>
-					<div class="min-w-0 flex-1 [overflow-wrap:anywhere]">
-						<p class="text-p-sm text-ink-gray-8">{{ spot.title }}</p>
-						<p
-							class="flex flex-wrap items-center gap-x-2 gap-y-1 text-p-sm text-ink-gray-6"
-						>
-							{{ spot.fix }}
-							<Badge
-								v-if="spot.uses_ai"
-								label="Uses AI"
-								theme="gray"
-								variant="subtle"
-								size="sm"
-							/>
-						</p>
-					</div>
-					<span class="shrink-0 text-p-sm tabular-nums text-ink-gray-5">
-						{{ issueLocation(spot) }}
-					</span>
-				</li>
-			</ul>
+			<AutoFixList :spots="plan.spots" />
 			<p class="text-p-sm text-ink-gray-6">
 				You can undo a change to the wiki from Done, until the page changes again.
 			</p>

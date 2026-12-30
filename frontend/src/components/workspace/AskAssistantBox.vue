@@ -40,7 +40,7 @@ function onEnter(event) {
 
 onMounted(async () => {
 	await nextTick();
-	const { el } = field.value;
+	const el = field.value.inputElement;
 	el.focus();
 	el.setSelectionRange(el.value.length, el.value.length);
 	box.value.scrollIntoView({ block: "nearest" });
