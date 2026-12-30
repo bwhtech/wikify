@@ -109,7 +109,7 @@ async function startUploaded() {
 		return;
 	}
 	// The queue goes only when its documents are there to take its place.
-	if (isFiltered.value) await list.clearFilters();
+	if (!isGone && (list.search || list.status)) await list.clearFilters();
 	await list.refresh();
 	clearStarted();
 	toast.success(`${plural(names.length, "document")} queued`);
