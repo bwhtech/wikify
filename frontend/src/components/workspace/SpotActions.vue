@@ -233,20 +233,21 @@ function run(call, params = {}) {
 						<Radio
 							v-for="fix in fixes"
 							:key="fix.id"
-							class="[&_[data-slot=description]]:text-ink-gray-7 touch:min-h-11"
+							class="[&_[data-slot=description]]:text-ink-gray-6 touch:min-h-11"
 							:value="fix.id"
 							:description="fix.id === choice ? fixDetail(fix) : undefined"
 						>
 							<template #label>
-								{{ fix.label }}
-								<Badge
-									v-if="fix.recommended"
-									class="ml-1 align-middle"
-									label="Suggested"
-									theme="blue"
-									variant="subtle"
-									size="sm"
-								/>
+								<span class="flex flex-wrap items-center gap-x-2">
+									{{ fix.label }}
+									<Badge
+										v-if="fix.recommended"
+										label="Suggested"
+										theme="blue"
+										variant="subtle"
+										size="sm"
+									/>
+								</span>
 							</template>
 						</Radio>
 					</RadioGroup>
@@ -259,7 +260,7 @@ function run(call, params = {}) {
 							<p class="text-base leading-normal text-ink-gray-8">
 								{{ fixes[0].label }}
 							</p>
-							<p class="text-sm leading-normal text-ink-gray-7">
+							<p class="text-sm leading-normal text-ink-gray-6">
 								{{ fixDetail(fixes[0]) }}
 							</p>
 						</div>
