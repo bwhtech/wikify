@@ -210,7 +210,7 @@ function copyOf(row) {
 						</TextInput>
 						<p
 							v-else
-							:class="editsTitles ? 'text-base' : 'text-sm'"
+							:class="editsTitles ? 'text-base touch:text-lg' : 'text-sm'"
 							class="truncate leading-7 text-ink-gray-8 touch:my-2.5 touch:line-clamp-2 touch:whitespace-normal touch:break-words touch:leading-5"
 							:title="row.name"
 						>
