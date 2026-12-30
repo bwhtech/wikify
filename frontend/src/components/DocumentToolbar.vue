@@ -1,4 +1,5 @@
 <script setup>
+import { ref } from "vue";
 import { Button, Select, TextInput } from "frappe-ui";
 import { STATUSES } from "@/utils/status";
 
@@ -7,6 +8,12 @@ defineProps({
 });
 const search = defineModel("search", { type: String, default: "" });
 const status = defineModel("status", { type: String, default: "" });
+
+const searchBox = ref(null);
+function clearSearch() {
+	search.value = "";
+	searchBox.value.focus();
+}
 
 const STATUS_OPTIONS = [
 	{ label: "All statuses", value: "" },
@@ -17,6 +24,7 @@ const STATUS_OPTIONS = [
 <template>
 	<div class="flex flex-wrap items-center gap-2">
 		<TextInput
+			ref="searchBox"
 			v-model="search"
 			type="search"
 			enterkeyhint="search"
@@ -34,7 +42,7 @@ const STATUS_OPTIONS = [
 					icon="lucide-x"
 					label="Clear search"
 					class="-mr-1"
-					@click="search = ''"
+					@click="clearSearch"
 				/>
 			</template>
 		</TextInput>
