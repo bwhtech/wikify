@@ -152,7 +152,7 @@ function regionStyle({ box: [x0, y0, x1, y1] }) {
 		</template>
 		<button
 			v-if="flagged"
-			class="absolute -top-2.5 right-3 rounded-4"
+			class="absolute -top-2.5 right-3 rounded-4 after:absolute after:-inset-2"
 			:aria-label="`Review page ${page.page_no}`"
 			@click="emit('flag', page.page_no)"
 		>

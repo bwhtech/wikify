@@ -124,11 +124,13 @@ export function usePdfScroll({ scroller, pages, current, regions }) {
 	async function keepPlace(change, anchor) {
 		const place = placeAt(layout.value.boxes, scrollTop.value + anchor * view.height);
 		const across = horizontalCenter();
+		const fitted = view.width >= (scroller.value?.scrollWidth ?? 0);
 		change();
 		await nextTick();
 		const el = scroller.value;
 		if (!el?.clientWidth) return;
-		el.scrollLeft = across * el.scrollWidth - el.clientWidth / 2;
+		// A page that fitted the pane grows to the right, so the start of its lines stays in view.
+		el.scrollLeft = fitted ? 0 : across * el.scrollWidth - el.clientWidth / 2;
 		if (aim || !place) return turnTo(aim?.pageNo ?? turnedTo);
 		el.scrollTop = offsetOf(layout.value.boxes, place) - anchor * view.height;
 		scrollTop.value = el.scrollTop;

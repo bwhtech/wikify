@@ -4,7 +4,13 @@ import { Skeleton } from "frappe-ui";
 
 <template>
 	<div class="space-y-5" aria-busy="true">
-		<Skeleton class="h-8 w-1/2 rounded-4" />
+		<div class="space-y-2">
+			<div class="flex h-7 items-center">
+				<Skeleton class="h-3.5 w-16 rounded-4" />
+			</div>
+			<Skeleton class="h-7 w-1/2 rounded-4" />
+			<Skeleton class="h-6 w-20 rounded-4" />
+		</div>
 		<div class="space-y-3">
 			<Skeleton
 				v-for="i in 7"

@@ -317,7 +317,21 @@ onUnmounted(() => {
 			</template>
 		</AppPageHeader>
 
+		<div
+			v-if="imp.error && !imp.doc"
+			class="flex flex-col items-center gap-3 px-4 py-20 text-center"
+		>
+			<p class="text-p-sm text-ink-gray-6" role="alert">Could not load this document.</p>
+			<Button
+				class="touch:h-10"
+				label="Try again"
+				icon-left="lucide-rotate-cw"
+				:loading="imp.loading"
+				@click="imp.reload()"
+			/>
+		</div>
 		<Tabs
+			v-else
 			v-model="activeTab"
 			size="md"
 			class="min-h-0 flex-1 overflow-hidden [&>[data-slot=tab-list]]:px-5 [&>[data-state=active]]:flex [&>[data-state=active]]:min-h-0 [&>[data-state=active]]:flex-1 [&>[data-state=active]]:flex-col [&>[data-state=active]]:overflow-auto"
