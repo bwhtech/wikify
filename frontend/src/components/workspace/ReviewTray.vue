@@ -330,8 +330,8 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 				class="overflow-y-auto overscroll-contain border-t border-outline-gray-1"
 				:class="
 					docked
-						? 'max-h-[50dvh] min-h-[min(18rem,50dvh)]'
-						: 'max-h-[min(28rem,60vh)] min-h-[min(18rem,60vh)]'
+						? 'h-[min(22rem,50dvh)]'
+						: 'max-h-[min(28rem,60vh)] min-h-[min(21rem,60vh)]'
 				"
 				:import-name="importName"
 				:issue-id="selectedId"

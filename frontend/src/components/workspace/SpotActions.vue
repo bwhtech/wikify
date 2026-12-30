@@ -173,8 +173,11 @@ function run(call, params = {}) {
 				<Skeleton class="h-7 w-24 rounded-4" />
 			</div>
 		</div>
-		<div v-else-if="detail.error" class="flex flex-wrap items-center gap-3">
-			<p class="min-w-0 flex-1 text-p-sm text-ink-gray-7" role="alert">
+		<div
+			v-else-if="detail.error"
+			class="flex flex-1 flex-col items-center justify-center gap-3 text-center"
+		>
+			<p class="text-p-sm text-ink-gray-7" role="alert">
 				{{ errorText(detail.error, "Could not load this spot.") }}
 			</p>
 			<Button
@@ -313,7 +316,10 @@ function run(call, params = {}) {
 					:issue="issue"
 					@close="closeAsk"
 				/>
-				<div v-else class="mt-auto flex flex-wrap items-center gap-2">
+				<div
+					v-else
+					class="sticky bottom-0 -mx-4 mt-auto -mb-4 flex flex-wrap items-center gap-2 bg-surface-base px-4 pt-1 pb-4"
+				>
 					<Button
 						v-if="canUseAssistant()"
 						ref="askButton"
