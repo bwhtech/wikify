@@ -15,6 +15,7 @@ import { useIsNarrow } from "@/composables/useMediaQuery";
 import { useWikiEdits } from "@/composables/useWikiEdits";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { useCurrentView } from "@/data/currentView";
+import { hasDraft } from "@/data/pageDraft";
 import ShortcutTooltip from "@/components/ShortcutTooltip.vue";
 import PageEditor from "@/components/workspace/PageEditor.vue";
 import PageMenu from "@/components/workspace/PageMenu.vue";
@@ -233,7 +234,7 @@ async function load(name) {
 	}
 }
 
-const editing = ref(null);
+const editing = ref(hasDraft(route.query.page) ? route.query.page : null);
 const editor = ref(null);
 const editButton = ref(null);
 watch(selected, (name) => {

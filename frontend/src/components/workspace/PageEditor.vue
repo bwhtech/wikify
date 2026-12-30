@@ -1,8 +1,9 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import { useEventListener } from "@vueuse/core";
 import { Alert, Button, LoadingIndicator, Textarea, dialog, toast, useCall } from "frappe-ui";
+import { keepDraft, takeDraft } from "@/data/pageDraft";
 import { SETTINGS_ROUTE_NAME } from "@/data/settingsRoute";
 import { errorText } from "@/utils/format";
 import { send } from "@/utils/send";
@@ -49,6 +50,12 @@ function show(source) {
 }
 
 async function open() {
+	const draft = takeDraft(props.page);
+	if (draft) {
+		opened.value = draft.opened;
+		text.value = draft.text;
+		return check();
+	}
 	const source = await send(sourceCall, { wiki_document: props.page });
 	if (!source) return;
 	show(source);
@@ -58,13 +65,17 @@ async function open() {
 	field?.setSelectionRange(0, 0);
 }
 onMounted(open);
+onBeforeUnmount(() => {
+	if (dirty.value) keepDraft({ page: props.page, text: text.value, opened: opened.value });
+});
 
 // Any change to the wiki calls this. Text nobody touched here just follows the page.
 async function check() {
 	if (!opened.value || saving.value) return;
 	const source = await send(sourceCall, { wiki_document: props.page });
-	if (!source || saving.value || source.fingerprint === opened.value.fingerprint) return;
-	if (dirty.value) newer.value = source;
+	if (!source || saving.value) return;
+	if (source.fingerprint === opened.value.fingerprint) newer.value = null;
+	else if (dirty.value && source.content !== text.value) newer.value = source;
 	else show(source);
 }
 
@@ -107,7 +118,10 @@ function mayLeave() {
 			theme: "red",
 			confirmLabel: "Discard",
 			cancelLabel: "Keep editing",
-			onConfirm: () => resolve(true),
+			onConfirm: () => {
+				text.value = opened.value.content;
+				resolve(true);
+			},
 			onCancel: () => {
 				resolve(false);
 				requestAnimationFrame(() => box.value?.focus());
