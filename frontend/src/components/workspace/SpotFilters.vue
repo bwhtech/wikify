@@ -7,7 +7,7 @@ const active = defineModel({ type: String, required: true });
 
 <template>
 	<div
-		class="flex gap-1 overflow-x-auto px-1.5 py-1.5 [scrollbar-width:none] sm:flex-wrap"
+		class="flex gap-1 overflow-x-auto px-1.5 py-1.5 [scrollbar-width:none] max-sm:pr-8 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)] sm:flex-wrap"
 		role="group"
 		aria-label="Filter spots"
 	>

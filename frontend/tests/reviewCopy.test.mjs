@@ -10,25 +10,25 @@ import {
 const FREE = { pages: 0, cost: 0, seconds: 0 };
 
 test("a fix says what its AI work costs, or that it is free", () => {
-  assert.equal(aiWorkText(FREE), "It makes no AI call, so it is free.");
+  assert.equal(aiWorkText(FREE), "Free.");
   assert.equal(
     aiWorkText({ pages: 1, cost: 0.004, seconds: 20 }),
-    "AI reads 1 PDF page again. This takes less than a minute and costs less than $0.01, going by past documents. A page with many visuals can cost several times more."
+    "AI reads 1 PDF page again: less than $0.01, less than a minute."
   );
 });
 
 test("an unknown cost or time is not made up", () => {
   assert.equal(
     aiWorkText({ pages: 3, cost: null, seconds: 60 }),
-    "AI reads 3 PDF pages again. This takes about 1 min. There is no cost estimate yet."
+    "AI reads 3 PDF pages again: about 1 min. No cost estimate yet."
   );
   assert.equal(
     aiWorkText({ pages: 12, cost: 0.05, seconds: null }),
-    "AI reads 12 PDF pages again. This costs about $0.05, going by past documents. A page with many visuals can cost several times more."
+    "AI reads 12 PDF pages again: about $0.05."
   );
   assert.equal(
     aiWorkText({ pages: 12, cost: null, seconds: null }),
-    "AI reads 12 PDF pages again. There is no cost estimate yet."
+    "AI reads 12 PDF pages again. No cost estimate yet."
   );
 });
 
@@ -37,15 +37,15 @@ test("the auto-fix text counts the free and the paid fixes", () => {
   const ai = { pages: 1, cost: null, seconds: null };
   assert.equal(
     autoFixText({ spots: spots.slice(1), ai: FREE, ai_stopped: null }),
-    "These fixes make no AI call, so they are free."
+    "These fixes are free."
   );
   assert.equal(
     autoFixText({ spots, ai, ai_stopped: null }),
-    "1 fix needs AI, marked below. The other 2 are free. AI reads 1 PDF page again. There is no cost estimate yet."
+    "1 fix uses AI. The other 2 are free. AI reads 1 PDF page again. No cost estimate yet."
   );
   assert.equal(
     autoFixText({ spots, ai, ai_stopped: "The limit is reached." }),
-    "1 fix needs AI, marked below. The other 2 are free. The limit is reached. Until then, those spots stay open."
+    "1 fix uses AI. The other 2 are free. The limit is reached. Until then, those spots stay open."
   );
 });
 

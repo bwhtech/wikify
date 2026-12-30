@@ -189,21 +189,24 @@ Selecting a spot replaces the list.
 - **Cost:** `get_issue` returns `ai` with each fix: the PDF pages that AI reads, and the
   expected cost and seconds, or null when unknown. A fix that makes no AI call says that
   it is free.
-- **Scores** are out of 100, with a word for the match: good from `pass_threshold`, fair
-  from `escalate_threshold`, poor below it.
+- **Scores** are out of 100: the score of the fix and of the version in use.
+- **Warning:** a fix that replaces earlier edits to the page says so on its own line.
+- **Size:** the tray keeps one height for most spots, and the list keeps its height when a
+  filter is on, so the buttons above them stay in place.
 - **Apply fix** that cannot run says why above the footer: the page has to be re-read
   first, or there is no ready fix.
 - **Read only:** a user who may not change the spot sees a banner instead of the actions.
-- **Load error:** the message and **Retry**. A spot that is gone has no Retry.
+- **Load error:** the message and **Try again**. A spot that is gone has no such button.
 - **Footer:** **Ask assistant** opens the assistant panel with a new chat. The context
   chips hold the spot's page, and the prompt starts with the spot's title and reason.
-  **Mark as fine** and **Apply fix**, which is the only solid button in the tray. A
+  **Mark as fine** and **Apply fix**. The tray has one solid button: **Re-read page** while
+  the page has to be read first, else **Apply fix**. A
   settled spot shows its outcome and **Reopen** instead.
 
 ### Done view
 
-The history icon opens the settled spots, newest first, under a back arrow (tooltip
-"Back"), "Done" and the count. One row each: a muted check, the title (a button when
+The history icon opens the settled spots, newest first, under a back arrow, "Done"
+and the count. One row each: a muted check, the title (a button when
 the spot still exists), the outcome (hidden below `sm`), a short age ("2h", "1d") and
 **Undo** where 0.8 allows it. **Undo** shows on row hover or
 focus, and always on touch screens. A spot that changed after the review shows an
@@ -397,6 +400,7 @@ sidebar leaves no room for a split.
 - The tray drags by its header, stays inside the wiki pane, keeps its place after a
   reload and docks again on double-click. The arrow keys and Home do the same.
 - A filter narrows the list and the paging. Focus on a row swaps nothing.
-- The Auto-fix question lists its spots and the cost. A spot that fails to load offers Retry.
+- The Auto-fix question lists its spots and the cost. A spot that fails to load offers
+  Try again.
 - At 390 px: no horizontal scroll, the tray docks to the bottom, the PDF opens as a
   sheet.

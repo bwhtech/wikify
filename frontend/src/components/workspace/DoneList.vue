@@ -57,7 +57,7 @@ function titleSaysAll(decision) {
 			/>
 			<Tooltip v-if="decision.changed" text="Changed since you reviewed it">
 				<span
-					class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-4"
+					class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-6"
 					role="img"
 					aria-label="Changed since you reviewed it"
 				/>

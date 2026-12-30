@@ -237,7 +237,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-18 Auto-fix names its spots and says what it costs, and a spot that fails to load offers Retry",
+		"R-18 Auto-fix names its spots and says what it costs, and a spot that fails to load can be loaded again",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			const [target] = await leafPages(api);
@@ -258,7 +258,7 @@ test.describe("review", () => {
 			await tray.locator("[data-spot]").first().click();
 			await expect(tray.getByRole("alert")).toHaveText("Could not load this spot.");
 			await page.unroute(detail);
-			await tray.getByRole("button", { name: "Retry" }).click();
+			await tray.getByRole("button", { name: "Try again" }).click();
 			await expect(tray.getByRole("heading", { level: 3 })).toBeVisible();
 		},
 	);

@@ -156,7 +156,7 @@ function run(call, params = {}) {
 
 <template>
 	<div
-		class="px-4 pt-3.5 pb-4 focus:outline-none"
+		class="flex flex-col px-4 pt-3.5 pb-4 focus:outline-none"
 		role="group"
 		tabindex="-1"
 		aria-label="Selected spot"
@@ -181,12 +181,13 @@ function run(call, params = {}) {
 				v-if="!isGone"
 				size="sm"
 				class="touch:h-10"
-				label="Retry"
+				label="Try again"
+				icon-left="lucide-rotate-cw"
 				:loading="detail.loading"
 				@click="detail.reload()"
 			/>
 		</div>
-		<div v-else-if="issue" class="space-y-3">
+		<div v-else-if="issue" class="flex flex-1 flex-col gap-3">
 			<div>
 				<p class="text-p-sm text-ink-gray-5 [overflow-wrap:anywhere]">
 					<template v-if="isOpen">
@@ -201,7 +202,7 @@ function run(call, params = {}) {
 						/>
 						<span
 							:class="
-								issue.severity === 'blocks' ? 'text-ink-red-5' : 'text-ink-amber-5'
+								issue.severity === 'blocks' ? 'text-ink-red-7' : 'text-ink-amber-8'
 							"
 							>{{ severityLabel(issue) }}</span
 						>
@@ -259,19 +260,29 @@ function run(call, params = {}) {
 							</p>
 						</div>
 					</div>
+					<p
+						v-if="chosen?.warning"
+						class="flex items-start gap-1.5 text-p-sm text-ink-gray-7"
+					>
+						<span
+							class="lucide-triangle-alert mt-0.5 size-4 shrink-0 text-ink-amber-6"
+							aria-hidden="true"
+						/>
+						{{ chosen.warning }}
+					</p>
 					<div v-if="chosen?.on_request" class="space-y-1.5">
 						<div class="flex flex-wrap items-center gap-2">
 							<TextInput
 								v-model="reread.instruction"
-								class="min-w-48 flex-1"
+								class="min-w-48 flex-1 touch:[&_input]:h-10"
 								size="sm"
-								placeholder="What should change? (optional)"
-								aria-label="Re-read instruction"
+								placeholder="What should change?"
+								aria-label="What should change (optional)"
 								:disabled="reread.running"
 								@keydown.enter.exact="startReread"
 							/>
 							<Button
-								size="sm"
+								variant="solid"
 								class="touch:h-10"
 								icon-left="lucide-scan-text"
 								label="Re-read page"
@@ -284,7 +295,7 @@ function run(call, params = {}) {
 						</p>
 						<p
 							v-if="reread.error"
-							class="text-sm text-ink-red-5 [overflow-wrap:anywhere]"
+							class="text-sm text-ink-red-7 [overflow-wrap:anywhere]"
 							role="alert"
 						>
 							{{ reread.error }}
@@ -302,7 +313,7 @@ function run(call, params = {}) {
 					:issue="issue"
 					@close="closeAsk"
 				/>
-				<div v-else class="flex flex-wrap items-center gap-2">
+				<div v-else class="mt-auto flex flex-wrap items-center gap-2">
 					<Button
 						v-if="canUseAssistant()"
 						ref="askButton"
@@ -322,7 +333,7 @@ function run(call, params = {}) {
 							@click="accept"
 						/>
 						<Button
-							variant="solid"
+							:variant="chosen?.on_request ? 'subtle' : 'solid'"
 							label="Apply fix"
 							class="touch:h-10"
 							:disabled="!canApply"
@@ -345,7 +356,7 @@ function run(call, params = {}) {
 
 			<div v-else-if="issue.status === 'settled'" class="flex items-center gap-2">
 				<span
-					class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
+					class="lucide-circle-check size-4 shrink-0 text-ink-green-7"
 					aria-hidden="true"
 				/>
 				<p class="min-w-0 flex-1 text-p-sm text-ink-gray-7 [overflow-wrap:anywhere]">

@@ -4,27 +4,19 @@ import { severityLabel } from "./meta.js";
 
 // `ai` is `{ pages, cost, seconds }` from the server. `cost` and `seconds` are null when unknown.
 export function aiWorkText({ pages, cost, seconds }) {
-	if (!pages) return "It makes no AI call, so it is free.";
-	const facts = [
-		seconds != null && `takes ${aboutTime(seconds)}`,
-		cost != null && `costs ${aboutCost(cost)}, going by past documents`,
-	].filter(Boolean);
-	return [
-		`AI reads ${plural(pages, "PDF page")} again.`,
-		facts.length && `This ${facts.join(" and ")}.`,
-		cost == null
-			? "There is no cost estimate yet."
-			: "A page with many visuals can cost several times more.",
-	]
+	if (!pages) return "Free.";
+	const facts = [cost != null && aboutCost(cost), seconds != null && aboutTime(seconds)]
 		.filter(Boolean)
-		.join(" ");
+		.join(", ");
+	const work = `AI reads ${plural(pages, "PDF page")} again${facts && `: ${facts}`}.`;
+	return cost == null ? `${work} No cost estimate yet.` : work;
 }
 
 export function autoFixText({ spots, ai, ai_stopped: stopped }) {
 	const paid = spots.filter((spot) => spot.uses_ai).length;
 	const free = spots.length - paid;
-	if (!paid) return "These fixes make no AI call, so they are free.";
-	const text = [`${plural(paid, "fix needs", "fixes need")} AI, marked below.`];
+	if (!paid) return "These fixes are free.";
+	const text = [`${plural(paid, "fix uses", "fixes use")} AI.`];
 	if (free) text.push(`The other ${free === 1 ? "one is" : `${free} are`} free.`);
 	text.push(stopped ? `${stopped} Until then, those spots stay open.` : aiWorkText(ai));
 	return text.join(" ");

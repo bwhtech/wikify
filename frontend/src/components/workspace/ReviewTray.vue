@@ -328,7 +328,11 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 				ref="spotActions"
 				:key="selectedId"
 				class="overflow-y-auto overscroll-contain border-t border-outline-gray-1"
-				:class="docked ? 'max-h-[50dvh]' : 'max-h-[min(28rem,60vh)]'"
+				:class="
+					docked
+						? 'max-h-[50dvh] min-h-[min(18rem,50dvh)]'
+						: 'max-h-[min(28rem,60vh)] min-h-[min(18rem,60vh)]'
+				"
 				:import-name="importName"
 				:issue-id="selectedId"
 				:fingerprint="issues.find(({ id }) => id === selectedId)?.fingerprint"
@@ -348,7 +352,6 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 					:class="docked && '-ml-2'"
 					icon="lucide-arrow-left"
 					label="Back"
-					tooltip="Back"
 					@click="showDone = false"
 				/>
 				<h2 data-no-drag class="cursor-default text-base-semibold text-ink-gray-9">
@@ -376,7 +379,7 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 		>
 			<TrayGrip v-if="!docked" @move="(x, y) => emit('move', x, y)" @dock="dock" />
 			<span
-				class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
+				class="lucide-circle-check size-4 shrink-0 text-ink-green-7"
 				aria-hidden="true"
 			/>
 			<h2 data-no-drag class="shrink-0 cursor-default text-base-semibold text-ink-gray-9">
@@ -416,7 +419,7 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 				<p
 					v-if="summary.blocks && !(expanded && filters.length)"
 					data-no-drag
-					class="min-w-0 cursor-default truncate text-sm text-ink-red-4"
+					class="min-w-0 cursor-default truncate text-sm text-ink-red-7"
 				>
 					{{ plural(summary.blocks, "blocker") }}
 				</p>
@@ -480,6 +483,7 @@ const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 					:key="filterKey"
 					:class="docked ? 'max-h-[40dvh]' : 'max-h-[min(16rem,45vh)]'"
 					:issues="shown"
+					:rows="issues.length"
 					:read-only="readOnly"
 					@select="emit('select', $event)"
 					@hover="emit('hover', $event)"

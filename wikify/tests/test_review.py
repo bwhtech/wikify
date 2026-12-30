@@ -285,7 +285,8 @@ class TestReviewApi(ReviewFixture):
 		self.assertEqual(candidate["id"], "use_candidate")
 		self.assertTrue(candidate["recommended"])
 		self.assertNotIn("make", candidate)
-		self.assertIn("The version in use scores 50 out of 100.", candidate["detail"])
+		self.assertIn("The version in use scores 50.", candidate["detail"])
+		self.assertEqual(candidate["warning"], "Replaces earlier edits to this page.")
 		self.assertEqual(candidate["ai"], {"pages": 0, "cost": 0, "seconds": 0})
 
 	def test_preview_shows_the_recommended_fix_and_writes_nothing(self):
