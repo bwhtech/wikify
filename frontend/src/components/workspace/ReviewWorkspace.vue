@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { useRoute, useRouter } from "vue-router";
+import { NavigationFailureType, isNavigationFailure, useRoute, useRouter } from "vue-router";
 import PdfPane from "@/components/PdfPane.vue";
 import ProcessingState from "@/components/workspace/ProcessingState.vue";
 import ReviewTray from "@/components/workspace/ReviewTray.vue";
@@ -93,10 +93,11 @@ async function selectSpot(id) {
 	peekPage.value = null;
 	chosenFix.value = "";
 	const issue = issues.value.find((found) => found.id === id);
-	if (issue?.first_page) showPdfPage(issue.first_page);
 	const page = issue?.target.wiki_document || route.query.page;
 	const query = { ...route.query, spot: id, page, pdf: undefined };
-	const stopped = await router.replace({ query });
+	const failure = await router.replace({ query });
+	const stopped = isNavigationFailure(failure, NavigationFailureType.aborted);
+	if (!stopped && issue?.first_page) showPdfPage(issue.first_page);
 	// Unsaved text can keep the user on a page after its spot was settled.
 	if (stopped && spotId.value && !issues.value.some((found) => found.id === spotId.value))
 		clearSpot();

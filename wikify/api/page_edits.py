@@ -153,15 +153,17 @@ def _relabel_links(wiki_space: str, wiki_document: str, old: str, new: str) -> l
 			"name": ["in", get_descendants_of("Wiki Document", root_group, ignore_permissions=True)],
 			"content": ["like", f"%](/{route}%"],
 		},
-		fields=["name", "title", "content"],
+		fields=["name", "title"],
 		order_by="lft asc",
 	)
 	labels = "|".join(re.escape(label) for label in {old, _link_label(old)})
 	link = re.compile(rf"\[(?:{labels})\](?=\(/{re.escape(route)}[)#])")
 	updated = []
 	for page in pages:
-		content = link.sub(lambda _match: f"[{_link_label(new)}]", page.content)
-		if content != page.content:
+		# Someone can have saved this page after the search above.
+		before = frappe.db.get_value("Wiki Document", page.name, "content", for_update=True) or ""
+		content = link.sub(lambda _match: f"[{_link_label(new)}]", before)
+		if content != before:
 			store.set_wiki_content(page.name, content)
 			updated.append(page.title)
 	return updated
