@@ -89,11 +89,12 @@ function titleSaysAll(decision) {
 				/>
 			</div>
 		</div>
-		<p
+		<div
 			v-if="!decisions.length"
-			class="flex h-full items-center justify-center px-2.5 text-center text-p-sm text-ink-gray-6"
+			class="flex h-full flex-col items-center justify-center gap-2 px-2.5 text-center"
 		>
-			Spots you fix or mark as fine show up here.
-		</p>
+			<span class="lucide-circle-check size-5 text-ink-gray-4" aria-hidden="true" />
+			<p class="text-p-sm text-ink-gray-6">Spots you fix or mark as fine show up here.</p>
+		</div>
 	</div>
 </template>
