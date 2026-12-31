@@ -59,7 +59,7 @@ test.describe("upload", () => {
 			await dialog.getByLabel("Project name").fill(projectName);
 			await dialog.getByRole("button", { name: "Create" }).click();
 
-			await expect(page).toHaveURL(/\/wikify\/project\/PRJ-[\d-]+$/);
+			await expect(page).toHaveURL(/\/wikify\/project\/[a-z\d-]+$/);
 			const project = decodeURIComponent(page.url().split("/").pop()!);
 			await expect(page.getByText("No documents yet")).toBeVisible();
 			await expect(page.getByRole("button", { name: "New Document" }).last()).toBeVisible();
