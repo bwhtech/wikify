@@ -281,7 +281,7 @@ function searchPlaceholder(filter) {
 
 function createActionLabel(filter, query) {
 	const trimmed = (query || "").trim();
-	return trimmed ? `Create "${trimmed}"` : `New ${singularLabel(filter)}`;
+	return trimmed ? `Create “${trimmed}”` : `New ${singularLabel(filter)}`;
 }
 
 function changeValueLabel(filter) {

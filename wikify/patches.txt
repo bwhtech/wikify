@@ -22,3 +22,4 @@ wikify.patches.v1_6.seed_document_types
 wikify.patches.v1_6.seed_tags_filter
 wikify.patches.v1_8.drop_old_assistant
 wikify.patches.v1_9.hide_internal_errors
+wikify.patches.v1_11.backfill_page_image_sizes

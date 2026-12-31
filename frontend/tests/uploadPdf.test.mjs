@@ -120,3 +120,20 @@ test("an aborted upload stops the request", async () => {
   await assert.rejects(upload, { name: "AbortError" });
   assert.equal(requests[0].isAborted, true);
 });
+
+test("an upload that arrived in full is not aborted, so its file can be deleted", async () => {
+  answerWith(200);
+  let request;
+  globalThis.XMLHttpRequest.prototype.send = function () {
+    request = this;
+  };
+  globalThis.XMLHttpRequest.prototype.abort = () => assert.fail("aborted");
+  const abort = new AbortController();
+  const upload = uploadPdf(FILE, () => {}, abort.signal);
+  request.upload.onload();
+  abort.abort();
+  request.status = 200;
+  request.responseText = JSON.stringify({ message: { name: "FILE-1" } });
+  request.onload();
+  assert.deepEqual(await upload, { name: "FILE-1" });
+});

@@ -25,7 +25,9 @@ the page count. You can search by title and filter by status. To add a document,
 
 ## How Wikify processes a PDF
 
-You upload a PDF. Wikify then runs these steps in the background. A progress bar and a
+You upload a PDF. Before you start the import, Wikify shows the number of pages and about how
+much the AI work will cost, going by your past documents. It also tells you when the same PDF
+is already in the project. Wikify then runs these steps in the background. A progress bar and a
 live log show you where it is.
 
 1. **Render each page as an image.** This image is what the AI models look at.
