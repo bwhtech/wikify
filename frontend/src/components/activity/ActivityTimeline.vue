@@ -23,6 +23,7 @@ const ICONS = {
 	fine: "lucide-circle-check",
 	undo: "lucide-undo-2",
 	assistant: "lucide-sparkles",
+	edit: "lucide-pencil",
 	publish: "lucide-globe",
 	cancel: "lucide-circle-stop",
 	earlier: "lucide-history",

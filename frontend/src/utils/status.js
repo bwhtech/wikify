@@ -7,6 +7,7 @@ const THEMES = {
 	Failed: "red",
 	Cancelled: "gray",
 };
+export const STATUSES = Object.keys(THEMES);
 
 export function statusTheme(status) {
 	return THEMES[status] ?? "gray";

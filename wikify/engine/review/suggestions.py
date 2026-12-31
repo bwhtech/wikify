@@ -14,6 +14,8 @@ USE_LABELS = {
 	"baseline": "Use the first parse",
 }
 
+REPLACES_EDITS = "Replaces earlier edits to this page."
+
 
 def suggestions_for(issue: dict, row: dict | None, section: dict | None) -> list[dict]:
 	"""`row` is the issue's page or section, `section` the one whose wiki page holds it."""
@@ -50,7 +52,7 @@ LINT_FIXES = [
 		"missing_separator",
 		"fix_separators",
 		"Add the missing table header lines",
-		"Inserts one |---| row under each table header. Nothing else changes.",
+		"Adds the line between the header and the rows of each table. Nothing else changes.",
 		"Added the missing table header lines",
 		True,
 		fix_table_separators,
@@ -97,7 +99,8 @@ def lint_suggestions(issue: dict, section: dict) -> list[dict]:
 			suggestion(
 				"rebuild_from_pages",
 				"Rebuild this page from the PDF",
-				"Reads the page again from the PDF text it came from. Edits made to this page are replaced.",
+				"Uses the PDF text it came from.",
+				warning=REPLACES_EDITS,
 				outcome="Rebuilt the page from the PDF",
 				recommended=not any(s["safe"] for s in found),
 				make=lambda: rebuilt,
@@ -145,7 +148,7 @@ def reparse() -> dict:
 	return suggestion(
 		"reparse",
 		"Re-read the page with the vision model",
-		"Reads the page image again, about 10 to 30 seconds. You see the change before anything is written.",
+		"You see the change first.",
 		on_request=True,
 	)
 
@@ -163,12 +166,15 @@ def retry_vision() -> dict:
 def use_candidate(page: dict, candidate: dict, section: dict) -> dict:
 	current = score(page)
 	better = candidate["composite"] is not None and (current is None or candidate["composite"] > current)
-	detail = f"Scores {candidate['composite']:.2f}" if candidate["composite"] is not None else "Not scored"
+	detail = (
+		f"Scores {round(candidate['composite'] * 100)} out of 100."
+		if candidate["composite"] is not None
+		else "Not scored."
+	)
 	if current is not None:
-		detail += f". The version in use scores {current:.2f}."
+		detail += f" The version in use scores {round(current * 100)}."
 	if candidate["source"] == "preview" and page.preview_instruction:
 		detail += f' You asked: "{page.preview_instruction.rstrip(".")}".'
-	detail += " The wiki page is rebuilt from its PDF pages, so earlier edits to it are replaced."
 	return suggestion(
 		"use_candidate",
 		USE_LABELS.get(candidate["source"], "Use the other version"),
@@ -177,6 +183,7 @@ def use_candidate(page: dict, candidate: dict, section: dict) -> dict:
 		recommended=better,
 		confidence=candidate["composite"],
 		instruction=page.preview_instruction if candidate["source"] == "preview" else None,
+		warning=REPLACES_EDITS,
 		make=lambda: section_content(section, {page.page_no: candidate["markdown"]}),
 	)
 
@@ -185,7 +192,7 @@ def page_image(page: dict, section: dict) -> dict:
 	return suggestion(
 		"page_image",
 		"Add the page as an image",
-		"Keeps the text and adds a picture of the whole page under it, so nothing on the page is lost.",
+		"Keeps the text and adds a picture of the whole page under it.",
 		outcome=f"Added page {page.page_no} as an image",
 		make=lambda: f"{section.content.rstrip()}\n\n![Page {page.page_no}]({page.image})\n".lstrip(),
 	)
@@ -222,6 +229,7 @@ def suggestion(
 	confidence: float | None = None,
 	on_request: bool = False,
 	instruction: str | None = None,
+	warning: str | None = None,
 	make=None,
 ) -> dict:
 	return {
@@ -234,5 +242,6 @@ def suggestion(
 		"confidence": confidence,
 		"on_request": on_request,
 		"instruction": instruction,
+		"warning": warning,
 		"make": make,
 	}

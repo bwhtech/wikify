@@ -21,11 +21,12 @@ KIND_OF_EVENT = {
 	"review.undo": "review",
 	"assistant": "assistant",
 	"bulk_edit": "assistant",
+	"wiki.edit": "edit",
 	"publish": "publish",
 	"import.error": "import",
 	"import.cancel": "cancel",
 }
-GROUPED_KINDS = {"review", "assistant", "legacy"}
+GROUPED_KINDS = {"review", "assistant", "edit", "legacy"}
 
 
 @dataclass
@@ -85,7 +86,9 @@ def find_run(runs: list[Run], by_id: dict[str, Run], row: dict) -> Run:
 			return found
 	kind = KIND_OF_EVENT.get(event, "legacy") if event else "legacy"
 	previous = runs[-1] if runs else None
-	if previous and previous.kind == kind and not previous.job and kind in GROUPED_KINDS:
+	# The timeline names one person per run.
+	other_editor = kind == "edit" and previous and previous.entries[-1]["owner"] != row["owner"]
+	if previous and previous.kind == kind and not previous.job and kind in GROUPED_KINDS and not other_editor:
 		return previous
 	run = Run(f"{kind}-{row['idx_seq']}", kind, job=False)
 	runs.append(run)
@@ -119,6 +122,7 @@ def run_title(run: Run, imports: int) -> str:
 		"build": "Built the wiki again",
 		"fix_all": "Ran Auto-fix",
 		"review": "Reviewed spots",
+		"edit": "Edited the wiki",
 		"publish": "Published the wiki",
 		"cancel": "Cancelled the import",
 		"legacy": "Earlier activity",

@@ -1,12 +1,14 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watchEffect } from "vue";
-import { until } from "@vueuse/core";
-import { Badge, Button, Dropdown, Progress, Skeleton, toast, useList } from "frappe-ui";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { Badge, Button, Dropdown, Progress, Skeleton, toast, useDoctype } from "frappe-ui";
 import { useDocRooms, useSocket } from "@/socket";
+import { useDocumentList } from "@/composables/useDocumentList";
 import { useFileDrop } from "@/composables/useFileDrop";
 import { usePdfUpload } from "@/composables/usePdfUpload";
+import DocumentToolbar from "@/components/DocumentToolbar.vue";
 import DropOverlay from "@/components/DropOverlay.vue";
 import UploadQueue from "@/components/UploadQueue.vue";
+import { countText, noMatchCopy } from "@/utils/documentFilters";
 import { plural, shortDate } from "@/utils/format";
 import { displayStatus, isActive, statusTheme } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
@@ -22,41 +24,43 @@ const props = defineProps({
 });
 const emit = defineEmits(["create"]);
 
-const MAX_DOCUMENTS = 500;
-const imports = useList({
-	doctype: "Wikify Import",
-	fields: [
-		"name",
-		"import_title",
-		"thumbnail",
-		"status",
-		"stage_progress",
-		"stage_key",
-		"started_at",
-		"page_count",
-		"modified",
-	],
-	filters: { project: props.project },
-	orderBy: "modified desc",
-	limit: MAX_DOCUMENTS,
-});
+const list = useDocumentList(props.project);
+const deleteDocument = useDoctype("Wikify Import").delete;
 
-// Kept through a retry. A request that useList replaced also leaves an error while it loads.
-const hasFailed = ref(false);
-watchEffect(() => {
-	if (imports.error && !imports.loading) hasFailed.value = true;
+const isFiltered = computed(() => Boolean(list.shownFilters.search || list.shownFilters.status));
+const noMatch = computed(() => noMatchCopy(list.shownFilters));
+const isUnknown = computed(() => list.hasFailed && !list.rows.length);
+const count = computed(() => {
+	if (!list.isLoaded || isUnknown.value) return "";
+	return countText({
+		shown: list.total,
+		total: list.projectTotal,
+		isFiltered: isFiltered.value,
+	});
 });
+const showsToolbar = computed(() => (list.isLoaded ? list.projectTotal > 0 : !list.hasFailed));
+
+const moreFailed = computed(() => list.hasFailed && list.isMoreWanted);
+
+const cards = ref(null);
+async function loadMore() {
+	const shown = list.rows.length;
+	await list.loadMore();
+	// The button is disabled or gone, so the keyboard goes on from the first new document.
+	if (document.activeElement !== document.body) return;
+	cards.value?.children[shown]?.querySelector("a").focus({ preventScroll: true });
+}
 
 const socket = useSocket();
 function onProgress(payload) {
-	const row = imports.data?.find((r) => r.name === payload.import);
+	const row = list.rows.find((r) => r.name === payload.import);
 	// The reload on wikify_project_imports_changed brings the other fields that a job sets.
 	if (!row || (payload.status && !isActive(payload.status))) return;
 	row.stage_progress = payload.percent;
 	if (payload.status) row.status = payload.status;
 }
-const reload = () => imports.reload();
-const running = () => (imports.data || []).filter((row) => isActive(row.status));
+const reload = () => list.refresh();
+const running = () => list.rows.filter((row) => isActive(row.status));
 useDocRooms("Wikify Project", () => [props.project], reload);
 useDocRooms("Wikify Import", () => running().map((row) => row.name));
 
@@ -105,9 +109,8 @@ async function startUploaded() {
 		return;
 	}
 	// The queue goes only when its documents are there to take its place.
-	await imports.reload().catch(() => {});
-	// An event from the server can replace this request, and then it ends without documents.
-	await until(() => imports.loading).toBe(false);
+	if (!isGone && (list.search || list.status)) await list.clearFilters();
+	await list.refresh();
 	clearStarted();
 	toast.success(`${plural(names.length, "document")} queued`);
 }
@@ -137,8 +140,9 @@ function actions(row) {
 			onClick: () =>
 				confirmDeleteDocument({
 					title: row.import_title,
-					deleteCall: imports.delete,
+					deleteCall: deleteDocument,
 					params: { name: row.name },
+					onDeleted: reload,
 				}),
 		},
 	];
@@ -160,6 +164,38 @@ function actions(row) {
 		</div>
 
 		<div class="body-container pt-5 pb-40">
+			<DocumentToolbar
+				v-if="showsToolbar"
+				v-model:search="list.search"
+				v-model:status="list.status"
+				:count="count"
+				class="mb-4"
+			/>
+
+			<div
+				v-if="list.hasFailed && list.rows.length && !list.isMoreWanted"
+				role="alert"
+				class="mb-4 flex items-center justify-between gap-3 rounded-5 border border-outline-red-2 bg-surface-base px-3.5 py-2.5 text-sm text-ink-gray-8"
+			>
+				<div class="flex min-w-0 items-center gap-2">
+					<span
+						class="lucide-cloud-off size-4 shrink-0 text-ink-red-7"
+						aria-hidden="true"
+					/>
+					<span class="min-w-0 break-words"
+						>Could not update the list. Showing previous results.</span
+					>
+				</div>
+				<Button
+					variant="outline"
+					label="Try again"
+					icon-left="lucide-rotate-cw"
+					class="shrink-0 touch:h-10"
+					:loading="list.isLoading"
+					@click="reload"
+				/>
+			</div>
+
 			<!-- In-flight uploads from a drop; imports take over as cards once queued -->
 			<TransitionGroup
 				tag="div"
@@ -186,7 +222,7 @@ function actions(row) {
 				/>
 
 				<div
-					v-if="!imports.data && !hasFailed"
+					v-if="!list.isLoaded && !list.hasFailed"
 					key="loading"
 					:class="GRID"
 					aria-busy="true"
@@ -198,7 +234,7 @@ function actions(row) {
 						aria-hidden="true"
 					>
 						<Skeleton class="aspect-[4/3] w-full rounded-none" />
-						<div class="space-y-1.5 p-3">
+						<div class="min-h-[5.78rem] space-y-1.5 p-3">
 							<Skeleton class="h-4 rounded-4" :class="i % 2 ? 'w-3/4' : 'w-3/5'" />
 							<Skeleton class="h-5 w-16 rounded-full" />
 							<Skeleton class="h-4 w-1/2 rounded-4" />
@@ -207,7 +243,7 @@ function actions(row) {
 				</div>
 
 				<div
-					v-else-if="!imports.data"
+					v-else-if="isUnknown"
 					key="error"
 					class="flex flex-col items-center py-24 text-center"
 					role="alert"
@@ -220,13 +256,13 @@ function actions(row) {
 						class="mt-4 touch:h-10"
 						label="Try again"
 						icon-left="lucide-rotate-cw"
-						:loading="imports.loading"
-						@click="imports.reload()"
+						:loading="list.isLoading"
+						@click="reload"
 					/>
 				</div>
 
 				<div
-					v-else-if="!imports.data.length && !uploadRows.length"
+					v-else-if="!list.projectTotal && !uploadRows.length"
 					key="empty"
 					class="flex flex-col items-center py-24 text-center"
 				>
@@ -247,15 +283,42 @@ function actions(row) {
 					</template>
 				</div>
 
-				<div v-else key="cards" :class="GRID">
+				<div
+					v-else-if="list.projectTotal && !list.rows.length"
+					key="no-match"
+					class="flex flex-col items-center py-24 text-center transition-opacity duration-150"
+					:class="{ 'opacity-60 delay-150': list.isStale }"
+				>
+					<span class="lucide-search-x size-6 text-ink-gray-4" aria-hidden="true" />
+					<h2 class="mt-3 max-w-full break-words text-base-semibold text-ink-gray-8">
+						{{ noMatch.title }}
+					</h2>
+					<p class="mt-1 max-w-xs text-balance text-p-sm text-ink-gray-6">
+						{{ noMatch.hint }}
+					</p>
+					<Button
+						class="mt-4 touch:h-10"
+						:label="noMatch.button"
+						@click="list.clearFilters()"
+					/>
+				</div>
+
+				<div
+					v-else
+					key="cards"
+					ref="cards"
+					class="transition-opacity duration-150"
+					:class="[GRID, { 'opacity-60 delay-150': list.isStale }]"
+					:aria-busy="list.isStale"
+				>
 					<div
-						v-for="row in imports.data"
+						v-for="row in list.rows"
 						:key="row.name"
-						class="group relative overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-white transition-colors hover:border-outline-gray-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-outline-gray-3"
+						class="group relative overflow-hidden rounded-6 border border-outline-gray-2 bg-surface-base transition-colors hover:border-outline-gray-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-outline-gray-3"
 					>
 						<RouterLink
 							:to="{ name: 'ImportDetail', params: { name: row.name } }"
-							class="block focus-visible:outline-none"
+							class="block h-full active:bg-surface-gray-1 focus-visible:outline-none"
 						>
 							<div
 								class="aspect-[4/3] overflow-hidden border-b border-outline-gray-1 bg-surface-gray-1"
@@ -276,7 +339,7 @@ function actions(row) {
 							</div>
 							<div class="space-y-1.5 p-3">
 								<p
-									class="line-clamp-2 text-base-medium text-ink-gray-8"
+									class="line-clamp-2 text-pretty break-words text-base-medium text-ink-gray-8"
 									:title="row.import_title"
 								>
 									{{ row.import_title }}
@@ -306,7 +369,7 @@ function actions(row) {
 							align="end"
 						>
 							<button
-								class="absolute top-2 right-2 rounded-4 border border-outline-gray-2 bg-surface-white p-1 text-ink-gray-6 shadow-sm transition-opacity duration-150 after:absolute after:-inset-2 hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+								class="absolute top-2 right-2 rounded-4 border border-outline-gray-2 bg-surface-base p-1 text-ink-gray-6 shadow-sm transition-opacity duration-150 after:absolute after:-inset-2 hover:bg-surface-gray-2 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
 								:aria-label="`Actions for ${row.import_title}`"
 							>
 								<span class="lucide-more-horizontal size-4" aria-hidden="true" />
@@ -315,12 +378,25 @@ function actions(row) {
 					</div>
 				</div>
 			</TransitionGroup>
-			<p
-				v-if="imports.data?.length === MAX_DOCUMENTS"
-				class="mt-5 text-center text-sm text-ink-gray-6"
-			>
-				Only the newest {{ MAX_DOCUMENTS }} documents are shown.
-			</p>
+
+			<div v-if="list.hasMore" class="mt-5 flex flex-col items-center gap-2">
+				<Button
+					class="touch:h-10"
+					:label="moreFailed ? 'Try again' : 'Load more'"
+					:icon-left="moreFailed ? 'lucide-rotate-cw' : undefined"
+					:loading="list.isMoreWanted && list.isLoading"
+					:disabled="list.isStale"
+					@click="loadMore"
+				/>
+				<p v-if="moreFailed" role="alert" class="text-sm text-ink-red-7">
+					Could not load more documents.
+				</p>
+				<p v-else class="text-sm tabular-nums text-ink-gray-5">
+					{{
+						countText({ shown: list.rows.length, total: list.total, isFiltered: true })
+					}}
+				</p>
+			</div>
 		</div>
 	</div>
 </template>

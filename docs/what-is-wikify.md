@@ -17,8 +17,9 @@ Every project holds its own documents and its own set of labels.
 
 ![The projects screen](images/01-projects.png)
 
-Open a project to see its documents. Each row shows the title, the current status, and
-the page count.
+Open a project to see its documents. Each card shows the title, the current status, and
+the page count. You can search by title and filter by status. To add a document, click
+**New Document** or drop PDFs on the page.
 
 ![Documents inside a project](images/02-documents.png)
 
@@ -95,6 +96,13 @@ or create a new one, then generate. Wikify mirrors the approved tree into Frappe
 and rewrites page-number references into real links.
 
 ![The wiki preview](images/06-wiki.png)
+
+### Changing pages by hand
+
+While a wiki is in review, a Wikify Manager can change it in the **Wiki** tab without the
+assistant. Each page in the list has a menu to edit its text, rename it or move it. You can
+also drag a page to a new place. Nothing goes live before you publish, and each change is
+listed in the review's **Done** list and in **Activity**.
 
 ## The assistant
 

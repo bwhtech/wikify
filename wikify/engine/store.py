@@ -9,6 +9,7 @@ from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
 from wikify import source_pdf
+from wikify.engine import pdf_utils
 from wikify.engine.verify.harness import get_verdict
 
 
@@ -42,6 +43,7 @@ def add_page(
 	page.page_no = page_no
 	page.kind = kind
 	page.baseline_markdown = baseline_markdown
+	page.image_width, page.image_height = pdf_utils.png_size(png_bytes)
 	page.insert(ignore_permissions=True)
 
 	file_doc = save_file(
@@ -654,6 +656,15 @@ def set_wiki_content(wiki_document: str, content: str) -> str:
 	doc.content = content
 	doc.save(ignore_permissions=True)
 	return doc.content
+
+
+def set_wiki_title(wiki_document: str, title: str) -> tuple[str, str]:
+	"""Rename the page and return its old title and the new one as stored. Its route stays, so
+	links to it keep working."""
+	doc = frappe.get_doc("Wiki Document", wiki_document)
+	old, doc.title = doc.title, title
+	doc.save(ignore_permissions=True)
+	return old, doc.title
 
 
 def get_review_decisions(source_document: str) -> list[dict]:

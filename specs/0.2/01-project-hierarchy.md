@@ -139,6 +139,23 @@ Thread the value through the **jobs** (`jobs/parse.py`, `jobs/remediate.py`,
 - **Project detail** (`pages/ProjectDetail.vue`) — header with project name +
   breadcrumb (Projects → {name}), a **"New Import"** button (the 0.1 dialog, with
   `project` preset to this project), and the imports list filtered to this project.
+- **Document list** (`pages/ImportList.vue`, inside Project detail). It shows cards, the newest
+  change first.
+  - **Paging:** 50 documents, then **Load more** adds 50, with "<shown> of <total> documents"
+    under it. The server counts all documents, also the ones that are not loaded. Every request
+    reads the list from the top, because each step of a job moves its document to the top.
+  - **Search and status:** search looks in the title. The statuses are the names on the badges, so
+    **Queued** is a document whose job has not started. The server applies both, and they live in
+    the URL as `?q=` and `?status=`. A change of either starts again from the first page.
+  - **Live updates:** progress events change the loaded cards in place. A changed project loads the
+    same number of documents again, with the same search and status. A drop on the list clears
+    both, so that the new documents show.
+  - **No documents at all:** "No documents yet". Users who may upload also see how to add a PDF, the
+    drop hint and **New Document**. The search and the status are hidden.
+  - **Nothing matches:** the title and the button say what is on: **Clear search**, **Clear filter**
+    or **Clear all**.
+  - **Load fails:** "Could not load documents" and **Try again**. When documents are on screen,
+    they stay, and a message above them, or under them after **Load more**, says what failed.
 - **Project settings** (`components/ProjectSettings.vue`) — a `FormControl` form:
   `project_name`, `description`, a **textarea for `context_prompt`** (with helper copy:
   "Passed to every AI step and the assistant"), `agent_model`, Archive toggle. One solid
@@ -160,6 +177,10 @@ Thread the value through the **jobs** (`jobs/parse.py`, `jobs/remediate.py`,
 `wikify/api/imports.py` — `start_import` gains a `project` param (defaults to the
 "Uncategorized" project name when omitted); stamps it on the Import and (at parse) on the
 Source Document.
+
+`list_imports(project, search, status, limit=50)` returns `rows`, `total` (the documents that match)
+and `project_total` (all documents). It refuses a project that the user cannot read, so a project
+without access never looks empty.
 
 `wikify/api/explore.py` — accept an optional `project` filter on the cross-document
 query.

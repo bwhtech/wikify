@@ -1,12 +1,18 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import { Badge, Button, LoadingIndicator, Tooltip, dayjsLocal, dialog, toast } from "frappe-ui";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
+import { useEventListener } from "@vueuse/core";
+import { Badge, Button, LoadingIndicator, toast } from "frappe-ui";
+import AutoFixDialog from "@/components/workspace/AutoFixDialog.vue";
+import DoneList from "@/components/workspace/DoneList.vue";
 import SpotActions from "@/components/workspace/SpotActions.vue";
+import SpotFilters from "@/components/workspace/SpotFilters.vue";
+import SpotList from "@/components/workspace/SpotList.vue";
+import TrayGrip from "@/components/workspace/TrayGrip.vue";
 import { reviewCall, submitCall } from "@/components/review/calls";
-import { issueLocation } from "@/components/review/meta";
-import { ago, errorText, plural } from "@/utils/format";
+import { spotAnnouncement } from "@/components/review/copy";
+import { ALL, matchesFilter, spotFilters } from "@/components/review/filters";
+import { plural } from "@/utils/format";
 import { useSocket } from "@/socket";
-import { send } from "@/utils/send";
 
 const props = defineProps({
 	importName: { type: String, required: true },
@@ -14,8 +20,19 @@ const props = defineProps({
 	// Open spots in queue order.
 	issues: { type: Array, required: true },
 	selectedId: { type: String, default: null },
+	// A sheet on the bottom edge that cannot move, for narrow screens.
+	docked: { type: Boolean, default: false },
 });
-const emit = defineEmits(["select", "clear", "changed", "loaded", "hover", "choose"]);
+const emit = defineEmits([
+	"select",
+	"clear",
+	"changed",
+	"loaded",
+	"hover",
+	"choose",
+	"move",
+	"dock",
+]);
 
 const expanded = ref(true);
 const settling = ref(false);
@@ -30,48 +47,97 @@ watch(
 	() => !props.issues.length && !props.selectedId,
 	(finished) => (settling.value = finished)
 );
-const position = computed(() => props.issues.findIndex((issue) => issue.id === props.selectedId));
+
+const announcement = ref("");
+const filterKey = ref(ALL);
+const filters = computed(() => spotFilters(props.issues));
+const filter = computed(() => filters.value.find(({ key }) => key === filterKey.value));
+const shown = computed(() =>
+	props.issues.filter((issue) => matchesFilter(issue, filterKey.value))
+);
+const position = computed(() => shown.value.findIndex((issue) => issue.id === props.selectedId));
+
+function showOnly(key) {
+	filterKey.value = key;
+	announce(`${filter.value.label}: showing ${plural(filter.value.count, "spot")}.`);
+}
+
+watch(filters, (now, before) => {
+	if (filterKey.value === ALL || filter.value) return;
+	const { label } = before.find(({ key }) => key === filterKey.value);
+	if (props.issues.length && !shown.value.length)
+		announce(`${label}: no spots left. Showing all open spots.`);
+	filterKey.value = ALL;
+});
+// A link, the PDF or Done can open a spot that the filter hides.
+watch(
+	() => [props.selectedId, props.issues],
+	() => {
+		if (props.issues.some(({ id }) => id === props.selectedId) && position.value === -1)
+			filterKey.value = ALL;
+	}
+);
+
+function announce(text) {
+	announcement.value = text;
+}
 
 const tray = ref(null);
 const spotActions = ref(null);
-const list = ref(null);
-
-function select(id) {
-	expanded.value = true;
-	emit("select", id);
-}
 
 // A spot fixed from a chat opens with that chat, so Reopen stays at hand.
 function openDone(decision) {
-	if (decision.exists) select(decision.issue_id);
+	if (decision.exists) emit("select", decision.issue_id);
 	if (decision.chat) window.flow.open({ session: decision.chat });
 }
 
 function step(by) {
-	const next = props.issues[position.value + by];
-	if (next) select(next.id);
+	const next = shown.value[position.value + by];
+	if (next) emit("select", next.id);
 }
 
+let announcedId = null;
+// From a fix until the queue reloads, its count still includes the spot that is gone.
+let countIsStale = false;
+watch(
+	() => props.issues,
+	() => (countIsStale = false)
+);
+function onLoaded(issue) {
+	emit("loaded", issue);
+	keepFocus();
+	if (issue.id === announcedId) return;
+	announcedId = issue.id;
+	const place = countIsStale ? 0 : position.value + 1;
+	announce(spotAnnouncement(issue, place, shown.value.length));
+}
+
+let settled = null;
+
 function onApplied(result) {
+	settled = props.selectedId;
 	emit("changed");
 	toast.success(result.wiki ? "Fixed on the wiki" : result.outcome, {
 		action: result.decision
 			? { label: "Undo", onClick: () => undo(result.decision) }
 			: undefined,
 	});
+	countIsStale = true;
 	selectNext();
 }
 
 function onAccepted() {
+	settled = props.selectedId;
 	emit("changed");
+	countIsStale = true;
 	selectNext();
 }
 
-function selectNext(queue = props.issues) {
+function selectNext(queue = shown.value) {
 	const at = queue.findIndex((issue) => issue.id === props.selectedId);
 	const next =
 		queue.find((issue, index) => index > at && issue.id !== props.selectedId) ||
-		props.issues.find((issue) => issue.id !== props.selectedId);
+		queue.find((issue) => issue.id !== props.selectedId);
 	if (next) emit("select", next.id);
 	else emit("clear");
 }
@@ -82,9 +148,19 @@ watch(
 	(queue, before) => {
 		const ids = new Set(queue.map((issue) => issue.id));
 		const wasOpen = before?.some((issue) => issue.id === props.selectedId);
+		const wasSettled = settled === props.selectedId;
+		if (!ids.has(settled)) settled = null;
 		if (!wasOpen || ids.has(props.selectedId)) return;
+		// Unsaved text kept the user on a spot they settled here.
+		if (wasSettled) return emit("clear");
 		toast.success("This spot is fixed.");
-		selectNext(before.filter((issue) => ids.has(issue.id) || issue.id === props.selectedId));
+		selectNext(
+			before.filter(
+				(issue) =>
+					issue.id === props.selectedId ||
+					(ids.has(issue.id) && matchesFilter(issue, filterKey.value))
+			)
+		);
 	}
 );
 
@@ -100,7 +176,14 @@ async function undo(decision) {
 	emit("changed");
 }
 
-const fixAllCall = reviewCall("fix_all");
+const autoFix = ref(null);
+// The button is disabled while the question loads, so the dialog cannot hand the focus back to it.
+function onAutoFixClosed() {
+	holdsFocus = true;
+	const button = tray.value?.querySelector("[data-auto-fix]");
+	if (button) button.focus();
+	else keepFocus();
+}
 const fixing = ref(null);
 watch(
 	() => props.review.fixing,
@@ -109,21 +192,6 @@ watch(
 	},
 	{ immediate: true }
 );
-
-function confirmFixAll() {
-	const spots = plural(summary.value.fixable, "spot");
-	dialog.confirm({
-		title: `Auto-fix ${spots}?`,
-		message: `Wikify applies the suggested fix to ${spots}. You can undo any of them from Done.`,
-		confirmLabel: "Auto-fix",
-		async onConfirm() {
-			await send(fixAllCall, { import_name: props.importName });
-			if (fixAllCall.error)
-				throw new Error(errorText(fixAllCall.error, "Could not start Auto-fix"));
-			fixing.value = { done: 0, total: fixAllCall.data.count };
-		},
-	});
-}
 
 function onFixProgress(payload) {
 	if (payload.import !== props.importName) return;
@@ -141,26 +209,46 @@ function onEscape() {
 	else showDone.value = false;
 }
 
-function onFocusOut(event) {
-	if (!event.currentTarget.contains(event.relatedTarget)) emit("hover", null);
+function dock() {
+	emit("dock");
+	announce("The tray is back in its place.");
 }
 
-function onListKeydown(event) {
-	const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-	if (!by) return;
-	const rows = [...list.value.querySelectorAll("[data-spot]")];
-	const at = rows.indexOf(document.activeElement);
-	const target = rows[Math.min(Math.max(at + by, 0), rows.length - 1)];
-	if (!target) return;
-	event.preventDefault();
-	target.focus();
+const showsSpot = computed(() => !props.docked || expanded.value);
+
+// A view that goes away takes the focused control with it, and the focus would drop to the page.
+let holdsFocus = false;
+const trackFocus = (event) => (holdsFocus = Boolean(tray.value?.contains(event.target)));
+useEventListener(document, "focusin", trackFocus);
+useEventListener(document, "pointerdown", trackFocus);
+watch(
+	() => [props.selectedId, showDone.value, props.issues],
+	async ([spot], [previousSpot]) => {
+		if (spot !== previousSpot) expanded.value = true;
+		if (!spot) announcedId = null;
+		keepFocus(previousSpot);
+	}
+);
+
+async function keepFocus(previousSpot) {
+	await nextTick();
+	const focused = document.activeElement;
+	if (!holdsFocus || !tray.value || (tray.value.contains(focused) && !focused.disabled)) return;
+	const spot = props.selectedId;
+	const find = (selector) => tray.value.querySelector(selector);
+	const target = spot
+		? spotActions.value?.$el
+		: (previousSpot && find(`[data-spot-id="${CSS.escape(previousSpot)}"]`)) ||
+		  (!showDone.value && find("[data-spot]")) ||
+		  find("button:not([data-drag-grip], [disabled])");
+	target?.focus({ preventScroll: Boolean(spot) || !previousSpot });
 }
 
 function onWindowKeydown(event) {
 	// Flow's chat has its own use for this key.
 	if (event.defaultPrevented || event.target.closest?.("flow-launcher")) return;
-	// The PDF sheet covers the fix, so nobody can see what the key would apply.
-	if (tray.value.closest("[inert]")) return;
+	// The PDF sheet or a collapsed tray hides the fix, so nobody can see what the key would apply.
+	if (tray.value.closest("[inert]") || !showsSpot.value) return;
 	if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && props.selectedId) {
 		event.preventDefault();
 		spotActions.value?.submit();
@@ -177,193 +265,130 @@ onUnmounted(() => {
 	window.removeEventListener("keydown", onWindowKeydown);
 });
 
-function decisionLabel(decision) {
-	if (decision.action === "accepted") return "Marked as fine";
-	return decision.outcome || "Fix applied";
-}
-
-// The title of a change made from chat or in bulk already is its outcome.
-function titleSaysAll(decision) {
-	return ["chat", "bulk"].includes(decision.issue_code);
-}
-
-const handle = "flex h-12 cursor-grab touch-none select-none items-center";
-const grip = "lucide-grip-vertical size-4 shrink-0 text-ink-gray-4";
-const rowFocus =
-	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-outline-gray-3";
+const shape = computed(() => {
+	if (props.docked) return "w-full rounded-t-6 border-t";
+	return allReviewed.value
+		? "max-w-full rounded-full border"
+		: "w-[36rem] max-w-full rounded-6 border";
+});
+const handle = computed(() => [
+	"flex h-12 items-center pr-2",
+	props.docked ? "pl-4" : "cursor-grab touch-none select-none pl-1.5",
+]);
+// Every view has this height, so the buttons in the header stay where they are.
+const body = computed(() => (props.docked ? "h-[min(24.5rem,50dvh)]" : "h-[min(21rem,60vh)]"));
+const iconButton = { variant: "ghost", size: "sm", class: "touch:size-10" };
 </script>
 
 <template>
 	<section
 		ref="tray"
-		class="relative max-w-full overflow-hidden border border-outline-gray-2 bg-surface-base shadow-xl"
-		:class="[allReviewed ? 'rounded-full' : 'w-[36rem] rounded-6', settling && 'tray-settle']"
+		class="relative overflow-hidden border-outline-gray-2 bg-surface-base shadow-xl"
+		:class="[shape, settling && 'tray-settle']"
 		aria-label="Review spots"
 		@keydown.esc="onEscape"
-		@mouseleave="emit('hover', null)"
-		@focusout="onFocusOut"
 		@animationend.self="settling = false"
 	>
+		<p class="sr-only" role="status">{{ announcement }}</p>
 		<template v-if="selectedId">
-			<div data-drag-handle :class="[handle, 'gap-1 pr-2 pl-1.5']">
-				<span
-					:class="grip"
-					title="Drag to move. Double-click to dock."
-					aria-hidden="true"
-				/>
+			<div data-drag-handle :class="[handle, 'gap-1']">
+				<TrayGrip v-if="!docked" @move="(x, y) => emit('move', x, y)" @dock="dock" />
 				<Button
 					variant="ghost"
 					size="sm"
+					class="touch:h-10"
+					:class="docked && '-ml-2'"
 					icon-left="lucide-arrow-left"
-					label="All spots"
+					:label="filterKey === ALL ? 'All spots' : filter?.label"
+					:aria-label="filterKey === ALL ? undefined : `Back to ${filter?.label}`"
 					@click="emit('clear')"
 				/>
-				<div v-if="position !== -1" class="ml-auto flex items-center gap-1">
-					<span class="mr-1 text-sm tabular-nums text-ink-gray-5">
-						{{ position + 1 }} of {{ issues.length }}
-					</span>
+				<div class="ml-auto flex items-center gap-1">
+					<template v-if="position !== -1">
+						<span class="mr-1 text-sm tabular-nums text-ink-gray-5">
+							{{ position + 1 }} of {{ shown.length }}
+						</span>
+						<Button
+							v-bind="iconButton"
+							icon="lucide-chevron-left"
+							label="Previous spot"
+							:disabled="position === 0"
+							@click="step(-1)"
+						/>
+						<Button
+							v-bind="iconButton"
+							icon="lucide-chevron-right"
+							label="Next spot"
+							:disabled="position === shown.length - 1"
+							@click="step(1)"
+						/>
+					</template>
 					<Button
-						variant="ghost"
-						size="sm"
-						icon="lucide-chevron-left"
-						label="Previous spot"
-						:disabled="position === 0"
-						@click="step(-1)"
-					/>
-					<Button
-						variant="ghost"
-						size="sm"
-						icon="lucide-chevron-right"
-						label="Next spot"
-						:disabled="position === issues.length - 1"
-						@click="step(1)"
+						v-if="docked"
+						v-bind="iconButton"
+						:icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'"
+						:label="expanded ? 'Collapse spot' : 'Expand spot'"
+						:aria-expanded="expanded"
+						@click="expanded = !expanded"
 					/>
 				</div>
 			</div>
 			<SpotActions
+				v-show="showsSpot"
 				ref="spotActions"
 				:key="selectedId"
-				class="max-h-[min(28rem,60vh)] overflow-y-auto border-t border-outline-gray-1"
+				class="overflow-y-auto overscroll-contain border-t border-outline-gray-1"
+				:class="docked ? body : 'max-h-[min(28rem,60vh)] min-h-[min(21rem,60vh)]'"
 				:import-name="importName"
 				:issue-id="selectedId"
-				:fingerprint="issues[position]?.fingerprint"
+				:fingerprint="issues.find(({ id }) => id === selectedId)?.fingerprint"
 				@changed="emit('changed')"
 				@applied="onApplied"
 				@accepted="onAccepted"
-				@loaded="emit('loaded', $event)"
+				@loaded="onLoaded"
 				@choose="emit('choose', $event)"
 			/>
 		</template>
 
 		<template v-else-if="showDone">
-			<div data-drag-handle :class="[handle, 'gap-2 pr-2 pl-1.5']">
-				<span
-					:class="grip"
-					title="Drag to move. Double-click to dock."
-					aria-hidden="true"
-				/>
+			<div data-drag-handle :class="[handle, 'gap-2']">
+				<TrayGrip v-if="!docked" @move="(x, y) => emit('move', x, y)" @dock="dock" />
 				<Button
-					variant="ghost"
-					size="sm"
+					v-bind="iconButton"
+					:class="docked && '-ml-2'"
 					icon="lucide-arrow-left"
 					label="Back"
-					tooltip="Back"
 					@click="showDone = false"
 				/>
 				<h2 data-no-drag class="cursor-default text-base-semibold text-ink-gray-9">
 					Done
 				</h2>
-				<span data-no-drag class="cursor-default text-sm tabular-nums text-ink-gray-5">{{
-					done.length
-				}}</span>
-			</div>
-			<div
-				ref="list"
-				class="max-h-[min(20rem,50vh)] overflow-y-auto border-t border-outline-gray-1 p-1.5"
-				@keydown="onListKeydown"
-			>
-				<div
-					v-for="decision in done"
-					:key="decision.name"
-					class="group flex h-9 items-center gap-2.5 rounded-4 px-2.5 hover:bg-surface-gray-1 has-[[data-spot]:active]:bg-surface-gray-2"
+				<span
+					v-if="done.length"
+					data-no-drag
+					class="cursor-default text-sm tabular-nums text-ink-gray-5"
+					>{{ done.length }}</span
 				>
-					<span
-						class="lucide-check size-3.5 shrink-0 text-ink-gray-4"
-						aria-hidden="true"
-					/>
-					<button
-						v-if="decision.exists || decision.chat"
-						data-spot
-						class="min-w-0 flex-1 truncate rounded-1 text-left text-base leading-5 text-ink-gray-6 hover:text-ink-gray-8"
-						:class="rowFocus"
-						:title="decision.issue_title"
-						@click="openDone(decision)"
-					>
-						{{ decision.issue_title }}
-						<span v-if="decision.chat" class="sr-only">Opens the chat.</span>
-					</button>
-					<span
-						v-else
-						class="min-w-0 flex-1 truncate text-base leading-5 text-ink-gray-6"
-						:title="decision.issue_title"
-					>
-						{{ decision.issue_title }}
-					</span>
-					<span
-						v-if="decision.chat"
-						class="lucide-message-square size-3.5 shrink-0 text-ink-gray-4 [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-has-[[data-spot]:focus-visible]:opacity-100"
-						aria-hidden="true"
-					/>
-					<Tooltip v-if="decision.changed" text="Changed since you reviewed it">
-						<span
-							class="lucide-triangle-alert size-3.5 shrink-0 text-ink-amber-4"
-							role="img"
-							aria-label="Changed since you reviewed it"
-						/>
-					</Tooltip>
-					<span
-						v-if="!titleSaysAll(decision)"
-						class="hidden w-[38%] shrink-0 truncate text-sm leading-5 text-ink-gray-5 sm:block"
-						:title="decisionLabel(decision)"
-					>
-						{{ decisionLabel(decision) }}
-					</span>
-					<span
-						class="w-8 shrink-0 text-right text-sm tabular-nums text-ink-gray-4"
-						:title="dayjsLocal(decision.creation).fromNow()"
-					>
-						{{ ago(decision.creation) }}
-					</span>
-					<div class="w-7 shrink-0">
-						<Button
-							v-if="decision.can_undo && !readOnly"
-							variant="ghost"
-							size="sm"
-							icon="lucide-undo-2"
-							label="Undo"
-							class="[@media(hover:hover)]:opacity-0 focus-visible:opacity-100 group-hover:opacity-100"
-							:class="
-								undoing === decision.name && '[@media(hover:hover)]:opacity-100'
-							"
-							:loading="undoing === decision.name"
-							@click="undo(decision.name)"
-						/>
-					</div>
-				</div>
-				<p v-if="!done.length" class="px-2.5 py-2 text-p-sm text-ink-gray-6">
-					Spots you fix or mark as fine show up here.
-				</p>
 			</div>
+			<DoneList
+				class="border-t border-outline-gray-1"
+				:class="body"
+				:decisions="done"
+				:read-only="readOnly"
+				:undoing="undoing"
+				@open="openDone"
+				@undo="undo"
+			/>
 		</template>
 
 		<div
 			v-else-if="allReviewed"
 			data-drag-handle
-			class="flex h-10 cursor-grab touch-none select-none items-center gap-2 pr-1.5 pl-1.5"
+			:class="[handle, docked ? '' : '!h-10 !pr-1.5', 'gap-2']"
 		>
-			<span :class="grip" title="Drag to move. Double-click to dock." aria-hidden="true" />
+			<TrayGrip v-if="!docked" @move="(x, y) => emit('move', x, y)" @dock="dock" />
 			<span
-				class="lucide-circle-check size-4 shrink-0 text-ink-green-4"
+				class="lucide-circle-check size-4 shrink-0 text-ink-green-7"
 				aria-hidden="true"
 			/>
 			<h2 data-no-drag class="shrink-0 cursor-default text-base-semibold text-ink-gray-9">
@@ -372,11 +397,11 @@ const rowFocus =
 			<span
 				v-if="!readOnly"
 				data-no-drag
-				class="hidden cursor-default truncate text-sm text-ink-gray-5 sm:inline"
+				class="cursor-default truncate text-sm text-ink-gray-5"
 				>Publish when ready</span
 			>
 			<Button
-				class="ml-1"
+				:class="docked ? 'ml-auto touch:size-10' : 'ml-1'"
 				variant="ghost"
 				size="sm"
 				icon="lucide-history"
@@ -387,12 +412,8 @@ const rowFocus =
 		</div>
 
 		<template v-else>
-			<div data-drag-handle :class="[handle, 'relative gap-2 pr-2 pl-1.5']">
-				<span
-					:class="grip"
-					title="Drag to move. Double-click to dock."
-					aria-hidden="true"
-				/>
+			<div data-drag-handle :class="[handle, 'relative gap-2']">
+				<TrayGrip v-if="!docked" @move="(x, y) => emit('move', x, y)" @dock="dock" />
 				<h2
 					data-no-drag
 					class="flex shrink-0 cursor-default items-center gap-1.5 text-base-semibold text-ink-gray-9"
@@ -403,10 +424,11 @@ const rowFocus =
 						issues.length === 1 ? " open spot" : " open spots"
 					}}</span>
 				</h2>
+				<Badge v-if="readOnly" data-no-drag label="Read only" variant="outline" />
 				<p
-					v-if="summary.blocks"
+					v-if="summary.blocks && !(expanded && filters.length)"
 					data-no-drag
-					class="min-w-0 cursor-default truncate text-sm text-ink-red-4"
+					class="min-w-0 cursor-default truncate text-sm text-ink-red-7"
 				>
 					{{ plural(summary.blocks, "blocker") }}
 				</p>
@@ -420,7 +442,7 @@ const rowFocus =
 					:title="`${done.length} of ${total} done`"
 				>
 					<div
-						class="h-full origin-left bg-surface-green-5 transition-transform duration-300 ease-out-strong"
+						class="h-full origin-left bg-surface-green-5 transition-transform duration-300 ease-out-strong motion-reduce:transition-none"
 						:style="{ transform: `scaleX(${done.length / total})` }"
 					/>
 				</div>
@@ -434,25 +456,23 @@ const rowFocus =
 					</div>
 					<Button
 						v-else-if="summary.fixable && !readOnly"
-						variant="ghost"
-						size="sm"
+						data-auto-fix
+						v-bind="iconButton"
 						icon="lucide-wand-sparkles"
 						:label="`Auto-fix ${plural(summary.fixable, 'spot')}`"
 						tooltip="Auto-fix"
-						:loading="fixAllCall.loading"
-						@click="confirmFixAll"
+						:loading="autoFix?.loading"
+						@click="autoFix.ask()"
 					/>
 					<Button
-						variant="ghost"
-						size="sm"
+						v-bind="iconButton"
 						icon="lucide-history"
 						:label="`Done ${done.length}`"
 						tooltip="Done"
 						@click="showDone = true"
 					/>
 					<Button
-						variant="ghost"
-						size="sm"
+						v-bind="iconButton"
 						:icon="expanded ? 'lucide-chevron-down' : 'lucide-chevron-up'"
 						:label="expanded ? 'Collapse spots' : 'Expand spots'"
 						:aria-expanded="expanded"
@@ -460,48 +480,31 @@ const rowFocus =
 					/>
 				</div>
 			</div>
-			<div
-				v-if="expanded"
-				ref="list"
-				class="max-h-[min(16rem,45vh)] overflow-y-auto border-t border-outline-gray-1 p-1.5"
-				@keydown="onListKeydown"
-			>
-				<button
-					v-for="issue in issues"
-					:key="issue.id"
-					data-spot
-					class="flex h-9 w-full items-center gap-2.5 rounded-4 px-2.5 text-left hover:bg-surface-gray-2 active:bg-surface-gray-3"
-					:class="rowFocus"
-					@click="select(issue.id)"
-					@mouseenter="emit('hover', issue.id)"
-					@focus="emit('hover', issue.id)"
-				>
-					<span
-						class="size-2 shrink-0 rounded-full"
-						:class="
-							issue.severity === 'blocks' ? 'bg-surface-red-6' : 'bg-surface-amber-7'
-						"
-						aria-hidden="true"
-					/>
-					<span v-if="issue.severity === 'blocks'" class="sr-only"
-						>Blocks publishing:</span
-					>
-					<span class="min-w-0 flex-1 truncate text-base text-ink-gray-8">
-						{{ issue.title }}
-					</span>
-					<template v-if="issue.fixable && !readOnly">
-						<span
-							class="lucide-wand-sparkles size-3.5 shrink-0 text-ink-gray-5"
-							aria-hidden="true"
-						/>
-						<span class="sr-only">Auto-fix fixes this.</span>
-					</template>
-					<span class="w-16 shrink-0 text-right text-sm tabular-nums text-ink-gray-5">
-						{{ issueLocation(issue) }}
-					</span>
-				</button>
+			<div v-if="expanded" class="flex flex-col" :class="body">
+				<SpotFilters
+					v-if="filters.length"
+					:model-value="filterKey"
+					class="shrink-0 border-b border-outline-gray-1"
+					:filters="filters"
+					@update:model-value="showOnly"
+				/>
+				<SpotList
+					:key="filterKey"
+					class="min-h-0 flex-1"
+					:issues="shown"
+					:read-only="readOnly"
+					@select="emit('select', $event)"
+					@hover="emit('hover', $event)"
+				/>
 			</div>
 		</template>
+		<AutoFixDialog
+			ref="autoFix"
+			:import-name="importName"
+			@started="fixing = { done: 0, total: $event }"
+			@changed="emit('changed')"
+			@closed="onAutoFixClosed"
+		/>
 	</section>
 </template>
 

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { useRoute, useRouter } from "vue-router";
+import { NavigationFailureType, isNavigationFailure, useRoute, useRouter } from "vue-router";
 import PdfPane from "@/components/PdfPane.vue";
 import ProcessingState from "@/components/workspace/ProcessingState.vue";
 import ReviewTray from "@/components/workspace/ReviewTray.vue";
@@ -29,7 +29,8 @@ const router = useRouter();
 const isNarrow = useIsNarrow();
 const split = usePaneSplit();
 const { wikiWidth, pdfOpen } = split;
-const hasPdf = computed(() => Boolean(props.imp?.source_document));
+// Until the document is here its PDF pane holds its place, or the page would jump aside.
+const hasPdf = computed(() => !props.imp || Boolean(props.imp.source_document));
 const showPdf = computed(
 	() => hasPdf.value && (isNarrow.value ? Boolean(route.query.pdf) : pdfOpen.value)
 );
@@ -89,18 +90,30 @@ function hoverSpot(id) {
 	pageBeforeHover = null;
 }
 
-function selectSpot(id) {
+let isLeaving = false;
+async function selectSpot(id) {
 	clearTimeout(hoverTimer);
+	const pageToKeep = pageBeforeHover;
 	pageBeforeHover = null;
 	peekPage.value = null;
 	chosenFix.value = "";
 	const issue = issues.value.find((found) => found.id === id);
-	if (issue?.first_page) showPdfPage(issue.first_page);
 	const page = issue?.target.wiki_document || route.query.page;
-	router.replace({ query: { ...route.query, spot: id, page, pdf: undefined } });
+	const query = { ...route.query, spot: id, page, pdf: undefined };
+	isLeaving = true;
+	const failure = await router.replace({ query });
+	isLeaving = false;
+	const stopped = isNavigationFailure(failure, NavigationFailureType.aborted);
+	const pdfTarget = stopped ? pageToKeep : issue?.first_page;
+	if (pdfTarget) showPdfPage(pdfTarget);
+	// Unsaved text can keep the user on a page after its spot was settled.
+	if (stopped && spotId.value && !issues.value.some((found) => found.id === spotId.value))
+		clearSpot();
 }
 
 function clearSpot() {
+	// `selectSpot` clears the spot itself when the user stays.
+	if (isLeaving) return;
 	const query = { ...route.query };
 	delete query.spot;
 	router.replace({ query });
@@ -113,13 +126,19 @@ function clearSpot() {
 // still has to turn to them, until the user touches it.
 let followsWiki = false;
 let loadedSpot = null;
+// A spot in the URL beside another page: the user went on to that page and left the spot open.
+let openSpot = route.query.page ? spotId.value : null;
+watch(spotId, () => (openSpot = null));
 
 async function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
-	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
+	const isAway = Boolean(page) && route.query.page !== page;
+	const stays = isAway && Boolean(route.query.page || isNarrow.value) && issue.id === openSpot;
 	const turns = !route.query.pdf || (followsWiki && issue.id !== loadedSpot);
-	loadedSpot = issue.id;
+	loadedSpot = openSpot = issue.id;
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
+	if (stays) return;
+	if (isAway && (await router.replace({ query: { ...route.query, page } }))) return;
 	if (!issue.first_page || !turns) return;
 	await nextTick();
 	showPdfPage(issue.first_page);
@@ -201,11 +220,17 @@ function showPdfPage(pageNo) {
 
 const workspace = ref(null);
 const wikiPane = ref(null);
+// The browser does not scroll the text cursor out from behind the tray.
+const hidesTray = computed(() => Boolean(wikiPane.value?.isEditing));
 const stage = ref(null);
 const trayBox = ref(null);
-const trayDrag = useDragOffset(trayBox, stage, "wikify.workspace.tray");
-const { offset: trayOffset, dragging: trayDragging } = trayDrag;
+const trayDrag = useDragOffset(trayBox, stage, "wikify.workspace.tray", isNarrow);
+const { offset: trayOffset, dragging: trayDragging, docking: trayDocking } = trayDrag;
 const trayHeight = ref(0);
+const TRAY_GAP = 24;
+const traySpace = computed(
+	() => trayHeight.value && trayHeight.value + (isNarrow.value ? TRAY_GAP : 2 * TRAY_GAP)
+);
 const trayObserver = new ResizeObserver(([entry]) => {
 	trayHeight.value = entry.contentRect.height;
 });
@@ -219,7 +244,12 @@ onBeforeUnmount(() => {
 	clearTimeout(hoverTimer);
 });
 
-defineExpose({ reload: () => wikiPane.value?.reload() });
+defineExpose({
+	reload: () => wikiPane.value?.reload(),
+	isEditing: computed(() => Boolean(wikiPane.value?.isEditing)),
+	// Resolves to false when the user stays with text that is not saved.
+	leaveEditor: async () => (await wikiPane.value?.leaveEditor()) ?? true,
+});
 </script>
 
 <template>
@@ -242,29 +272,39 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				v-else
 				ref="wikiPane"
 				:wiki-space="imp?.wiki_space"
+				:pending="!imp"
 				:title="imp?.import_title"
 				:issues="marked"
 				:pdf-open="showPdf"
 				:has-pdf="hasPdf"
 				:preview="preview"
 				:peek="peekPage"
-				:bottom-space="trayHeight ? trayHeight + 48 : 0"
+				:bottom-space="traySpace"
+				:editable="inReview && review.data?.read_only === false"
 				@show-pdf="openPdf"
 				@source-page="onSourcePage"
+				@changed="emit('changed')"
 			/>
 			<div
 				v-if="showTray"
-				class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4"
+				v-show="!hidesTray"
+				class="pointer-events-none absolute inset-x-0 flex justify-center"
+				:class="isNarrow ? 'bottom-0' : 'bottom-6 px-4'"
 			>
 				<div
 					ref="trayBox"
 					class="pointer-events-auto max-w-full"
-					:class="
-						trayDragging
-							? 'select-none [&_*]:!cursor-grabbing'
-							: 'transition-transform duration-200 ease-out-strong motion-reduce:transition-none'
+					:class="{
+						'w-full': isNarrow,
+						'select-none [&_*]:!cursor-grabbing': trayDragging,
+						'transition-transform duration-200 ease-out-strong motion-reduce:transition-none':
+							trayDocking,
+					}"
+					:style="
+						isNarrow
+							? undefined
+							: { transform: `translate(${trayOffset.x}px, ${trayOffset.y}px)` }
 					"
-					:style="{ transform: `translate(${trayOffset.x}px, ${trayOffset.y}px)` }"
 					@pointerdown="trayDrag.onPointerDown"
 					@pointermove="trayDrag.onPointerMove"
 					@pointerup="trayDrag.onPointerUp"
@@ -276,12 +316,15 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 						:review="review.data"
 						:issues="issues"
 						:selected-id="spotId"
+						:docked="isNarrow"
 						@select="selectSpot"
 						@clear="clearSpot"
 						@changed="emit('changed')"
 						@loaded="onSpotLoaded"
 						@hover="hoverSpot"
 						@choose="chosenFix = $event"
+						@move="trayDrag.moveBy"
+						@dock="trayDrag.dock"
 					/>
 				</div>
 			</div>
@@ -308,8 +351,8 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:class="isNarrow ? 'absolute inset-0 z-20 focus:outline-none' : 'flex-1'"
 				:tabindex="isNarrow ? -1 : undefined"
 				:sheet="isNarrow"
-				:source-document="imp.source_document"
-				:pdf="imp.pdf"
+				:source-document="imp?.source_document"
+				:pdf="imp?.pdf"
 				:flagged="flagged"
 				:regions="regions"
 				@collapse="closePdf"

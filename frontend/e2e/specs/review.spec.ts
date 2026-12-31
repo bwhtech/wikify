@@ -59,6 +59,8 @@ test.describe("review", () => {
 			const tray = page.getByRole("region", { name: "Review spots" });
 			const row = tray.getByRole("button", { name: /A table lost its header line/ }).first();
 			const added = page.locator('.wikify-change[data-change="added"]');
+			// The first move of a page has no distance, and the list ignores a pointer that stands still.
+			await page.mouse.move(1, 1);
 			await row.hover();
 			await expect(added.first()).toBeVisible();
 			await expect(page.getByText("Preview", { exact: true })).toBeVisible();
@@ -113,7 +115,7 @@ test.describe("review", () => {
 	);
 
 	test(
-		"R-07 a spot opens in place of the list, and steps through the queue",
+		"R-07 a spot opens in place of the list, takes a question, and steps through the queue",
 		{ tag: ["@functional", "@review"] },
 		async ({ page, api }) => {
 			for (const target of (await leafPages(api)).slice(1, 3)) await breakTable(api, target);
@@ -122,13 +124,23 @@ test.describe("review", () => {
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
 			const tray = page.getByRole("region", { name: "Review spots" });
+			await expect(tray.locator("[data-spot]").first()).toBeVisible();
+			// The test site has no model key, so it does not offer the assistant.
+			await page.evaluate(() => {
+				(window as any).permissions.can_use_assistant = true;
+			});
 			await tray.locator("[data-spot]").first().click();
-			await expect(tray.getByText(`1 of ${issues.length}`)).toBeVisible();
+			await expect(tray.getByText(`1 of ${issues.length}`, { exact: true })).toBeVisible();
 			await expect(tray.locator("[data-spot]")).toHaveCount(0);
 			await expect(tray.getByRole("button", { name: "Previous spot" })).toBeDisabled();
 
+			await tray.getByRole("button", { name: "Ask assistant" }).click();
+			await expect(tray.getByRole("textbox", { name: "Ask assistant" })).toBeFocused();
+			await page.keyboard.press("Escape");
+			await expect(tray.getByRole("button", { name: "Ask assistant" })).toBeFocused();
+
 			await tray.getByRole("button", { name: "Next spot" }).click();
-			await expect(tray.getByText(`2 of ${issues.length}`)).toBeVisible();
+			await expect(tray.getByText(`2 of ${issues.length}`, { exact: true })).toBeVisible();
 			const spot = new URL(page.url()).searchParams.get("spot");
 			await expect(tray.getByRole("heading", { level: 3 })).toHaveText(
 				issues.find((issue: { id: string }) => issue.id === spot).title,
@@ -147,7 +159,7 @@ test.describe("review", () => {
 			await page.goto(`/wikify/import/${run.import}/wiki`);
 			const tray = page.getByRole("region", { name: "Review spots" });
 			const heading = tray.getByRole("heading", { level: 2 });
-			const grip = tray.getByTitle("Drag to move. Double-click to dock.");
+			const grip = tray.getByRole("button", { name: /^Move the tray/ });
 			const pane = tray.locator("xpath=ancestor::div[contains(@class, 'relative')][1]");
 			const docked = await tray.boundingBox();
 
@@ -179,6 +191,85 @@ test.describe("review", () => {
 			await grip.dblclick();
 			await expect.poll(async () => (await tray.boundingBox()).x).toBeCloseTo(docked.x, 0);
 			await expect.poll(async () => (await tray.boundingBox()).y).toBeCloseTo(docked.y, 0);
+
+			await grip.focus();
+			await page.keyboard.press("ArrowUp");
+			await page.keyboard.press("Shift+ArrowUp");
+			expect((await tray.boundingBox()).y).toBeCloseTo(docked.y - 144, 0);
+			await page.reload();
+			await expect(heading).toBeVisible();
+			expect((await tray.boundingBox()).y).toBeCloseTo(docked.y - 144, 0);
+			await grip.press("Home");
+			expect((await tray.boundingBox()).y).toBeCloseTo(docked.y, 0);
+		},
+	);
+
+	test(
+		"R-17 a filter narrows the list and the paging, and the keyboard keeps its place without swapping the pages",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			for (const target of (await leafPages(api)).slice(1, 3)) await breakTable(api, target);
+			const { issues } = await review(api);
+			// Answered here, because the fixture may hold no spot of another type.
+			await page.route(/wikify\.api\.review\.get_review/, async (route) => {
+				const response = await route.fetch();
+				const { data } = await response.json();
+				data.issues = data.issues.map((issue: { severity: string; category: string }, index: number) =>
+					index ? { ...issue, severity: "blocks" } : { ...issue, severity: "review", category: "text" },
+				);
+				await route.fulfill({ response, json: { data } });
+			});
+
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tray = page.getByRole("region", { name: "Review spots" });
+			const rows = tray.locator("[data-spot]");
+			const blockers = tray.getByRole("button", { name: /^Blockers/ });
+			await expect(rows).toHaveCount(issues.length);
+			await blockers.click();
+			await expect(blockers).toHaveAttribute("aria-pressed", "true");
+			await expect(rows).toHaveCount(issues.length - 1);
+
+			const url = page.url();
+			const peeked = page.waitForRequest(/preview_fix/, { timeout: 1000 }).catch(() => null);
+			await rows.first().focus();
+			await page.keyboard.press("ArrowDown");
+			await expect(rows.nth(1)).toBeFocused();
+			expect(await peeked).toBeNull();
+			expect(page.url()).toBe(url);
+
+			await page.keyboard.press("Enter");
+			await expect(tray.getByText(`2 of ${issues.length - 1}`, { exact: true })).toBeVisible();
+			await expect(tray.getByRole("group", { name: "Selected spot" })).toBeFocused();
+			await expect(tray.getByRole("status").first()).toContainText(`Spot 2 of ${issues.length - 1}. Blocks publishing.`);
+			await page.keyboard.press("Escape");
+			await expect(rows.nth(1)).toBeFocused();
+		},
+	);
+
+	test(
+		"R-18 Auto-fix names its spots and says what it costs, and a spot that fails to load can be loaded again",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const [target] = await leafPages(api);
+			await breakTable(api, target);
+			const plan = await api.call("wikify.api.review.get_auto_fix_plan", { import_name: run.import });
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tray = page.getByRole("region", { name: "Review spots" });
+			await tray.getByRole("button", { name: /^Auto-fix/ }).click();
+			const dialog = page.getByRole("dialog");
+			await expect(dialog.getByRole("listitem")).toHaveCount(plan.spots.length);
+			await expect(dialog).toContainText("Add the missing table header lines");
+			await expect(dialog).toContainText("free");
+			await dialog.getByRole("button", { name: "Cancel" }).click();
+			await expect(dialog).toHaveCount(0);
+
+			const detail = /wikify\.api\.review\.get_issue/;
+			await page.route(detail, (route) => route.fulfill({ status: 500, json: { errors: [] } }));
+			await tray.locator("[data-spot]").first().click();
+			await expect(tray.getByRole("alert")).toHaveText("Could not load this spot.");
+			await page.unroute(detail);
+			await tray.getByRole("button", { name: "Try again" }).click();
+			await expect(tray.getByRole("heading", { level: 3 })).toBeVisible();
 		},
 	);
 
@@ -235,6 +326,8 @@ test.describe("review", () => {
 			await page.goto(`/wikify/import/${run.import}/wiki?page=${other.name}`);
 			await expect(pdfAt(otherStart)).toBeVisible();
 
+			// The first move of a page has no distance, and the list ignores a pointer that stands still.
+			await page.mouse.move(1, 1);
 			await row.hover();
 			await expect(current).toContainText(target.title);
 			await expect(heading).toHaveText(target.title);
@@ -252,6 +345,239 @@ test.describe("review", () => {
 			await expect(pdfAt(otherStart)).toBeVisible();
 			await tree.getByText(target.title, { exact: true }).click();
 			await expect(pdfAt(issue.first_page)).toBeVisible();
+		},
+	);
+
+	test(
+		"R-13 the tree is one tab stop with arrow keys, a filter keeps the parents, and a spot opens its page in a closed group with its count",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const all = await wikiPages(api, run.wikiSpace);
+			const target = (await leafPages(api)).findLast((leaf) =>
+				all.some((group) => group.name === leaf.parent_wiki_document),
+			);
+			const group = all.find((row) => row.name === target.parent_wiki_document);
+			const spot = await breakTable(api, target);
+
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tree = page.getByRole("tree", { name: "Wiki pages" });
+			const rows = tree.getByRole("treeitem");
+			const row = (name: string) => tree.locator(`[data-page="${name}"]`);
+			await expect(row(target.name)).toHaveAttribute("aria-label", /\d+ open spots?/);
+			await expect(tree.locator('[role="treeitem"][tabindex="0"]')).toHaveCount(1);
+			const shown = await rows.count();
+
+			await row(group.name).focus();
+			await page.keyboard.press("ArrowLeft");
+			await expect(row(group.name)).toHaveAttribute("aria-expanded", "false");
+			await expect(row(group.name)).toHaveAttribute("aria-label", /\d+ open spots?/);
+			await expect(row(target.name)).toHaveCount(0);
+			await page.keyboard.press("Home");
+			await expect(rows.first()).toBeFocused();
+			await page.keyboard.press("End");
+			await expect(rows.last()).toBeFocused();
+
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			await page.getByRole("button", { name: "Collapse all" }).click();
+			await expect(row(target.name)).toHaveCount(0);
+			const issue = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
+			await page
+				.getByRole("region", { name: "Review spots" })
+				.locator("[data-spot]", { hasText: issue.title })
+				.filter({ hasText: `p. ${issue.target.page_no}` })
+				.first()
+				.click();
+			await expect(row(target.name)).toHaveAttribute("aria-current", "page");
+
+			const filter = page.getByLabel("Filter pages by title");
+			await filter.fill(target.title);
+			await expect(row(target.name)).toBeVisible();
+			await expect(row(group.name)).toBeVisible();
+			await filter.fill("no such page title");
+			await expect(rows).toHaveCount(0);
+			await filter.press("Escape");
+			await expect(filter).toHaveValue("");
+			await expect(row(target.name)).toBeVisible();
+			expect(await rows.count()).toBeLessThanOrEqual(shown);
+
+			await row(group.name).focus();
+			await page.keyboard.press("Enter");
+			await expect(page).toHaveURL(new RegExp(`page=${group.name}`));
+		},
+	);
+
+	test(
+		"R-14 a long PDF with mixed page sizes loads only the pages in view, and lands on a page at each zoom",
+		{ tag: ["@functional", "@review"] },
+		async ({ page }) => {
+			const sizes = [[600, 800], [800, 500], [400, 1200]];
+			const rows = Array.from({ length: 300 }, (_, index) => ({
+				name: `page-${index + 1}`,
+				source_document: run.sourceDocument,
+				page_no: index + 1,
+				image: `/e2e-page/${index + 1}.svg`,
+				image_width: sizes[index % 3][0],
+				image_height: sizes[index % 3][1],
+			}));
+			const images: string[] = [];
+			await page.route("**/e2e-page/*.svg", (route) => {
+				images.push(route.request().url());
+				return route.fulfill({
+					contentType: "image/svg+xml",
+					body: '<svg xmlns="http://www.w3.org/2000/svg" width="6" height="8"/>',
+				});
+			});
+			let fail = true;
+			await page.route(/document\/Source(%20|\+| )Page\?/, (route) =>
+				fail
+					? route.fulfill({ status: 500, json: { errors: [] } })
+					: route.fulfill({ json: { data: rows, has_next_page: false } }),
+			);
+
+			await page.goto(`/wikify/import/${run.import}/wiki?pdf=150`);
+			const pdf = page.getByRole("region", { name: "Source PDF" });
+			await expect(pdf.getByText("Could not load the PDF pages")).toBeVisible();
+			await expect(pdf.getByText("No pages yet.")).toHaveCount(0);
+			fail = false;
+			await pdf.getByRole("button", { name: "Try again" }).click();
+
+			const list = pdf.getByRole("group", { name: "PDF pages" });
+			const offset = async (pageNo: number) => {
+				const box = await list.locator(`[data-page="${pageNo}"]`).boundingBox();
+				return box ? Math.round(box.y - (await list.boundingBox()).y) : null;
+			};
+			await expect(pdf.getByRole("button", { name: "150 of 300" })).toBeVisible();
+			await expect(pdf.getByAltText("PDF page 150", { exact: true })).toBeVisible();
+			await expect.poll(() => offset(150)).toBe(16);
+			expect(images.length).toBeLessThan(15);
+			expect(await list.locator("[data-page]").count()).toBeLessThan(15);
+
+			for (const zoom of ["125%", "150%", "200%"]) {
+				await pdf.getByRole("button", { name: "Zoom in" }).click();
+				await expect(pdf.getByText(zoom, { exact: true })).toBeVisible();
+				await expect.poll(() => offset(150)).toBe(16);
+			}
+			await pdf.getByRole("button", { name: /^Fit width/ }).click();
+
+			await pdf.getByRole("button", { name: "150 of 300" }).click();
+			const jump = pdf.getByLabel("Go to page");
+			await jump.fill("301");
+			await jump.press("Enter");
+			await expect(pdf.getByRole("alert")).toHaveText("Enter a page from 1 to 300.");
+			await jump.fill("272");
+			await jump.press("Enter");
+			await expect(pdf.getByRole("button", { name: "272 of 300" })).toBeFocused();
+			await expect.poll(() => offset(272)).toBe(16);
+
+			await page.route("**/wikify.api.wiki.get_source_page_text*", (route) =>
+				route.fulfill({
+					json: { data: `Text of ${new URL(route.request().url()).searchParams.get("page_no")}` },
+				}),
+			);
+			await pdf.getByRole("button", { name: "Show page text" }).click();
+			await expect(pdf.getByText("Text of 272", { exact: true })).toBeVisible();
+		},
+	);
+
+	test(
+		"R-15 a page is renamed, moved by keyboard, menu and drag, and a refused move puts the tree back",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const all = await wikiPages(api, run.wikiSpace);
+			const target = (await leafPages(api)).findLast((leaf) =>
+				all.some((group) => group.name === leaf.parent_wiki_document),
+			);
+			const title = `Renamed ${Date.now()}`;
+			const route = () => api.getValue("Wiki Document", target.name, "route");
+			const address = await route();
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tree = page.getByRole("tree", { name: "Wiki pages" });
+			const row = tree.locator(`[data-page="${target.name}"]`);
+			const parent = () => api.getValue("Wiki Document", target.name, "parent_wiki_document");
+			const menu = async (item: string) => {
+				await row.hover();
+				await row.getByRole("button", { name: /^Actions for/ }).click();
+				await page.getByRole("menuitem", { name: item }).click();
+			};
+
+			await menu("Rename");
+			const dialog = page.getByRole("dialog");
+			await dialog.getByLabel("Title").fill(title);
+			await dialog.getByRole("button", { name: "Rename" }).click();
+			await expect(row).toContainText(title);
+			expect(await route()).toBe(address);
+
+			await menu("Move to…");
+			await dialog.getByRole("combobox").click();
+			await page.getByRole("option", { name: "Top level" }).click();
+			await dialog.getByRole("button", { name: "Move", exact: true }).click();
+			await expect(row).toHaveAttribute("aria-level", "1");
+			await expect.poll(parent).not.toBe(target.parent_wiki_document);
+
+			const place = Number(await row.getAttribute("aria-posinset"));
+			await row.focus();
+			await page.keyboard.press("Alt+ArrowUp");
+			await expect(row).toHaveAttribute("aria-posinset", String(place - 1));
+			await expect(row).toBeFocused();
+
+			const group = tree.locator(`[data-page="${target.parent_wiki_document}"]`);
+			await row.hover();
+			await page.mouse.down();
+			await group.hover();
+			await page.mouse.up();
+			await expect.poll(parent).toBe(target.parent_wiki_document);
+			await expect(row).toHaveAttribute("aria-level", "2");
+
+			await page.route("**/wikify.api.page_edits.move", (route) =>
+				route.fulfill({
+					status: 417,
+					json: { errors: [{ type: "ValidationError", message: "Refused for the test" }] },
+				}),
+			);
+			const before = await row.getAttribute("aria-posinset");
+			await row.focus();
+			await page.keyboard.press("Alt+ArrowUp");
+			await expect(page.getByText("Refused for the test")).toBeVisible();
+			await expect(row).toHaveAttribute("aria-posinset", before);
+
+			await page.goto(`/wikify/import/${run.import}/activity`);
+			const edits = page.getByRole("region", { name: "Edited the wiki" }).last();
+			await expect(edits.getByText(`Renamed '${target.title}' to '${title}'`)).toBeVisible();
+		},
+	);
+
+	test(
+		"R-16 page text is edited in place, unsaved text is not lost silently, and a newer version is not overwritten",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const [target, other] = await leafPages(api);
+			const content = () => api.getValue("Wiki Document", target.name, "content");
+			await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}`);
+			await page.getByRole("button", { name: "Edit text" }).click();
+			const box = page.getByLabel(`Markdown of ${target.title}`);
+			const save = page.getByRole("button", { name: "Save", exact: true });
+			await expect(box).toBeFocused();
+			await expect(save).toBeDisabled();
+
+			await box.fill("First version by hand");
+			await page.locator(`[data-page="${other.name}"]`).click();
+			const question = page.getByRole("dialog", { name: "Discard your changes?" });
+			await question.getByRole("button", { name: "Keep editing" }).click();
+			await expect(box).toHaveValue("First version by hand");
+			await box.press("Control+s");
+			await expect(page.locator(".wiki-page-body")).toHaveText("First version by hand");
+			expect(await content()).toBe("First version by hand");
+
+			await page.getByRole("button", { name: "Edit text" }).click();
+			await box.fill("Mine");
+			await api.setValue("Wiki Document", target.name, { content: "Theirs" });
+			await save.click();
+			await expect(page.getByText("This page changed while you were editing")).toBeVisible();
+			expect(await content()).toBe("Theirs");
+			await expect(box).toHaveValue("Mine");
+			await page.getByRole("button", { name: "Keep my text" }).click();
+			await save.click();
+			await expect.poll(content).toBe("Mine");
 		},
 	);
 
@@ -289,6 +615,9 @@ test.describe("review", () => {
 				await expect(article.getByRole("heading", { level: 1 })).toHaveText(target.title);
 				await expect(page.getByRole("group", { name: "Selected spot" }).getByRole("heading")).toBeVisible();
 				await expect(page.locator(".wikify-change").first()).toBeVisible();
+				const tray = await page.getByRole("region", { name: "Review spots" }).boundingBox();
+				expect([tray.x, tray.width]).toEqual([0, 390]);
+				await expect(page.getByRole("button", { name: /^Move the tray/ })).toHaveCount(0);
 				await article.evaluate((el) => (el.scrollTop = 120));
 				const place = await scrolled();
 				expect(place).toBeGreaterThan(0);
@@ -296,7 +625,8 @@ test.describe("review", () => {
 
 				await page.getByRole("button", { name: "Show PDF" }).click();
 				await expect(pdfAt(issue.first_page)).toBeVisible();
-				await expect(pdf.getByTitle("Table", { exact: true })).toBeInViewport({ ratio: 1 });
+				await expect(pdf.locator(".region")).toBeInViewport({ ratio: 1 });
+				await expect(pdf.locator(".region").getByText("Table", { exact: true })).toBeVisible();
 				await pdf.getByRole("button", { name: "Previous page" }).click();
 				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
 				await expect(pdf.getByAltText(`PDF page ${issue.first_page - 1}`)).toBeInViewport({ ratio: 0.7 });
@@ -348,10 +678,10 @@ test.describe("review", () => {
 
 			await waitForImport(api, run.import, "Published", 60_000);
 			expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);
-			await expect(page.getByRole("banner").getByText("Published", { exact: true })).toBeVisible();
+			await expect(page.locator("header").getByText("Published", { exact: true })).toBeVisible();
 			await expect(page.getByRole("region", { name: "Review spots" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: /^Review page \d+$/ })).toHaveCount(0);
-			await expect(page.locator('nav[aria-label="Wiki pages"] [title^="Has spots"]')).toHaveCount(0);
+			await expect(page.getByRole("tree", { name: "Wiki pages" }).locator("[data-spots]")).toHaveCount(0);
 			await expect(page.getByRole("link", { name: "Open wiki" })).toBeVisible();
 		},
 	);

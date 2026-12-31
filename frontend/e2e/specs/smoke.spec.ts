@@ -114,7 +114,7 @@ test.describe("smoke", () => {
 			run.pageTitle = leaf.title;
 
 			await page.goto(`/wikify/import/${run.import}/wiki`);
-			await expect(page.getByRole("banner").getByText("In Review", { exact: true })).toBeVisible();
+			await expect(page.locator("header").getByText("In Review", { exact: true })).toBeVisible();
 			const nav = page.getByRole("navigation", { name: "Wiki pages" });
 			await nav.getByText(leaf.title, { exact: true }).click();
 			await expect(page).toHaveURL(new RegExp(`page=${leaf.name}`));
@@ -174,7 +174,7 @@ test.describe("smoke", () => {
 		expect(imp.error).toBeFalsy();
 		expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);
 		expect((await wikiPages(api, run.wikiSpace)).every((row) => row.is_published === 1)).toBe(true);
-		await expect(page.getByRole("banner").getByText("Published", { exact: true })).toBeVisible();
+		await expect(page.locator("header").getByText("Published", { exact: true })).toBeVisible();
 
 		const route = await api.getValue("Wiki Document", run.page, "route");
 		await page.goto(`/${route}`);
