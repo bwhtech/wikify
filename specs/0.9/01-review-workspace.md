@@ -41,8 +41,29 @@ stays plain.
 
 - The `Wiki Document` tree from `wiki.api.wiki_space.get_wiki_tree`, as the 0.8 Wiki
   tab shows it.
-- A dot marks a page with open spots. Amber for `review`, red for `blocks`. Only while
+- A badge shows the number of open spots on a page. Red when one of them blocks
+  publishing, else amber. Its tooltip and the row's accessible name say it in words
+  ("3 open spots, 1 blocking"). A closed group also counts the pages it hides. Only while
   the import is `In Review`.
+- Every group opens and closes with its chevron, and starts open. **Collapse all** and
+  **Expand all** sit next to the filter. A click on a group's row opens its page, and
+  opens the group too. The closed groups are kept while the workspace is on screen.
+- **Filter pages** keeps the pages whose title has the text, the groups above them, and
+  everything inside a group that matches. Case and accents do not matter. Escape clears
+  it. Without a match it says so and offers **Clear filter**.
+- Opening a page or a spot opens the closed groups above its row, clears a filter that
+  hides it, and scrolls the row clear of the tray. A hovered spot marks its row only when
+  the row is already visible, so sweeping the list does not move the tree.
+- The tree follows the WAI-ARIA tree pattern (`tree`, `treeitem`, level, position,
+  expanded, selected). It is one tab stop, on the last focused row, else the open page.
+  Up, Down, Home and End move the focus, Right opens a group or goes into it, Left closes
+  it or goes to its parent, and Enter or Space opens the page.
+- A title takes up to two lines. The first three levels indent by 12 px and deeper ones by
+  6 px, up to 60 px.
+- A wiki without pages shows "This wiki has no pages".
+- `workspace/WikiTree.vue` is the component and `utils/wikiTree.js` its logic. frappe-ui's
+  `Tree` is not used, because Enter only toggles there and a row cannot be marked as the
+  open page.
 - The tree is 220 px wide, under its own 40 px header: the space title, then a
   **Hide tree** icon (tooltip "Hide tree (Ctrl \\)"). When the wiki has one top
   group named after the space, the header stands for it and the group is not listed.
@@ -75,7 +96,8 @@ not drive the wiki: scrolling the PDF never changes the wiki page.
 
 - "Source PDF", the file name as a link that opens the PDF in a new tab.
 - The current page as "12 of 180". Clicking the number turns it into an input. Enter
-  jumps to the page.
+  jumps to the page. A number outside the document keeps the input open, with "Enter a page
+  from 1 to 180" under it. Escape closes it.
 - Previous and next page buttons.
 - A collapse button. When the pane is collapsed, the top of the article shows
   **Show PDF**.
@@ -83,14 +105,31 @@ not drive the wiki: scrolling the PDF never changes the wiki page.
 ### Pages
 
 - Every `Source Page.image` in `page_no` order, in one vertical scroll, 16 px apart.
-- Images use `loading="lazy"`. Before the list renders, the pane reads the first page
-  image's size and gives every page `aspect-ratio: auto <width> / <height>`, so a page
-  holds its space before its image loads and a jump does not shift. A page of another
-  shape takes its real shape once it loads. A 400-page PDF must scroll without loading
-  every image.
-- The current page is the page with the largest visible area. The header updates as
-  the user scrolls.
-- A page with no image shows a gray box with "No image for page N".
+- Each page has its own shape, from `Source Page.image_width` and `image_height`, which the
+  parse stores. A page without them takes the shape of the first page that has them, then
+  its real shape once its image loads.
+- Only the pages in view and one screen above and below them are rendered, so a 400-page
+  PDF loads a handful of images in every browser. While the user drags the scrollbar past
+  many pages, images wait until the scroll slows down.
+- The current page is the page with the largest visible area, and the header updates as the
+  user scrolls. A page that a button, a link or the wiki turned to stays current until the
+  user scrolls away, even when a page under it shows a larger area.
+- A page with no image shows a gray box with "No image for page N". An image that fails to
+  load shows "Could not load page N." and **Try again**.
+- When the list of pages fails to load, the pane shows "Could not load the PDF pages" and
+  **Try again**. "No pages yet." is only for a document without pages.
+
+### Zoom and page text
+
+A small bar floats over the bottom of the pane.
+
+- **Zoom out**, **Zoom in** and **Fit width**. 100% is the width of the pane, and every page
+  has that width. The levels go from 50% to 400%. Zooming keeps the page, or the place in
+  the middle of the view after the user scrolled.
+- **Show page text** puts the text Wikify read from each page in place of its image, to
+  select, copy, or hear in a screen reader. `wikify.api.wiki.get_source_page_text` returns
+  one page as HTML, and the pane asks only for the pages it renders. It checks read access
+  on the page. A page of a hidden project gives the same error as a missing page.
 
 ### Flagged pages
 
@@ -106,7 +145,8 @@ Clicking the badge selects a spot in the tray (section 4): the spot about that e
 page if there is one, else the first open spot that covers the page.
 
 When a spot is previewed or selected, the PDF scrolls to its first page and draws its
-`regions` as outlined boxes, as the 0.8 PDF pane does.
+`regions` as outlined boxes, each with its label ("Table" or "Figure") on it. When a region
+is below the fold, or beside the view of a zoomed page, the PDF scrolls on until it shows.
 
 ### Resize and collapse
 
@@ -303,7 +343,7 @@ after the spot was opened.
 |---|---|---|---|
 | `Processing` | The 0.8 step list and progress bar, centered | Pages appear as `Source Page` rows exist | Hidden |
 | `In Review` | As above | As above | Shown |
-| `Published` | The wiki, no spot dots | Pages, no flags | Hidden |
+| `Published` | The wiki, no spot counts | Pages, no flags | Hidden |
 | `Failed` | The 0.8 red Alert | As above if pages exist | Hidden |
 
 ## 7. Narrow screens (under 1024 px)
@@ -356,6 +396,10 @@ sidebar leaves no room for a split.
 
 - The PDF pane scrolls through all pages. The header page number follows the scroll.
 - A flagged page has the outline and badge. Clicking the badge selects its spot.
+- A 300-page PDF with mixed page sizes renders and loads only the pages near the view, and
+  the page asked for is at the top at each zoom level.
+- The tree has one tab stop, closes and opens groups by keyboard, filters with the parents
+  kept, and reveals the page of an opened spot.
 - Dragging the divider resizes the panes. Collapse and reload keep the PDF collapsed.
 - Hovering a spot shows the highlighted change on the wiki and scrolls the PDF to the
   page. Leaving the tray restores the page.

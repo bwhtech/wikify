@@ -8,6 +8,7 @@ from frappe.utils.file_manager import get_content_hash, save_file
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_random
 
 from wikify import source_pdf
+from wikify.engine import pdf_utils
 from wikify.engine.verify.harness import get_verdict
 
 
@@ -41,6 +42,7 @@ def add_page(
 	page.page_no = page_no
 	page.kind = kind
 	page.baseline_markdown = baseline_markdown
+	page.image_width, page.image_height = pdf_utils.png_size(png_bytes)
 	page.insert(ignore_permissions=True)
 
 	file_doc = save_file(

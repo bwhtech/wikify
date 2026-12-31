@@ -42,6 +42,15 @@ def render_wiki_page(wiki_document: str) -> dict:
 	}
 
 
+@frappe.whitelist(methods=["GET"])
+def get_source_page_text(source_document: str, page_no: int) -> str:
+	"""The text read from one PDF page, as HTML, for people who cannot read its image."""
+	page = store.get_page(source_document, page_no)
+	if not page or not frappe.has_permission("Source Page", "read", doc=page.name):
+		frappe.throw(_("Page {0} not found.").format(page_no), frappe.DoesNotExistError)
+	return render_markdown(page.canonical_markdown or page.baseline_markdown or "")
+
+
 def _assert_space_readable(wiki_space: str) -> None:
 	if not frappe.db.exists("Wiki Space", wiki_space):
 		frappe.throw(_("Wiki Space {0} not found.").format(wiki_space), frappe.DoesNotExistError)

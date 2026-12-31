@@ -10,6 +10,8 @@
   "page_no",
   "kind",
   "image",
+  "image_width",
+  "image_height",
   "scores_section",
   "verdict",
   "composite",
@@ -69,6 +71,21 @@
    "fieldname": "image",
    "fieldtype": "Attach Image",
    "label": "Image",
+   "read_only": 1
+  },
+  {
+   "description": "Pixels. The PDF pane needs the shape of every page before it loads the images.",
+   "fieldname": "image_width",
+   "fieldtype": "Int",
+   "label": "Image Width",
+   "non_negative": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "image_height",
+   "fieldtype": "Int",
+   "label": "Image Height",
+   "non_negative": 1,
    "read_only": 1
   },
   {
@@ -259,7 +276,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-28 08:00:00.000000",
+ "modified": "2026-12-29 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Source Page",
