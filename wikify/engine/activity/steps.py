@@ -146,6 +146,19 @@ def assistant_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	]
 
 
+def edit_steps(run: Run, ctx: Context, state: str) -> list[dict]:
+	return [
+		{
+			"id": f"{run.id}-{entry['idx_seq']}",
+			"icon": "edit",
+			"title": entry["message"],
+			"status": "done",
+			"start": entry["creation"],
+		}
+		for entry in run.entries
+	]
+
+
 def publish_steps(run: Run, ctx: Context, state: str) -> list[dict]:
 	meta = run.entries[0]["meta"]
 	pages = meta.get("pages")
@@ -258,6 +271,7 @@ KINDS = {
 	"fix_all": fix_all_steps,
 	"review": review_steps,
 	"assistant": assistant_steps,
+	"edit": edit_steps,
 	"publish": publish_steps,
 	"legacy": legacy_steps,
 }

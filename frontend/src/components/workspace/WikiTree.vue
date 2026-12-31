@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, watch } from "vue";
 import { Button, TextInput } from "frappe-ui";
+import { useTreeDrag } from "@/composables/useTreeDrag";
 import { plural } from "@/utils/plural";
 import {
 	countSpots,
@@ -25,8 +26,13 @@ const props = defineProps({
 	captions: { type: Object, default: () => ({}) },
 	// Height of the tray that can cover the end of the list, in pixels.
 	bottomSpace: { type: Number, default: 0 },
+	// Whether rows can be dragged, and moved with Alt and an arrow key.
+	movable: { type: Boolean, default: false },
+	// Whether a dragged page may go to the place of a move.
+	canDrop: { type: Function, default: () => true },
 });
-const emit = defineEmits(["select"]);
+// "move" has a move of utils/treeMoves.js, "step" a page name and -1 or 1.
+const emit = defineEmits(["select", "move", "step"]);
 const filter = defineModel("filter", { type: String, default: "" });
 // Names of the closed groups, kept by the parent so they outlive a hidden tree.
 const closed = defineModel("closed", { type: Set, default: () => new Set() });
@@ -81,6 +87,12 @@ const tabStop = computed(() => {
 function onRowKeydown(event, row) {
 	// Keys pressed in a control inside the row are its own.
 	if (event.target !== event.currentTarget) return;
+	const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+	if (step && event.altKey && canMove.value) {
+		event.preventDefault();
+		emit("step", row.name, step);
+		return;
+	}
 	if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
 	if (event.key === "Enter" || event.key === " ") {
 		event.preventDefault();
@@ -177,7 +189,22 @@ const shownRows = computed(() =>
 	})
 );
 
-defineExpose({ reveal });
+// A filter hides the pages between two rows, so a place in it says too little.
+const canMove = computed(() => props.movable && !filtering.value);
+const ghost = ref(null);
+const { dragged, target, onPointerDown } = useTreeDrag({
+	list,
+	ghost,
+	rows,
+	canDrag: () => canMove.value,
+	canDrop: (move) => props.canDrop(move),
+	openGroup: (name) => setClosed(name, false),
+	onDrop: (move) => emit("move", move),
+});
+const CHEVRON = 24;
+const titleStart = (level) => rowIndent(level) + (groups.value.length ? 2 : 8);
+
+defineExpose({ reveal, focusRow });
 </script>
 
 <template>
@@ -257,15 +284,25 @@ defineExpose({ reveal });
 					:aria-label="row.spots ? `${row.title}, ${row.spots.text}` : row.title"
 					:aria-describedby="captions[row.name] ? `tree-tags-${row.name}` : undefined"
 					:tabindex="row.name === tabStop ? 0 : -1"
-					class="group/row flex min-h-[44px] cursor-pointer touch-manipulation select-none items-center gap-1 rounded-4 py-1.5 pr-2 text-sm transition-colors lg:min-h-0"
-					:class="
+					:aria-keyshortcuts="canMove ? 'Alt+ArrowUp Alt+ArrowDown' : undefined"
+					class="group/row relative flex min-h-[44px] cursor-pointer touch-manipulation select-none items-center gap-1 rounded-4 py-1.5 pr-2 text-sm transition-colors lg:min-h-0"
+					:class="[
 						row.name === current
 							? 'bg-surface-gray-3 text-ink-gray-9'
-							: 'text-ink-gray-7 active:bg-surface-gray-3 [@media(hover:hover)]:hover:bg-surface-gray-2'
-					"
-					:style="{ paddingLeft: `${rowIndent(row.level) + (groups.length ? 2 : 8)}px` }"
+							: 'text-ink-gray-7 active:bg-surface-gray-3',
+						dragged
+							? '!cursor-grabbing'
+							: row.name !== current &&
+							  '[@media(hover:hover)]:hover:bg-surface-gray-2',
+						dragged?.name === row.name && 'opacity-40',
+						target?.edge === 'inside' &&
+							target.row === row.name &&
+							'ring-2 ring-inset ring-outline-blue-4',
+					]"
+					:style="{ paddingLeft: `${titleStart(row.level)}px` }"
 					@click="open(row)"
-					@focus="focused = row.name"
+					@focusin="focused = row.name"
+					@pointerdown="onPointerDown($event, row)"
 					@keydown="onRowKeydown($event, row)"
 				>
 					<slot name="row-start" :row="row" />
@@ -313,9 +350,33 @@ defineExpose({ reveal });
 						:title="row.spots.text"
 						>{{ row.spots.count }}</span
 					>
-					<slot name="row-end" :row="row" />
+					<slot
+						v-if="!dragged"
+						name="row-end"
+						:row="row"
+						:focusable="row.name === tabStop"
+					/>
+					<span
+						v-if="target?.row === row.name && target.edge !== 'inside'"
+						class="pointer-events-none absolute right-0 h-0.5 rounded-full bg-surface-blue-5"
+						:class="target.edge === 'after' ? '-bottom-0.5' : '-top-0.5'"
+						:style="{
+							left: `${titleStart(target.level) + (groups.length ? CHEVRON : 0)}px`,
+						}"
+						aria-hidden="true"
+					/>
 				</div>
 			</div>
+			<Teleport to="body">
+				<div
+					v-if="dragged"
+					ref="ghost"
+					class="pointer-events-none fixed left-0 top-0 z-50 max-w-[220px] truncate rounded-4 border border-outline-gray-2 bg-surface-base px-2 py-1 text-sm text-ink-gray-8 shadow-lg"
+					aria-hidden="true"
+				>
+					{{ dragged.title }}
+				</div>
+			</Teleport>
 		</template>
 	</div>
 </template>

@@ -55,6 +55,7 @@ as it was, for the raw log.
 | `review.fix_all`, `review.fix_all_done`, `review.error` | Fix all job | `spots`, `fixed`, `issue_id`, `error` |
 | `publish` | publish API | `pages` |
 | `assistant` | assistant write tools | `wiki_document` |
+| `wiki.edit` | page edits API, for a change made by hand | `wiki_document` |
 
 The engine stays free of DocType logging: `rebuild_and_classify` and `remediate_pdf` take
 an `event_cb(event, meta)` that the job turns into log lines.
@@ -78,11 +79,12 @@ and its project, then folds the entries on the server.
 
 - **Runs**, oldest first. Entries with a `run` id group by it. Entries without one group
   by kind while the kind stays the same: review actions make one "Reviewed spots" run,
-  assistant edits make one "Assistant edit" run, and each publish is a run.
+  assistant edits make one "Assistant edit" run, changes by hand make one "Edited the
+  wiki" run per person, and each publish is a run.
   `import.error` without a run (the stalled-job check) joins the latest import run.
 - **Run titles:** "Imported the PDF" ("Imported the PDF again" after the first),
   "Sorted sections again", "Built the wiki again", "Ran Auto-fix", "Reviewed spots",
-  "Assistant edit", "Published the wiki". `by` is "You" for the session user, otherwise
+  "Assistant edit", "Edited the wiki", "Published the wiki". `by` is "You" for the session user, otherwise
   the full name.
 - **Step status:** `done`, `warn`, `error`, `running`, `pending`. In a running import,
   the active step is `running` with `progress`, and the later steps are `pending`.

@@ -386,6 +386,108 @@ test.describe("review", () => {
 		},
 	);
 
+	test(
+		"R-15 a page is renamed, moved by keyboard, menu and drag, and a refused move puts the tree back",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const all = await wikiPages(api, run.wikiSpace);
+			const target = (await leafPages(api)).findLast((leaf) =>
+				all.some((group) => group.name === leaf.parent_wiki_document),
+			);
+			const title = `Renamed ${Date.now()}`;
+			const route = () => api.getValue("Wiki Document", target.name, "route");
+			const address = await route();
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tree = page.getByRole("tree", { name: "Wiki pages" });
+			const row = tree.locator(`[data-page="${target.name}"]`);
+			const parent = () => api.getValue("Wiki Document", target.name, "parent_wiki_document");
+			const menu = async (item: string) => {
+				await row.hover();
+				await row.getByRole("button", { name: /^Actions for/ }).click();
+				await page.getByRole("menuitem", { name: item }).click();
+			};
+
+			await menu("Rename");
+			const dialog = page.getByRole("dialog");
+			await dialog.getByLabel("Title").fill(title);
+			await dialog.getByRole("button", { name: "Rename" }).click();
+			await expect(row).toContainText(title);
+			expect(await route()).toBe(address);
+
+			await menu("Move to…");
+			await dialog.getByRole("combobox").click();
+			await page.getByRole("option", { name: "Top level" }).click();
+			await dialog.getByRole("button", { name: "Move", exact: true }).click();
+			await expect(row).toHaveAttribute("aria-level", "1");
+			await expect.poll(parent).not.toBe(target.parent_wiki_document);
+
+			const place = Number(await row.getAttribute("aria-posinset"));
+			await row.focus();
+			await page.keyboard.press("Alt+ArrowUp");
+			await expect(row).toHaveAttribute("aria-posinset", String(place - 1));
+			await expect(row).toBeFocused();
+
+			const group = tree.locator(`[data-page="${target.parent_wiki_document}"]`);
+			await row.hover();
+			await page.mouse.down();
+			await group.hover();
+			await page.mouse.up();
+			await expect.poll(parent).toBe(target.parent_wiki_document);
+			await expect(row).toHaveAttribute("aria-level", "2");
+
+			await page.route("**/wikify.api.page_edits.move", (route) =>
+				route.fulfill({
+					status: 417,
+					json: { errors: [{ type: "ValidationError", message: "Refused for the test" }] },
+				}),
+			);
+			const before = await row.getAttribute("aria-posinset");
+			await row.focus();
+			await page.keyboard.press("Alt+ArrowUp");
+			await expect(page.getByText("Refused for the test")).toBeVisible();
+			await expect(row).toHaveAttribute("aria-posinset", before);
+
+			await page.goto(`/wikify/import/${run.import}/activity`);
+			const edits = page.getByRole("region", { name: "Edited the wiki" }).last();
+			await expect(edits.getByText(`Renamed '${target.title}' to '${title}'`)).toBeVisible();
+		},
+	);
+
+	test(
+		"R-16 page text is edited in place, unsaved text is not lost silently, and a newer version is not overwritten",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const [target, other] = await leafPages(api);
+			const content = () => api.getValue("Wiki Document", target.name, "content");
+			await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}`);
+			await page.getByRole("button", { name: "Edit text" }).click();
+			const box = page.getByLabel(`Markdown of ${target.title}`);
+			const save = page.getByRole("button", { name: "Save", exact: true });
+			await expect(box).toBeFocused();
+			await expect(save).toBeDisabled();
+
+			await box.fill("First version by hand");
+			await page.locator(`[data-page="${other.name}"]`).click();
+			const question = page.getByRole("dialog", { name: "Discard your changes?" });
+			await question.getByRole("button", { name: "Keep editing" }).click();
+			await expect(box).toHaveValue("First version by hand");
+			await box.press("Control+s");
+			await expect(page.locator(".wiki-page-body")).toHaveText("First version by hand");
+			expect(await content()).toBe("First version by hand");
+
+			await page.getByRole("button", { name: "Edit text" }).click();
+			await box.fill("Mine");
+			await api.setValue("Wiki Document", target.name, { content: "Theirs" });
+			await save.click();
+			await expect(page.getByText("This page changed while you were editing")).toBeVisible();
+			expect(await content()).toBe("Theirs");
+			await expect(box).toHaveValue("Mine");
+			await page.getByRole("button", { name: "Keep my text" }).click();
+			await save.click();
+			await expect.poll(content).toBe("Mine");
+		},
+	);
+
 	test.describe("narrow", () => {
 		test.use({ viewport: { width: 390, height: 844 } });
 

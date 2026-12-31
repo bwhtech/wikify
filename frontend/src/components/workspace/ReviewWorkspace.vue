@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { useRoute, useRouter } from "vue-router";
+import { NavigationFailureType, isNavigationFailure, useRoute, useRouter } from "vue-router";
 import PdfPane from "@/components/PdfPane.vue";
 import ProcessingState from "@/components/workspace/ProcessingState.vue";
 import ReviewTray from "@/components/workspace/ReviewTray.vue";
@@ -88,18 +88,30 @@ function hoverSpot(id) {
 	pageBeforeHover = null;
 }
 
-function selectSpot(id) {
+let isLeaving = false;
+async function selectSpot(id) {
 	clearTimeout(hoverTimer);
+	const pageToKeep = pageBeforeHover;
 	pageBeforeHover = null;
 	peekPage.value = null;
 	chosenFix.value = "";
 	const issue = issues.value.find((found) => found.id === id);
-	if (issue?.first_page) showPdfPage(issue.first_page);
 	const page = issue?.target.wiki_document || route.query.page;
-	router.replace({ query: { ...route.query, spot: id, page, pdf: undefined } });
+	const query = { ...route.query, spot: id, page, pdf: undefined };
+	isLeaving = true;
+	const failure = await router.replace({ query });
+	isLeaving = false;
+	const stopped = isNavigationFailure(failure, NavigationFailureType.aborted);
+	const pdfTarget = stopped ? pageToKeep : issue?.first_page;
+	if (pdfTarget) showPdfPage(pdfTarget);
+	// Unsaved text can keep the user on a page after its spot was settled.
+	if (stopped && spotId.value && !issues.value.some((found) => found.id === spotId.value))
+		clearSpot();
 }
 
 function clearSpot() {
+	// `selectSpot` clears the spot itself when the user stays.
+	if (isLeaving) return;
 	const query = { ...route.query };
 	delete query.spot;
 	router.replace({ query });
@@ -112,13 +124,19 @@ function clearSpot() {
 // still has to turn to them, until the user touches it.
 let followsWiki = false;
 let loadedSpot = null;
+// A spot in the URL beside another page: the user went on to that page and left the spot open.
+let openSpot = route.query.page ? spotId.value : null;
+watch(spotId, () => (openSpot = null));
 
 async function onSpotLoaded(issue) {
 	const page = issue.target.wiki_document;
-	if (page && route.query.page !== page) router.replace({ query: { ...route.query, page } });
+	const isAway = Boolean(page) && route.query.page !== page;
+	const stays = isAway && Boolean(route.query.page || isNarrow.value) && issue.id === openSpot;
 	const turns = !route.query.pdf || (followsWiki && issue.id !== loadedSpot);
-	loadedSpot = issue.id;
+	loadedSpot = openSpot = issue.id;
 	regions.value = (issue.regions || []).map((region) => ({ ...region, page: issue.pages[0] }));
+	if (stays) return;
+	if (isAway && (await router.replace({ query: { ...route.query, page } }))) return;
 	if (!issue.first_page || !turns) return;
 	await nextTick();
 	showPdfPage(issue.first_page);
@@ -200,6 +218,8 @@ function showPdfPage(pageNo) {
 
 const workspace = ref(null);
 const wikiPane = ref(null);
+// The browser does not scroll the text cursor out from behind the tray.
+const hidesTray = computed(() => Boolean(wikiPane.value?.isEditing));
 const stage = ref(null);
 const trayBox = ref(null);
 const trayDrag = useDragOffset(trayBox, stage, "wikify.workspace.tray");
@@ -218,7 +238,12 @@ onBeforeUnmount(() => {
 	clearTimeout(hoverTimer);
 });
 
-defineExpose({ reload: () => wikiPane.value?.reload() });
+defineExpose({
+	reload: () => wikiPane.value?.reload(),
+	isEditing: computed(() => Boolean(wikiPane.value?.isEditing)),
+	// Resolves to false when the user stays with text that is not saved.
+	leaveEditor: async () => (await wikiPane.value?.leaveEditor()) ?? true,
+});
 </script>
 
 <template>
@@ -249,11 +274,14 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:preview="preview"
 				:peek="peekPage"
 				:bottom-space="trayHeight ? trayHeight + 48 : 0"
+				:editable="inReview && review.data?.read_only === false"
 				@show-pdf="openPdf"
 				@source-page="onSourcePage"
+				@changed="emit('changed')"
 			/>
 			<div
 				v-if="showTray"
+				v-show="!hidesTray"
 				class="pointer-events-none absolute inset-x-0 bottom-6 flex justify-center px-4"
 			>
 				<div

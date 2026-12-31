@@ -658,6 +658,15 @@ def set_wiki_content(wiki_document: str, content: str) -> str:
 	return doc.content
 
 
+def set_wiki_title(wiki_document: str, title: str) -> tuple[str, str]:
+	"""Rename the page and return its old title and the new one as stored. Its route stays, so
+	links to it keep working."""
+	doc = frappe.get_doc("Wiki Document", wiki_document)
+	old, doc.title = doc.title, title
+	doc.save(ignore_permissions=True)
+	return old, doc.title
+
+
 def get_review_decisions(source_document: str) -> list[dict]:
 	return frappe.get_all(
 		"Wikify Review Decision",

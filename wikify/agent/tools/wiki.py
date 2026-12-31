@@ -455,9 +455,7 @@ def _rename_wiki_page(tool_args: dict) -> str:
 		imp, title = _new_title(tool_args)
 	except Refused as error:
 		return str(error)
-	doc = frappe.get_doc("Wiki Document", name)
-	old, doc.title = doc.title, title
-	doc.save(ignore_permissions=True)
+	old, title = store.set_wiki_title(name, title)
 	record(imp, f"Renamed '{old}' to '{title}'", name)
 	return _("Renamed '{0}' to '{1}'.").format(old, title) + links_to([name])
 
@@ -495,12 +493,8 @@ def _new_place(tool_args: dict) -> tuple:
 		raise Refused(_("The new parent must be a group page."))
 	if parent == name or parent in get_descendants_of("Wiki Document", name, ignore_permissions=True):
 		raise Refused(_("A page cannot move under itself."))
-	siblings = frappe.get_all(
-		"Wiki Document",
-		filters={"parent_wiki_document": parent, "name": ["!=", name]},
-		order_by="sort_order asc, lft asc",
-		pluck="name",
-	)
+	wiki_api.check_overviews_stay([name], parent)
+	siblings = wiki_api.other_pages_in(parent, [name])
 	index = tool_args.get("index")
 	try:
 		index = len(siblings) if index is None else max(0, min(int(index), len(siblings)))

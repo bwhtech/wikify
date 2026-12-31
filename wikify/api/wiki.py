@@ -66,7 +66,17 @@ def get_wiki_tree(wiki_space: str) -> dict:
 	_assert_space_readable(wiki_space)
 	root_group = frappe.db.get_value("Wiki Space", wiki_space, "root_group")
 	pages = root_group and get_descendants_of("Wiki Document", root_group, ignore_permissions=True)
-	return {"root_group": root_group, "children": _build_wiki_tree_for_api(pages) if pages else []}
+	return {
+		"root_group": root_group,
+		# In a space that several documents share, the group that holds this document's pages.
+		"document_group": frappe.db.get_value(
+			"Source Document",
+			{"wiki_space": wiki_space, "wiki_root_group": ["not in", [root_group, ""]]},
+			"wiki_root_group",
+		),
+		"group_texts": list(group_texts(pages or [])),
+		"children": _build_wiki_tree_for_api(pages) if pages else [],
+	}
 
 
 @frappe.whitelist(methods=["GET"])
@@ -183,7 +193,7 @@ def _as_list(value: list[str] | str | None) -> list[str]:
 	return list(value)
 
 
-def _editable_imports(names: list[str]) -> dict:
+def editable_imports(names: list[str]) -> dict:
 	"""The In Review Wikify Import that owns each page. Raises unless the user may change them all."""
 	if len(names) > MAX_BULK_PAGES:
 		frappe.throw(
@@ -255,7 +265,7 @@ def _log_bulk_edit(
 	log(imp.name, "info", "review", summary, meta=meta, event="bulk_edit", commit=False)
 
 
-def _named(titles: list[str]) -> str:
+def named(titles: list[str]) -> str:
 	shown = titles[:SHOWN_TITLES]
 	if len(titles) > SHOWN_TITLES:
 		shown = [*shown, _("{0} more").format(len(titles) - SHOWN_TITLES)]
@@ -290,7 +300,7 @@ def bulk_find_replace(
 
 	case_flag = bool(frappe.utils.cint(case_sensitive))
 	preview_only = bool(frappe.utils.cint(dry_run))
-	imports_by_page = _editable_imports(names)
+	imports_by_page = editable_imports(names)
 	docs = {
 		row.name: row
 		for row in frappe.get_all(
@@ -358,16 +368,51 @@ def move_draft_pages(names: list[str], new_parent: str, siblings: list[str]) -> 
 	_sync_main_revision_for_space(space)
 
 
+def other_pages_in(parent: str, without: list[str]) -> list[str]:
+	return frappe.get_all(
+		"Wiki Document",
+		filters={"parent_wiki_document": parent, "name": ["not in", without]},
+		order_by="sort_order asc, lft asc",
+		pluck="name",
+	)
+
+
+def group_texts(names: list[str]) -> dict[str, str]:
+	"""The Overview pages among `names` that hold a group's own text, each with that group. Such a
+	page is found by its place in the group, so it cannot leave."""
+	section_of = categories.sections_for_wiki_documents(names)
+	group_of = dict(
+		frappe.get_all(
+			"Source Section",
+			filters={"name": ["in", list(section_of.values()) or [""]]},
+			fields=["name", "wiki_document"],
+			as_list=True,
+		)
+	)
+	return {name: group_of[section] for name, section in section_of.items() if group_of[section] != name}
+
+
+def check_overviews_stay(names: list[str], new_parent: str) -> None:
+	for name, group in group_texts(names).items():
+		if group != new_parent:
+			frappe.throw(
+				_("'{0}' holds the text of the group '{1}', so it can only move inside that group.").format(
+					*(frappe.db.get_value("Wiki Document", page, "title") for page in (name, group))
+				)
+			)
+
+
 def check_move(names: list[str], new_parent: str):
 	"""The import whose pages move. Raises when a page cannot go under `new_parent`."""
-	imports = _editable_imports(names)
-	parent_imp = _editable_imports([new_parent])[new_parent]
+	imports = editable_imports(names)
+	parent_imp = editable_imports([new_parent])[new_parent]
 	if not frappe.db.get_value("Wiki Document", new_parent, "is_group"):
 		frappe.throw(_("The destination must be a group page."))
 	if any(imp.name != parent_imp.name for imp in imports.values()):
 		frappe.throw(_("All selected pages must belong to the same wiki."))
 	if {new_parent, *get_ancestors_of("Wiki Document", new_parent)} & set(names):
 		frappe.throw(_("A page cannot move under itself."))
+	check_overviews_stay(names, new_parent)
 	return parent_imp
 
 
@@ -379,12 +424,7 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 		return {"moved": 0, "titles": []}
 	parent_imp = check_move(names, new_parent)
 
-	siblings = frappe.get_all(
-		"Wiki Document",
-		filters={"parent_wiki_document": new_parent, "name": ["not in", names]},
-		order_by="sort_order asc, lft asc",
-		pluck="name",
-	)
+	siblings = other_pages_in(new_parent, names)
 	title_of = dict(
 		frappe.get_all(
 			"Wiki Document",
@@ -395,7 +435,7 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 	)
 	titles = [title_of[name] for name in names]
 	place = "to the top level" if is_top_level(new_parent) else f"under '{title_of[new_parent]}'"
-	summary = f"Moved {_named(titles)} {place}"
+	summary = f"Moved {named(titles)} {place}"
 	move_draft_pages(names, new_parent, [*siblings, *names])
 	_record_bulk_decision(parent_imp, summary)
 	_log_bulk_edit(parent_imp, summary, titles=titles)
@@ -404,7 +444,7 @@ def bulk_move_pages(wiki_documents: list[str] | str, new_parent: str) -> dict:
 
 def check_delete(names: list[str]) -> tuple[dict, list]:
 	"""The import of each page, and the pages with the deepest first. Raises when one cannot go."""
-	imports_by_page = _editable_imports(names)
+	imports_by_page = editable_imports(names)
 	if any(is_top_level(name) for name in names):
 		frappe.throw(_("The wiki's top level cannot be deleted."))
 	selected_set = set(names)
@@ -457,7 +497,7 @@ def bulk_delete_pages(wiki_documents: list[str] | str) -> dict:
 		)
 		frappe.delete_doc("Wiki Document", row.name, ignore_permissions=True)
 	for import_name, titles in titles_by_import.items():
-		summary = f"Deleted {_named(titles)}"
+		summary = f"Deleted {named(titles)}"
 		_record_bulk_decision(imports[import_name], summary)
 		_log_bulk_edit(imports[import_name], summary, titles=titles)
 	flush_pending_revision_syncs()
