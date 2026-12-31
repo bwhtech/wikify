@@ -48,9 +48,9 @@ const tabs = [
 	{ label: "Pages", value: "wiki" },
 ];
 const isTab = (value) => tabs.some((tab) => tab.value === value);
-// The route picks the tab, so a tab with unsaved text can stop the switch. A link without a tab
-// passes "" rather than undefined, so the prop default never applies. Replace keeps tab switches
-// out of history. Each tab's query (spot, page) is its own.
+// The route picks the tab. A link without a tab passes "" rather than undefined, so the prop
+// default never applies. Replace keeps tab switches out of history. Each tab's query (spot, page)
+// is its own.
 const activeTab = computed({
 	get: () => (isTab(props.tab) ? props.tab : "overview"),
 	set: (tab) =>
@@ -85,8 +85,7 @@ watch(
 	},
 	{ immediate: true }
 );
-async function confirmDelete() {
-	if (wikiTab.value && !(await wikiTab.value.leaveEditor())) return;
+function confirmDelete() {
 	const project = imp.doc?.project;
 	confirmDeleteDocument({
 		title: imp.doc?.import_title || props.name,
@@ -155,7 +154,6 @@ const publishSummary = useCall({
 });
 const showPublish = ref(false);
 async function askToPublish() {
-	if (wikiTab.value && !(await wikiTab.value.leaveEditor())) return;
 	await publishSummary.reload();
 	if (publishSummary.error) {
 		toast.error(
@@ -328,7 +326,7 @@ onUnmounted(() => {
 						v-if="
 							status === 'In Review' && canWrite && review.data?.read_only === false
 						"
-						:variant="wikiTab?.isEditing ? 'subtle' : 'solid'"
+						variant="solid"
 						label="Publish"
 						:loading="publishSummary.loading"
 						@click="askToPublish"

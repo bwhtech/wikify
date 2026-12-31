@@ -74,7 +74,6 @@ def get_wiki_tree(wiki_space: str) -> dict:
 			{"wiki_space": wiki_space, "wiki_root_group": ["not in", [root_group, ""]]},
 			"wiki_root_group",
 		),
-		"group_texts": list(group_texts(pages or [])),
 		"children": _build_wiki_tree_for_api(pages) if pages else [],
 	}
 

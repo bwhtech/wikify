@@ -4,13 +4,9 @@ import { useRoute, useRouter } from "vue-router";
 import { Badge, Button, Skeleton, call, toast, useCall, useKeyboardShortcut } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
-import { useWikiEdits } from "@/composables/useWikiEdits";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { useCurrentView } from "@/data/currentView";
-import { hasDraft } from "@/data/pageDraft";
 import ShortcutTooltip from "@/components/ShortcutTooltip.vue";
-import PageEditor from "@/components/workspace/PageEditor.vue";
-import PageMenu from "@/components/workspace/PageMenu.vue";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
 import PageSkeleton from "@/components/workspace/PageSkeleton.vue";
 import WikiTree from "@/components/workspace/WikiTree.vue";
@@ -36,11 +32,8 @@ const props = defineProps({
 	preview: { type: Object, default: null },
 	// A page shown for a moment, such as the page of a hovered spot, without leaving the selected one.
 	peek: { type: String, default: null },
-	// Whether the user may rename, move and edit pages here.
-	editable: { type: Boolean, default: false },
 });
-// "changed" asks the parent to reload the review and this pane.
-const emit = defineEmits(["show-pdf", "source-page", "changed"]);
+const emit = defineEmits(["show-pdf", "source-page"]);
 const route = useRoute();
 const router = useRouter();
 const isNarrow = useIsNarrow();
@@ -143,14 +136,7 @@ const spaceRoot = computed(() => {
 	return top.length === 1 && top[0].name === tree.data.document_group ? top[0] : null;
 });
 const treeTitle = computed(() => spaceRoot.value?.title || props.title || "Pages");
-const savedNodes = computed(() => spaceRoot.value?.children || tree.data?.children || []);
-const edits = useWikiEdits({
-	saved: savedNodes,
-	top: computed(() => spaceRoot.value?.name || tree.data?.root_group),
-	fixed: computed(() => tree.data?.group_texts || []),
-	onChanged: () => emit("changed"),
-});
-const { nodes: topNodes, announcement } = edits;
+const topNodes = computed(() => spaceRoot.value?.children || tree.data?.children || []);
 const nodes = computed(() => allNodes(topNodes.value));
 
 const TREE_KEY = "wikify.workspace.tree";
@@ -230,32 +216,6 @@ async function load(name) {
 	}
 }
 
-const editing = ref(hasDraft(route.query.page) ? route.query.page : null);
-const editor = ref(null);
-const editButton = ref(null);
-watch(selected, (name) => {
-	if (editing.value !== name) editing.value = null;
-});
-
-async function edit(name) {
-	if (route.query.page !== name)
-		await router.replace({ query: { ...route.query, page: name, pdf: undefined } });
-	// The question about unsaved text can keep the user on the page they were editing.
-	if (route.query.page === name) editing.value = name;
-}
-
-async function closeEditor() {
-	editing.value = null;
-	await nextTick();
-	editButton.value?.$el.focus({ preventScroll: true });
-}
-
-let loading = null;
-async function onSaved() {
-	emit("changed");
-	await loading;
-}
-
 // An assistant change can rename, move or rewrite the page on screen, so both reload.
 defineExpose({
 	reload() {
@@ -263,15 +223,8 @@ defineExpose({
 		rendered.clear();
 		tree.reload();
 		spaceTags.reload();
-		loading = load(current.value);
-		editor.value?.check();
+		load(current.value);
 	},
-	async leaveEditor() {
-		if (editor.value && !(await editor.value.mayLeave())) return false;
-		editing.value = null;
-		return true;
-	},
-	isEditing: computed(() => Boolean(editing.value)),
 });
 
 let sourced = null;
@@ -282,19 +235,6 @@ watch(loaded, (shown) => {
 });
 
 const wikiTree = ref(null);
-// Moving a row in the page takes the focus off it, and a closing menu or dialog sets it later.
-function focusRow(name) {
-	requestAnimationFrame(() => wikiTree.value?.focusRow(name));
-}
-async function step(name, by) {
-	const sent = edits.step(name, by);
-	focusRow(name);
-	if (!(await sent)) focusRow(name);
-}
-async function backToRow(name) {
-	await wikiTree.value?.reveal(name);
-	focusRow(name);
-}
 const treeFilter = ref("");
 const closedGroups = ref(new Set());
 // A spot can open on the page that is already open, after the user closed its group.
@@ -370,10 +310,6 @@ watch(
 // The top row of the article holds Show PDF while the PDF is closed, and on a narrow screen
 // also the way back to the page list.
 const articleBar = computed(() => (isNarrow.value ? Boolean(selected.value) : !props.pdfOpen));
-
-const nodeOf = (name) => nodes.value.find((node) => node.name === name);
-const editedTitle = computed(() => nodeOf(editing.value)?.title || loaded.value?.title);
-const isPage = computed(() => nodeOf(current.value)?.is_group === 0);
 
 const pageRange = computed(() => {
 	const { page_start: start, page_end: end } = currentLoaded.value || {};
@@ -573,28 +509,8 @@ function readTreeOpen() {
 					:issues="issues"
 					:captions="tagCaptions"
 					:bottom-space="bottomSpace"
-					:movable="editable"
-					:can-drop="edits.canDrop"
 					@select="select"
-					@move="edits.moveTo"
-					@step="step"
-				>
-					<template v-if="editable" #row-end="{ row, focusable }">
-						<PageMenu
-							:row="row"
-							:focusable="focusable"
-							:current="row.name === (peek || selected)"
-							:can-move-up="!treeFilter.trim() && edits.canStep(row.name, -1)"
-							:can-move-down="!treeFilter.trim() && edits.canStep(row.name, 1)"
-							:can-move-to="edits.destinations(row.name).length > 0"
-							@edit="edit(row.name)"
-							@rename="edits.askNewTitle(row, backToRow)"
-							@step="step(row.name, $event)"
-							@move-to="edits.askWhereTo(row, backToRow)"
-						/>
-					</template>
-				</WikiTree>
-				<p class="sr-only" role="status">{{ announcement }}</p>
+				/>
 			</nav>
 			<div
 				v-else-if="!isNarrow"
@@ -623,21 +539,8 @@ function readTreeOpen() {
 						: '[&_.wikify-change]:scroll-mt-10'
 				"
 			>
-				<PageEditor
-					v-if="editing"
-					:key="editing"
-					ref="editor"
-					:page="editing"
-					:title="editedTitle"
-					:show-pdf-button="isNarrow ? hasPdf : !pdfOpen"
-					:bottom-space="bottomSpace"
-					:on-saved="onSaved"
-					@close="closeEditor"
-					@show-pdf="emit('show-pdf')"
-				/>
 				<div
 					v-if="articleBar"
-					v-show="!editing"
 					class="sticky top-0 z-10 flex h-10 items-center bg-surface-base px-3 touch:h-12"
 				>
 					<Button
@@ -660,7 +563,6 @@ function readTreeOpen() {
 					/>
 				</div>
 				<div
-					v-show="!editing"
 					class="mx-auto max-w-3xl space-y-5 px-4 pb-16 sm:px-6"
 					:class="articleBar ? 'pt-2' : 'pt-4 sm:pt-6'"
 					:style="bottomSpace ? { paddingBottom: `${bottomSpace}px` } : undefined"
@@ -696,18 +598,7 @@ function readTreeOpen() {
 							>
 								<span v-if="pageRange">{{ pageRange }}</span>
 								<Button
-									v-if="editable && isPage"
-									ref="editButton"
-									class="ml-auto touch:h-10"
-									variant="ghost"
-									size="sm"
-									icon-left="lucide-pencil"
-									label="Edit text"
-									@click="edit(currentLoaded.name)"
-								/>
-								<Button
-									:class="{ 'ml-auto': !(editable && isPage) }"
-									class="touch:size-10"
+									class="ml-auto touch:size-10"
 									variant="ghost"
 									size="sm"
 									icon="lucide-arrow-up-right"
