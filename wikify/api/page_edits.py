@@ -1,4 +1,4 @@
-"""Changes a person makes to a draft wiki by hand: rename, move and edit one page. No AI runs."""
+"""Changes a person makes to a draft wiki by hand: rename and move one page. No AI runs."""
 
 from __future__ import annotations
 
@@ -18,41 +18,6 @@ from wikify.api.wiki import (
 	other_pages_in,
 )
 from wikify.engine import store
-from wikify.engine.review.rules import fingerprint as fingerprint_of
-
-
-@frappe.whitelist(methods=["GET"])
-def get_source(wiki_document: str) -> dict:
-	"""The Markdown of a page, and the fingerprint that `save` needs to notice a change."""
-	_assert_page_visible(wiki_document)
-	content = frappe.db.get_value("Wiki Document", wiki_document, "content") or ""
-	return {"content": content, "fingerprint": fingerprint_of(content)}
-
-
-@frappe.whitelist(methods=["POST"])
-def save(wiki_document: str, content: str, fingerprint: str) -> dict:
-	"""Replace the Markdown of a draft page. Refuses when the page no longer matches `fingerprint`."""
-	from wiki.api.wiki_space import lock_wiki_space
-
-	imp = _page_to_edit(wiki_document)
-	if not content.strip():
-		frappe.throw(_("A page needs some text."))
-	lock_wiki_space(imp.wiki_space)
-	page = frappe.db.get_value(
-		"Wiki Document", wiki_document, ["title", "content", "is_group"], as_dict=True, for_update=True
-	)
-	if page.is_group:
-		frappe.throw(_("A group has no text of its own. Edit a page in it."))
-	before = page.content or ""
-	if fingerprint_of(before) != fingerprint:
-		frappe.throw(
-			_("This page changed after you opened it. Nothing was saved."), frappe.TimestampMismatchError
-		)
-	if content == before:
-		return {"changed": False}
-	after = store.set_wiki_content(wiki_document, content)
-	_record_edit(imp, f"Edited '{_short(page.title)}'", wiki_document, before, after)
-	return {"changed": True}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -109,11 +74,8 @@ def _assert_page_visible(wiki_document: str) -> None:
 		frappe.throw(_("Wiki page {0} not found.").format(wiki_document), frappe.DoesNotExistError)
 
 
-def _record_edit(
-	imp, summary: str, wiki_document: str, before: str | None = None, after: str | None = None
-) -> None:
-	"""Show a change made by hand in the review's Done list and in the activity timeline. Only a
-	change with the text before and after can be undone from Done."""
+def _record_edit(imp, summary: str, wiki_document: str) -> None:
+	"""Show a change made by hand in the review's Done list and in the activity timeline."""
 	from wikify.jobs._util import log
 
 	store.add_review_decision(
@@ -128,8 +90,6 @@ def _record_edit(
 		"applied",
 		outcome=_("Changed by hand"),
 		wiki_document=wiki_document,
-		content_before=before,
-		content_after=after,
 	)
 	log(
 		imp.name,

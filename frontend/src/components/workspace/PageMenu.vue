@@ -12,12 +12,9 @@ const props = defineProps({
 	canMoveDown: { type: Boolean, default: false },
 	canMoveTo: { type: Boolean, default: false },
 });
-const emit = defineEmits(["edit", "rename", "step", "move-to"]);
+const emit = defineEmits(["rename", "step", "move-to"]);
 
 const options = computed(() => [
-	...(props.row.node.is_group
-		? []
-		: [{ label: "Edit text", icon: "lucide-pencil", onClick: () => emit("edit") }]),
 	{ label: "Rename", icon: "lucide-text-cursor-input", onClick: () => emit("rename") },
 	{
 		label: "Move up",

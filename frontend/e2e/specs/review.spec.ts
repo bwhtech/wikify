@@ -546,41 +546,6 @@ test.describe("review", () => {
 		},
 	);
 
-	test(
-		"R-16 page text is edited in place, unsaved text is not lost silently, and a newer version is not overwritten",
-		{ tag: ["@functional", "@review"] },
-		async ({ page, api }) => {
-			const [target, other] = await leafPages(api);
-			const content = () => api.getValue("Wiki Document", target.name, "content");
-			await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}`);
-			await page.getByRole("button", { name: "Edit text" }).click();
-			const box = page.getByLabel(`Markdown of ${target.title}`);
-			const save = page.getByRole("button", { name: "Save", exact: true });
-			await expect(box).toBeFocused();
-			await expect(save).toBeDisabled();
-
-			await box.fill("First version by hand");
-			await page.locator(`[data-page="${other.name}"]`).click();
-			const question = page.getByRole("dialog", { name: "Discard your changes?" });
-			await question.getByRole("button", { name: "Keep editing" }).click();
-			await expect(box).toHaveValue("First version by hand");
-			await box.press("Control+s");
-			await expect(page.locator(".wiki-page-body")).toHaveText("First version by hand");
-			expect(await content()).toBe("First version by hand");
-
-			await page.getByRole("button", { name: "Edit text" }).click();
-			await box.fill("Mine");
-			await api.setValue("Wiki Document", target.name, { content: "Theirs" });
-			await save.click();
-			await expect(page.getByText("This page changed while you were editing")).toBeVisible();
-			expect(await content()).toBe("Theirs");
-			await expect(box).toHaveValue("Mine");
-			await page.getByRole("button", { name: "Keep my text" }).click();
-			await save.click();
-			await expect.poll(content).toBe("Mine");
-		},
-	);
-
 	test.describe("narrow", () => {
 		test.use({ viewport: { width: 390, height: 844 } });
 

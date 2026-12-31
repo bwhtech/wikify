@@ -1,6 +1,6 @@
 # Copyright (c) 2026, BWH and contributors
 # For license information, please see license.txt
-"""Renaming, moving and editing a draft wiki page by hand."""
+"""Renaming and moving a draft wiki page by hand."""
 
 from __future__ import annotations
 
@@ -109,10 +109,6 @@ class TestPageEdits(IntegrationTestCase):
 			row for row in review_api.get_review(self.imp.name)["issues"] if row["code"] == "section_lint"
 		]
 
-	def save(self, title: str, content: str) -> dict:
-		opened = page_edits.get_source(self.page[title])
-		return page_edits.save(self.page[title], content, opened["fingerprint"])
-
 	def test_a_manager_without_a_wiki_role_moves_and_reorders_pages(self):
 		page_edits.move(self.page["Nerves"], self.page["Kidney"], 1)
 		page_edits.move(self.page["Kidney"], self.root, 5)
@@ -177,7 +173,7 @@ class TestPageEdits(IntegrationTestCase):
 		self.assertEqual(spot["target"]["wiki_document"], self.page["Nerves"])
 		self.assertEqual([t["name"] for t in wiki_api.get_space_tags(self.space)[self.page["Nerves"]]], [tag])
 
-		self.save("Nerves", "Nerves text")
+		store.set_wiki_content(self.page["Nerves"], "Nerves text")
 		self.assertEqual(self.table_spots(), [])
 
 	def test_a_rename_keeps_the_address_and_updates_the_links_that_show_the_title(self):
@@ -209,57 +205,21 @@ class TestPageEdits(IntegrationTestCase):
 			],
 		)
 
-	def test_an_edit_can_be_undone_and_shows_who_made_it(self):
-		self.save("Bladder", "New & <b>bold</b> text\n\n- one\n- two")
-		self.assertEqual(self.value("Bladder", "content"), "New & <b>bold</b> text\n\n- one\n- two")
-		self.assertEqual(
-			frappe.db.get_value("Source Section", self.section["Bladder"], "markdown"), "Bladder text"
-		)
-
+	def test_a_change_shows_who_made_it(self):
+		page_edits.rename(self.page["Bladder"], "Urinary bladder")
 		frappe.set_user("Administrator")
 		page_edits.rename(self.page["Nerves"], "Nervous system")
 		runs = activity_api.get_activity(self.imp.name)["runs"]
 		self.assertEqual([run["title"] for run in runs], ["Edited the wiki", "Edited the wiki"])
-		self.assertEqual(runs[0]["steps"][0]["title"], "Edited 'Bladder'")
+		self.assertIn("Renamed 'Bladder' to 'Urinary bladder'", runs[0]["steps"][0]["title"])
 		self.assertNotEqual(runs[0]["by"], "You")
 		self.assertEqual(runs[1]["by"], "You")
-
-		frappe.set_user(self.manager)
-		edit = next(row for row in self.done() if row["issue_title"] == "Edited 'Bladder'")
-		self.assertTrue(edit["can_undo"])
-		review_api.undo(self.imp.name, edit["name"])
-		self.assertEqual(self.value("Bladder", "content"), "Bladder text")
-
-	def test_an_edit_does_not_overwrite_a_newer_version(self):
-		opened = page_edits.get_source(self.page["Bladder"])
-		wiki_tools._edit_wiki_page(
-			{"wiki_document": self.page["Bladder"], "find": "Bladder", "replace": "Urinary"}
-		)
-		with self.assertRaisesRegex(frappe.TimestampMismatchError, "changed after you opened it"):
-			page_edits.save(self.page["Bladder"], "Mine", opened["fingerprint"])
-		self.assertEqual(self.value("Bladder", "content"), "Urinary text")
-
-		# A move or a rename leaves the text alone, so it does not get in the way.
-		opened = page_edits.get_source(self.page["Bladder"])
-		page_edits.move(self.page["Bladder"], self.page["Kidney"])
-		page_edits.rename(self.page["Bladder"], "Urinary bladder")
-		page_edits.save(self.page["Bladder"], "Mine", opened["fingerprint"])
-		self.assertEqual(self.value("Bladder", "content"), "Mine")
-
-	def test_an_edit_without_text_or_change_saves_nothing(self):
-		with self.assertRaisesRegex(frappe.ValidationError, "needs some text"):
-			self.save("Bladder", " \n")
-		with self.assertRaisesRegex(frappe.ValidationError, "group has no text"):
-			self.save("Kidney", "Text")
-		self.assertEqual(self.save("Bladder", "Bladder text"), {"changed": False})
-		self.assertEqual(self.done(), [])
 
 	def assert_all_refused(self, error, message: str):
 		before = self.tree() if error is not frappe.DoesNotExistError else None
 		for change in (
 			lambda: page_edits.move(self.page["Nerves"], self.page["Kidney"]),
 			lambda: page_edits.rename(self.page["Nerves"], "Other"),
-			lambda: page_edits.save(self.page["Nerves"], "Other", ""),
 		):
 			with self.assertRaisesRegex(error, message):
 				change()
@@ -288,9 +248,7 @@ class TestPageEdits(IntegrationTestCase):
 		frappe.set_user(self.manager)
 		self.assert_all_refused(frappe.DoesNotExistError, "not found")
 		with self.assertRaisesRegex(frappe.DoesNotExistError, "not found"):
-			page_edits.get_source(self.page["Nerves"])
-		with self.assertRaisesRegex(frappe.DoesNotExistError, "not found"):
-			page_edits.get_source("no-such-page")
+			page_edits.rename("no-such-page", "Other")
 
 	def test_a_change_that_fails_halfway_leaves_the_commit_to_the_request(self):
 		with (
@@ -300,7 +258,6 @@ class TestPageEdits(IntegrationTestCase):
 			for change in (
 				lambda: page_edits.move(self.page["Nerves"], self.page["Kidney"]),
 				lambda: page_edits.rename(self.page["Nerves"], "Other"),
-				lambda: self.save("Nerves", "Other"),
 			):
 				with self.assertRaises(RuntimeError):
 					change()

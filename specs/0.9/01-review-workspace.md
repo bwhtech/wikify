@@ -75,14 +75,14 @@ stays plain.
 
 ### Changing the wiki by hand
 
-A Wikify Manager can rename, move and edit pages while the import is `In Review`. A Wikify
+A Wikify Manager can rename and move pages while the import is `In Review`. A Wikify
 User and a published wiki show none of these actions, and the server refuses them. After
 publishing, pages are edited in the Wiki app, through **Open in Wiki**. No AI runs here.
+The text of a page cannot be edited here by hand. The assistant and the fixes on spots change it.
 
-- **Menu.** Each row ends in a menu: **Edit text**, **Rename**, **Move up**, **Move down**
-  and **Move to…**. It shows on hover and focus, and always on touch screens. Tab goes from
-  the focused row to its menu. A group has no **Edit text**, because the live wiki opens a
-  group on its first page. Its own text is on its "Overview" page.
+- **Menu.** Each row ends in a menu: **Rename**, **Move up**, **Move down** and **Move to…**.
+  It shows on hover and focus, and always on touch screens. Tab goes from the focused row to
+  its menu.
 - **Rename** keeps the page's address, so links to it keep working. Links that show the old
   title, such as those on Contents, get the new one.
 - **Move up** and **Move down** stay inside the group. Alt+Up and Alt+Down on a row do the
@@ -99,15 +99,7 @@ publishing, pages are edited in the Wiki app, through **Open in Wiki**. No AI ru
 - A move shows at once. When the server refuses it, the tree goes back and a toast says why.
   A drag and **Move to…** offer **Undo** in their toast.
 - Contents keeps the order of the PDF after a move. Its links still work.
-- **Edit text** swaps the page for its Markdown, with **Save** (Ctrl+S) and **Cancel**
-  (Escape). Leaving with unsaved text asks "Discard your changes?": on another page, tab or
-  route, on **Publish**, and in the browser's own words when the tab closes. The review tray
-  hides until then, because the text cursor could go behind it.
-- `wikify.api.page_edits.save` takes the fingerprint of the text that was opened. When the
-  page changed since, it saves nothing, and the editor offers **Keep my text** and **Load new
-  version**. A change made in this workspace, by the assistant or on a spot, shows that at once.
-- Each change adds a row to **Done** ("Changed by hand") and to the activity timeline. A text
-  edit can be undone from **Done**.
+- Each change adds a row to **Done** ("Changed by hand") and to the activity timeline.
 - Tags and spots belong to the PDF section behind a page, so they follow it. A spot keeps the
   section's title from the PDF after a rename.
 - `wikify/api/page_edits.py` is the API. It shares its checks and its move with the
@@ -117,8 +109,7 @@ publishing, pages are edited in the Wiki app, through **Open in Wiki**. No AI ru
 ### Page
 
 - Rendered by `wikify.api.wiki.render_wiki_page`, as today.
-- The header shows the page title, **Edit text** and a link that opens the page in the
-  Wiki app.
+- The header shows the page title and a link that opens the page in the Wiki app.
 - The page shows no status note. The header badge shows `In Review` or `Published`.
 - A sticky 40 px row at the top of the article holds **Show PDF** while the PDF is
   closed, and **All pages** on a narrow screen. Without it the article starts with its
