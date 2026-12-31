@@ -8,8 +8,7 @@ export function aiWorkText({ pages, cost, seconds }) {
 	const facts = [cost != null && aboutCost(cost), seconds != null && aboutTime(seconds)]
 		.filter(Boolean)
 		.join(", ");
-	const work = `AI reads ${plural(pages, "PDF page")} again${facts && `: ${facts}`}.`;
-	return cost == null ? `${work} No cost estimate yet.` : work;
+	return `AI reads ${plural(pages, "PDF page")} again${facts && `: ${facts}`}.`;
 }
 
 export function autoFixText({ spots, ai, ai_stopped: stopped }) {

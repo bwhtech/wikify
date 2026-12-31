@@ -148,7 +148,6 @@ def reparse() -> dict:
 	return suggestion(
 		"reparse",
 		"Re-read the page with the vision model",
-		"You see the change first.",
 		on_request=True,
 	)
 
@@ -221,7 +220,7 @@ def alternative(page: dict) -> dict | None:
 def suggestion(
 	id: str,
 	label: str,
-	detail: str,
+	detail: str = "",
 	*,
 	outcome: str | None = None,
 	safe: bool = False,

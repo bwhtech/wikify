@@ -48,10 +48,6 @@ const preview = reactive(
 		() => targetProject.value
 	)
 );
-const costText = computed(() => {
-	if (!queue.value.uploading) return preview.summary;
-	return hold.value ? "" : "The AI cost shows here after the upload.";
-});
 const copyText = computed(() => {
 	const count = preview.copies.length;
 	if (!count) return "";
@@ -270,25 +266,19 @@ function finish(names, batch) {
 					@keydown.enter.prevent="submit"
 				/>
 
-				<div
+				<p
 					v-if="importable.length"
-					v-show="costText || showsCopies"
-					class="space-y-1 text-p-sm"
+					class="text-p-sm text-ink-gray-7"
+					:class="showsCopies ? 'flex items-start gap-1.5' : 'sr-only'"
+					role="status"
 				>
-					<p v-if="costText" class="tabular-nums text-ink-gray-6">{{ costText }}</p>
-					<p
-						class="text-ink-gray-7"
-						:class="showsCopies ? 'flex items-start gap-1.5' : 'sr-only'"
-						role="status"
-					>
-						<span
-							v-if="copyText"
-							class="lucide-triangle-alert mt-[3px] size-3.5 shrink-0 text-ink-amber-6"
-							aria-hidden="true"
-						/>
-						{{ copyText }}
-					</p>
-				</div>
+					<span
+						v-if="copyText"
+						class="lucide-triangle-alert mt-[3px] size-3.5 shrink-0 text-ink-amber-6"
+						aria-hidden="true"
+					/>
+					{{ copyText }}
+				</p>
 
 				<p
 					v-if="queue.error"
