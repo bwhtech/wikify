@@ -8,11 +8,11 @@ import unicodedata
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.model.naming import append_number_if_name_exists
 
 from wikify.rag.events import queue_project_rebuild
 
 MAX_SLUG_LENGTH = 60
+SUFFIX_LENGTH = 4
 
 
 class WikifyProject(Document):
@@ -34,7 +34,10 @@ class WikifyProject(Document):
 
 
 def free_project_slug(project_name: str | None) -> str:
-	return append_number_if_name_exists("Wikify Project", project_slug(project_name or "") or "project")
+	slug = name = project_slug(project_name or "") or "project"
+	while frappe.db.exists("Wikify Project", name):
+		name = f"{slug}-{frappe.generate_hash(length=SUFFIX_LENGTH)}"
+	return name
 
 
 def project_slug(project_name: str) -> str:

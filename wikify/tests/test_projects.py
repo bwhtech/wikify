@@ -64,7 +64,11 @@ class TestProjects(IntegrationTestCase):
 
 	def test_a_project_is_named_by_its_slug(self):
 		self.assertEqual(projects_api.create_project("Slug Test & Policies"), "slug-test-policies")
-		self.assertEqual(projects_api.create_project("Slug Test: Policies"), "slug-test-policies-1")
+
+	def test_a_taken_slug_gets_a_random_suffix(self):
+		projects_api.create_project("Slug Taken & Policies")
+		name = projects_api.create_project("Slug Taken: Policies")
+		self.assertRegex(name, r"^slug-taken-policies-[0-9a-f]{4}$")
 
 	def test_a_new_project_name_keeps_the_slug(self):
 		name = projects_api.create_project("Slug Before")
@@ -81,7 +85,7 @@ class TestProjects(IntegrationTestCase):
 				self.assertEqual(wikify_project.project_slug(project_name), slug)
 
 	def test_a_name_without_letters_gets_a_fallback(self):
-		self.assertRegex(projects_api.create_project("!!!"), r"^project(-\d+)?$")
+		self.assertRegex(projects_api.create_project("!!!"), r"^project(-[0-9a-f]{4})?$")
 
 	def test_patch_renames_old_projects_with_their_links(self):
 		old = "PRJ-2020-99999"
