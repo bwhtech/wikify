@@ -40,7 +40,7 @@ function onEnter(event) {
 
 onMounted(async () => {
 	await nextTick();
-	const { el } = field.value;
+	const el = field.value.inputElement;
 	el.focus();
 	el.setSelectionRange(el.value.length, el.value.length);
 	box.value.scrollIntoView({ block: "nearest" });
@@ -50,20 +50,21 @@ defineExpose({ send });
 </script>
 
 <template>
-	<div ref="box" class="space-y-2" @keydown.esc.stop.prevent="emit('close')">
+	<div ref="box" class="flex flex-1 flex-col gap-2" @keydown.esc.stop.prevent="emit('close')">
 		<Textarea
 			ref="field"
 			v-model="message"
 			label="Ask assistant"
-			class="[&_textarea]:max-h-40 [&_textarea]:resize-none [&_textarea]:[field-sizing:content]"
+			class="touch:[&_textarea]:!text-[16px] [&_textarea]:max-h-40 [&_textarea]:resize-none [&_textarea]:[field-sizing:content]"
 			:rows="3"
 			maxlength="2000"
 			@keydown.enter.exact="onEnter"
 		/>
-		<div class="flex justify-end gap-2">
-			<Button variant="subtle" label="Cancel" @click="emit('close')" />
+		<div class="mt-auto flex justify-end gap-2">
+			<Button variant="subtle" class="touch:h-10" label="Cancel" @click="emit('close')" />
 			<Button
 				variant="solid"
+				class="touch:h-10"
 				label="Send"
 				:disabled="!message.trim()"
 				:loading="askCall.loading"

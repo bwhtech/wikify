@@ -2,7 +2,8 @@ import { ref, watch } from "vue";
 import { useCall } from "frappe-ui";
 import { send } from "@/utils/send";
 
-export const HOVER_DELAY = 120;
+// Long enough that only a pointer that rests on a row swaps the pages under it.
+export const HOVER_DELAY = 300;
 const CACHE_SIZE = 20;
 
 // The wiki page with a fix applied, for `target`: { issueId, suggestion, hover } or null.

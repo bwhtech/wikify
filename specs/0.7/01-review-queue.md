@@ -254,7 +254,7 @@ Permissions are the same as on `Wikify Import`: System Manager only.
    propagation. The cost is still added to the page. The default stays `True`, so
    the agent tool behaves as before.
 4. After the job commits, it publishes the `wikify_review_preview` realtime event with
-   `{import, page_no, ok, composite}` or `{import, page_no, ok: false, error}`, the
+   `{import, page_no, ok, score}` (the score in plain words) or `{import, page_no, ok: false, error}`, the
    same way as `wikify_import_progress`.
 5. The UI reloads the issue. The preview is now the first alternative, so
    `use_candidate` offers "Use the new reading" with its score and the instruction.

@@ -6,7 +6,7 @@ from frappe.utils.background_jobs import is_job_enqueued
 
 from wikify.api.permission import assert_readable, can_edit_wiki_space, can_read_wiki_space
 from wikify.engine import llm, spend, store
-from wikify.engine.review import ReviewQueue, actions, preview, regions
+from wikify.engine.review import ReviewQueue, actions, cost, preview, regions
 from wikify.jobs._util import import_job_id, log
 from wikify.jobs.review import FIX_ALL_TIMEOUT, PREVIEW_TIMEOUT, fix_all_job_id, preview_job_id
 
@@ -116,6 +116,12 @@ def apply(import_name: str, issue_id: str, suggestion: str, fingerprint: str = "
 		"wiki": bool(result.get("wiki_document")),
 		"decision": result["decision"],
 	}
+
+
+@frappe.whitelist()
+def get_auto_fix_plan(import_name: str) -> dict:
+	imp = get_import_for_review(import_name, "write")
+	return cost.auto_fix_plan(ReviewQueue(imp.source_document, import_name))
 
 
 @frappe.whitelist(methods=["POST"])

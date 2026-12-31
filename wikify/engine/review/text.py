@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from wikify.engine.verify.harness import get_verdict
+
 # (note substring or lint code, title, reason). The first match names the issue; every
 # match adds its reason.
 REASONS = [
@@ -92,6 +94,16 @@ SOURCE_LABELS = {
 	"vlm": "Vision model version",
 	"image": "Page image",
 }
+
+SCORE_WORDS = {
+	"pass": "a good match with the PDF page",
+	"escalate": "a fair match with the PDF page",
+	"review": "a poor match with the PDF page",
+}
+
+
+def score_text(composite: float) -> str:
+	return f"{round(composite * 100)} out of 100, {SCORE_WORDS[get_verdict(composite)]}"
 
 
 def match_reasons(texts: list[str]) -> list[tuple[str, str]]:

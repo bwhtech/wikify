@@ -3,17 +3,20 @@ import { useEventListener, useResizeObserver } from "@vueuse/core";
 
 const MARGIN = 8;
 // Controls and the text inside a handle keep their own cursor and do not start a drag.
-const NOT_A_HANDLE = "button, a, input, select, textarea, [data-no-drag]";
+const NOT_A_HANDLE = "button:not([data-drag-grip]), a, input, select, textarea, [data-no-drag]";
 
-// Offset of a docked panel that the user drags by its [data-drag-handle] rows, kept inside the
-// boundary and saved per browser.
-export function useDragOffset(panel, boundary, storageKey) {
+// Offset of a docked panel that the user drags by its [data-drag-handle] rows or moves with the
+// keyboard, kept inside the boundary and saved per browser. A `fixed` panel stays docked and keeps
+// the saved offset for later.
+export function useDragOffset(panel, boundary, storageKey, fixed) {
 	const offset = ref(readSaved(storageKey));
 	const dragging = ref(false);
+	// True while the panel slides back to its dock. Every other move has to be instant.
+	const docking = ref(false);
 	let start = null;
 
 	function place(x, y) {
-		if (!panel.value || !boundary.value) return;
+		if (!panel.value || !boundary.value || fixed.value) return;
 		const box = boundary.value.getBoundingClientRect();
 		const rect = panel.value.getBoundingClientRect();
 		const left = rect.left - offset.value.x;
@@ -27,10 +30,11 @@ export function useDragOffset(panel, boundary, storageKey) {
 	function onPointerDown(event) {
 		const onHandle = event.target.closest("[data-drag-handle]");
 		const onControl = event.target.closest(NOT_A_HANDLE);
-		if (event.button !== 0 || !onHandle || onControl) return;
+		if (event.button !== 0 || !onHandle || onControl || fixed.value) return;
 		event.preventDefault();
 		start = { pointerX: event.clientX, pointerY: event.clientY, ...offset.value };
 		dragging.value = true;
+		docking.value = false;
 		panel.value.setPointerCapture(event.pointerId);
 	}
 
@@ -46,12 +50,24 @@ export function useDragOffset(panel, boundary, storageKey) {
 		save();
 	}
 
+	function moveBy(x, y) {
+		docking.value = false;
+		place(offset.value.x + x, offset.value.y + y);
+		save();
+	}
+
+	function dock() {
+		docking.value = false;
+		offset.value = { x: 0, y: 0 };
+		save();
+	}
+
 	function onDoubleClick(event) {
 		// Pointer capture retargets the click to the panel, so look up what is under the pointer.
 		const target = document.elementFromPoint(event.clientX, event.clientY);
 		if (!target?.closest("[data-drag-handle]") || target.closest(NOT_A_HANDLE)) return;
-		offset.value = { x: 0, y: 0 };
-		save();
+		dock();
+		docking.value = true;
 	}
 
 	function save() {
@@ -67,7 +83,17 @@ export function useDragOffset(panel, boundary, storageKey) {
 	useResizeObserver(boundary, keepInside);
 	useEventListener(window, "resize", keepInside);
 
-	return { offset, dragging, onPointerDown, onPointerMove, onPointerUp, onDoubleClick };
+	return {
+		offset,
+		dragging,
+		docking,
+		moveBy,
+		dock,
+		onPointerDown,
+		onPointerMove,
+		onPointerUp,
+		onDoubleClick,
+	};
 }
 
 function readSaved(storageKey) {

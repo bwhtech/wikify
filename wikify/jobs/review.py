@@ -12,6 +12,7 @@ from frappe.utils.background_jobs import is_job_enqueued
 from wikify.engine import spend, store
 from wikify.engine.remediate import is_target, remediate_pdf
 from wikify.engine.reparse import reparse_page
+from wikify.engine.review.text import score_text
 from wikify.errors import ReadableError, reader_message
 from wikify.jobs._util import log, log_remediated_page, project_context, start_run
 
@@ -38,7 +39,7 @@ def preview(import_name: str, page_no: int, instruction: str = "") -> None:
 			project_context=project_context(imp),
 			adopt=False,
 		)
-		payload.update(ok=True, composite=result["composite"])
+		payload.update(ok=True, score=score_text(result["composite"]))
 	except Exception as error:
 		frappe.db.rollback()
 		frappe.log_error(f"Review preview failed for page {page_no} of {import_name}")
