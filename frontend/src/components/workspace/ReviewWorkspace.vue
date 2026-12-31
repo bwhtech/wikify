@@ -269,10 +269,8 @@ defineExpose({ reload: () => wikiPane.value?.reload() });
 				:preview="preview"
 				:peek="peekPage"
 				:bottom-space="traySpace"
-				:editable="inReview && review.data?.read_only === false"
 				@show-pdf="openPdf"
 				@source-page="onSourcePage"
-				@changed="emit('changed')"
 			/>
 			<div
 				v-if="showTray"

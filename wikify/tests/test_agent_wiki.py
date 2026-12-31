@@ -169,6 +169,16 @@ class TestAgentWikiTools(IntegrationTestCase):
 		wiki._delete_wiki_page({"wiki_document": gamma})
 		self.assertFalse(frappe.db.exists("Wiki Document", gamma))
 
+	def test_the_page_with_the_text_of_a_group_stays_in_its_group(self):
+		frappe.db.set_value("Source Section", {"wiki_document": self.page["Alpha"]}, "markdown", "Alpha body")
+		generate_wiki(self.sd.name, wiki_space=self.imp.wiki_space)
+		overview = frappe.db.get_value(
+			"Wiki Document", {"parent_wiki_document": self.page["Alpha"], "title": "Overview"}
+		)
+		root = frappe.db.get_value("Wiki Document", self.page["Alpha"], "parent_wiki_document")
+		with self.assertRaisesRegex(frappe.ValidationError, "holds the text of the group 'Alpha'"):
+			wiki._move_wiki_page({"wiki_document": overview, "new_parent": root})
+
 	def test_a_rename_or_delete_names_the_pages_that_link_there(self):
 		route = frappe.db.get_value("Wiki Document", self.page["Beta"], "route")
 		store.set_wiki_content(self.page["Alpha One"], f"See [Beta](/{route}).")

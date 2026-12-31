@@ -4,11 +4,9 @@ import { useRoute, useRouter } from "vue-router";
 import { Badge, Button, Skeleton, call, toast, useCall, useKeyboardShortcut } from "frappe-ui";
 import { usePreferredReducedMotion } from "@vueuse/core";
 import { useIsNarrow } from "@/composables/useMediaQuery";
-import { useWikiEdits } from "@/composables/useWikiEdits";
 import { useCategoryFilters } from "@/data/categoryFilters";
 import { useCurrentView } from "@/data/currentView";
 import ShortcutTooltip from "@/components/ShortcutTooltip.vue";
-import PageMenu from "@/components/workspace/PageMenu.vue";
 import PageTagsBar from "@/components/workspace/PageTagsBar.vue";
 import PageSkeleton from "@/components/workspace/PageSkeleton.vue";
 import WikiTree from "@/components/workspace/WikiTree.vue";
@@ -34,11 +32,8 @@ const props = defineProps({
 	preview: { type: Object, default: null },
 	// A page shown for a moment, such as the page of a hovered spot, without leaving the selected one.
 	peek: { type: String, default: null },
-	// Whether the user may rename and move pages here.
-	editable: { type: Boolean, default: false },
 });
-// "changed" asks the parent to reload the review and this pane.
-const emit = defineEmits(["show-pdf", "source-page", "changed"]);
+const emit = defineEmits(["show-pdf", "source-page"]);
 const route = useRoute();
 const router = useRouter();
 const isNarrow = useIsNarrow();
@@ -141,14 +136,7 @@ const spaceRoot = computed(() => {
 	return top.length === 1 && top[0].name === tree.data.document_group ? top[0] : null;
 });
 const treeTitle = computed(() => spaceRoot.value?.title || props.title || "Pages");
-const savedNodes = computed(() => spaceRoot.value?.children || tree.data?.children || []);
-const edits = useWikiEdits({
-	saved: savedNodes,
-	top: computed(() => spaceRoot.value?.name || tree.data?.root_group),
-	fixed: computed(() => tree.data?.group_texts || []),
-	onChanged: () => emit("changed"),
-});
-const { nodes: topNodes, announcement } = edits;
+const topNodes = computed(() => spaceRoot.value?.children || tree.data?.children || []);
 const nodes = computed(() => allNodes(topNodes.value));
 
 const TREE_KEY = "wikify.workspace.tree";
@@ -247,19 +235,6 @@ watch(loaded, (shown) => {
 });
 
 const wikiTree = ref(null);
-// Moving a row in the page takes the focus off it, and a closing menu or dialog sets it later.
-function focusRow(name) {
-	requestAnimationFrame(() => wikiTree.value?.focusRow(name));
-}
-async function step(name, by) {
-	const sent = edits.step(name, by);
-	focusRow(name);
-	if (!(await sent)) focusRow(name);
-}
-async function backToRow(name) {
-	await wikiTree.value?.reveal(name);
-	focusRow(name);
-}
 const treeFilter = ref("");
 const closedGroups = ref(new Set());
 // A spot can open on the page that is already open, after the user closed its group.
@@ -534,27 +509,8 @@ function readTreeOpen() {
 					:issues="issues"
 					:captions="tagCaptions"
 					:bottom-space="bottomSpace"
-					:movable="editable"
-					:can-drop="edits.canDrop"
 					@select="select"
-					@move="edits.moveTo"
-					@step="step"
-				>
-					<template v-if="editable" #row-end="{ row, focusable }">
-						<PageMenu
-							:row="row"
-							:focusable="focusable"
-							:current="row.name === (peek || selected)"
-							:can-move-up="!treeFilter.trim() && edits.canStep(row.name, -1)"
-							:can-move-down="!treeFilter.trim() && edits.canStep(row.name, 1)"
-							:can-move-to="edits.destinations(row.name).length > 0"
-							@rename="edits.askNewTitle(row, backToRow)"
-							@step="step(row.name, $event)"
-							@move-to="edits.askWhereTo(row, backToRow)"
-						/>
-					</template>
-				</WikiTree>
-				<p class="sr-only" role="status">{{ announcement }}</p>
+				/>
 			</nav>
 			<div
 				v-else-if="!isNarrow"

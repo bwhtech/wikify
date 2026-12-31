@@ -73,38 +73,15 @@ stays plain.
 - There is no full-width toolbar over the tree and the page.
 - The selected page is in the route as `?page=<wiki document>`.
 
-### Changing the wiki by hand
+### Changing pages
 
-A Wikify Manager can rename and move pages while the import is `In Review`. A Wikify
-User and a published wiki show none of these actions, and the server refuses them. After
-publishing, pages are edited in the Wiki app, through **Open in Wiki**. No AI runs here.
-The text of a page cannot be edited here by hand. The assistant and the fixes on spots change it.
+Pages cannot be renamed, moved or edited by hand in this workspace. The assistant changes the
+title, the place and the text of a page, and the fixes on spots change its text. After
+publishing, pages are edited in the Wiki app, through **Open in Wiki**.
 
-- **Menu.** Each row ends in a menu: **Rename**, **Move up**, **Move down** and **Move to…**.
-  It shows on hover and focus, and always on touch screens. Tab goes from the focused row to
-  its menu.
-- **Rename** keeps the page's address, so links to it keep working. Links that show the old
-  title, such as those on Contents, get the new one.
-- **Move up** and **Move down** stay inside the group. Alt+Up and Alt+Down on a row do the
-  same. **Move to…** asks for a group, or the top level, and puts the page at its end.
-- **Drag** a row with a mouse or pen. A blue line shows the new place, and a ring marks the
-  group it goes into. Under the last page of a group, the pointer's sideways distance picks
-  the level. A closed group opens after 600 ms, the tree scrolls near its edges, and Escape
-  cancels. Touch screens scroll instead, and use the menu.
-- A filter hides the pages between two rows, so it turns off dragging, **Move up** and
-  **Move down**. **Move to…** still works.
-- A page cannot move into itself or its own pages. The "Overview" page of a group cannot
-  leave its group, for the assistant too, because it is found by its place. Its **Move to…**
-  is off, and a drag shows no place outside the group.
-- A move shows at once. When the server refuses it, the tree goes back and a toast says why.
-  A drag and **Move to…** offer **Undo** in their toast.
-- Contents keeps the order of the PDF after a move. Its links still work.
-- Each change adds a row to **Done** ("Changed by hand") and to the activity timeline.
+- The "Overview" page of a group cannot leave its group, because it is found by its place.
 - Tags and spots belong to the PDF section behind a page, so they follow it. A spot keeps the
   section's title from the PDF after a rename.
-- `wikify/api/page_edits.py` is the API. It shares its checks and its move with the
-  assistant's tools. `composables/useWikiEdits.js`, `composables/useTreeDrag.js` and
-  `utils/treeMoves.js` hold the client side.
 
 ### Page
 
@@ -406,7 +383,7 @@ after the spot was opened.
 |---|---|---|---|
 | `Processing` | The 0.8 step list with the percentage, the running time and about how long is left, centered. In the queue: the jobs ahead of it and an estimate | Pages appear as `Source Page` rows exist | Hidden |
 | `In Review` | As above | As above | Shown |
-| `Published` | The wiki, no spot counts and no edits | Pages, no flags | Hidden |
+| `Published` | The wiki, no spot counts | Pages, no flags | Hidden |
 | `Failed` | The 0.8 red Alert, gray after a cancel. It says how many pages are kept and what the rest will cost | As above if pages exist | Hidden |
 
 ## 7. Narrow screens (under 1024 px)
@@ -456,8 +433,6 @@ sidebar leaves no room for a split.
   spots.
 - The block diff marks an added, a removed and a changed block, and leaves a fenced
   code block with a blank line inside it whole.
-- A page moves, gets a new title and new text, and keeps its address, tags and spots. A move
-  into itself, a stale edit, a published wiki, a Wikify User and a hidden project are refused.
 
 ### Frontend (Playwright)
 
@@ -467,8 +442,6 @@ sidebar leaves no room for a split.
   the page asked for is at the top at each zoom level.
 - The tree has one tab stop, closes and opens groups by keyboard, filters with the parents
   kept, and reveals the page of an opened spot.
-- A page is renamed from its menu, moved by keyboard, **Move to…** and drag, and edited.
-  A refused move puts the tree back. Unsaved text and a newer version are never lost silently.
 - Dragging the divider resizes the panes. Collapse and reload keep the PDF collapsed.
 - Hovering a spot shows the highlighted change on the wiki and scrolls the PDF to the
   page. Leaving the tray restores the page.

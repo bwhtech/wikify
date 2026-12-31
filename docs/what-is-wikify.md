@@ -97,13 +97,6 @@ and rewrites page-number references into real links.
 
 ![The wiki preview](images/06-wiki.png)
 
-### Changing pages by hand
-
-While a wiki is in review, a Wikify Manager can change it in the **Wiki** tab without the
-assistant. Each page in the list has a menu to rename it or move it. You can also drag a page
-to a new place. To change the text of a page, ask the assistant. Nothing goes live before you
-publish, and each change is listed in the review's **Done** list and in **Activity**.
-
 ## The assistant
 
 Every screen has an assistant panel. It is Frappe Flow, the agent that ships with Frappe,
