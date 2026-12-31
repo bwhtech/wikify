@@ -19,7 +19,11 @@ export function uploadPdf(file, onProgress, signal) {
 		};
 		request.onerror = () => reject(readFailure(0, {}));
 		request.onabort = () => reject(signal.reason);
-		signal?.addEventListener("abort", () => request.abort());
+		// The server keeps a file that arrived in full, even when nobody waits for the answer. The
+		// caller needs its name to delete it.
+		let hasArrived = false;
+		request.upload.onload = () => (hasArrived = true);
+		signal?.addEventListener("abort", () => hasArrived || request.abort());
 		request.open("POST", UPLOAD_URL);
 		request.setRequestHeader("Accept", "application/json");
 		request.setRequestHeader("X-Frappe-CSRF-Token", window.csrf_token || "");
@@ -56,7 +60,7 @@ function failureText(status, type, hasServerMessage) {
 	if ([502, 503, 504].includes(status))
 		return "The server is not available right now. Try again in a few minutes.";
 	if (status < 500 && hasServerMessage) return "";
-	return "The server could not save this file. Try again. If it fails again, tell an admin.";
+	return "The server could not save this file. If it fails again, tell an admin.";
 }
 
 /** An ended session answers 403, like a missing permission. Only the cookie tells them apart. */

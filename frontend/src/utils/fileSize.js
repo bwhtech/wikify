@@ -1,7 +1,7 @@
 const KB = 1024;
 const MB = KB * 1024;
 
-function formatBytes(bytes) {
+export function formatBytes(bytes) {
 	if (bytes >= MB) return `${Number((bytes / MB).toFixed(1))} MB`;
 	if (bytes >= KB) return `${Math.round(bytes / KB)} KB`;
 	return `${bytes} B`;

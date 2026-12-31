@@ -14,6 +14,8 @@ import { NO_CONNECTION, uploadPdf } from "@/utils/uploadPdf";
 const CONCURRENCY = 3;
 // The same limit as MAX_BATCH in wikify/api/imports.py.
 const MAX_BATCH = 25;
+// The length of a Data field in Frappe.
+export const MAX_TITLE = 140;
 
 let seq = 0;
 
@@ -23,11 +25,12 @@ function isPdf(file) {
 
 /** The title of a document until the user gives it another one. */
 export function titleFor(file) {
-	return (file.name || "").replace(/\.pdf$/i, "");
+	const name = (file.name || "").replace(/\.pdf$/i, "").trim();
+	return name.slice(0, MAX_TITLE);
 }
 
 export function usePdfUpload() {
-	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, uploadId, error, isBadFile, isSent, isStarted, file, abort }
+	// { id, name, title, status: pending|uploading|uploaded|error, progress, file_url, uploadId, error, isBadFile, isSent, isStarted, isDiscarded, file, abort }
 	const rows = ref([]);
 	const uploading = computed(() =>
 		rows.value.some((r) => r.status === "pending" || r.status === "uploading")
@@ -75,9 +78,13 @@ export function usePdfUpload() {
 	}
 
 	function removeRow(id) {
-		rows.value.find((r) => r.id === id)?.abort.abort();
+		drop(rows.value.filter((r) => r.id === id));
 		rows.value = rows.value.filter((r) => r.id !== id);
 		if (!uploaded.value.length) error.value = "";
+	}
+
+	function renameRow(id, title) {
+		rows.value.find((r) => r.id === id).title = title;
 	}
 
 	function removeRefused() {
@@ -95,6 +102,7 @@ export function usePdfUpload() {
 			const file = await uploadPdf(row.file, onProgress, row.abort.signal);
 			row.file_url = file.file_url;
 			row.uploadId = file.name;
+			if (row.abort.signal.aborted) return discard([row]);
 			row.status = "uploaded";
 		} catch (failure) {
 			if (row.abort.signal.aborted) return;
@@ -148,7 +156,7 @@ export function usePdfUpload() {
 		batch.forEach((r) => (r.isSent = true));
 		const files = batch.map((r) => ({
 			file_url: r.file_url,
-			title: r.title,
+			title: r.title.trim() || titleFor(r.file),
 			// The same on every try, because a start can be saved while its answer is lost.
 			request_key: `${r.uploadId}:${project}`,
 		}));
@@ -160,6 +168,7 @@ export function usePdfUpload() {
 			return names;
 		} catch (failure) {
 			batch.forEach((r) => (r.isSent = false));
+			discard(batch.filter((r) => r.abort.signal.aborted));
 			error.value = startFailure(failure);
 			return [];
 		}
@@ -178,15 +187,16 @@ export function usePdfUpload() {
 		else if (error.value) toast.error(error.value);
 		const failed = failedUploads(rows.value);
 		if (failed) toast.error(failed);
+		cancel();
 	}
 
 	function clearStarted() {
 		rows.value = rows.value.filter((r) => !r.isStarted);
 	}
 
-	/** Stop the uploads but keep the rows on screen. */
+	/** Stop the uploads and delete what arrived, but keep the rows on screen. */
 	function cancel() {
-		rows.value.forEach((r) => r.abort.abort());
+		drop(rows.value);
 	}
 
 	function reset() {
@@ -203,6 +213,7 @@ export function usePdfUpload() {
 		error,
 		addFiles,
 		removeRow,
+		renameRow,
 		removeRefused,
 		upload,
 		settled,
@@ -213,6 +224,22 @@ export function usePdfUpload() {
 		cancel,
 		reset,
 	};
+}
+
+/** Nobody needs these rows any more. One that is being sent goes on, and `start` deletes it if
+ *  that fails. */
+function drop(rows) {
+	rows.forEach((row) => row.abort.abort());
+	discard(rows);
+}
+
+/** Take uploads back. The server keeps a file that an import uses, so a lost answer is safe. */
+function discard(rows) {
+	const unused = rows.filter((row) => row.uploadId && !row.isSent && !row.isDiscarded);
+	if (!unused.length) return;
+	unused.forEach((row) => (row.isDiscarded = true));
+	const files = unused.map((row) => row.uploadId);
+	call("wikify.api.imports.discard_files", { files }).catch(() => {});
 }
 
 let running = 0;
@@ -244,6 +271,7 @@ function newRow(file) {
 		isBadFile: false,
 		isSent: false,
 		isStarted: false,
+		isDiscarded: false,
 		file,
 		abort: new AbortController(),
 	};

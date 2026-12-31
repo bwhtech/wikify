@@ -1,14 +1,14 @@
 <script setup>
 import { computed, nextTick, onUnmounted, reactive, ref, shallowRef, watch } from "vue";
 import { useRouter } from "vue-router";
-import { Dialog, FormControl, Button, toast } from "frappe-ui";
+import { Button, Dialog, FormControl, dialog, toast } from "frappe-ui";
 import { useFileDrop } from "@/composables/useFileDrop";
 import { useIsTouch } from "@/composables/useMediaQuery";
-import { usePdfUpload } from "@/composables/usePdfUpload";
+import { MAX_TITLE, usePdfUpload } from "@/composables/usePdfUpload";
+import { useUploadPreview } from "@/composables/useUploadPreview";
 import DropOverlay from "@/components/DropOverlay.vue";
 import ProjectField from "@/components/ProjectField.vue";
 import UploadQueue from "@/components/UploadQueue.vue";
-import { canCreateProject } from "@/data/permissions";
 import { plural } from "@/utils/plural";
 
 const open = defineModel("open", { type: Boolean, default: false });
@@ -17,8 +17,8 @@ const props = defineProps({
 });
 
 const pickedProject = ref("");
+const pickedOption = ref(null);
 const projectState = ref(props.project ? "ready" : "loading");
-const hasNoProjects = computed(() => projectState.value === "empty");
 const targetProject = computed(() => props.project || pickedProject.value);
 
 const router = useRouter();
@@ -42,12 +42,32 @@ const canStart = computed(
 	() => projectState.value === "ready" && !isLocked.value && importable.value.length > 0
 );
 
+const preview = reactive(
+	useUploadPreview(
+		() => (queue.value.uploading ? [] : importable.value.map((row) => row.uploadId)),
+		() => targetProject.value
+	)
+);
+const costText = computed(() => {
+	if (!queue.value.uploading) return preview.summary;
+	return hold.value ? "" : "The AI cost shows here after the upload.";
+});
+const copyText = computed(() => {
+	const count = preview.copies.length;
+	if (!count) return "";
+	const pdfs = importable.value.length > 1 ? plural(count, "PDF is", "PDFs are") : "This PDF is";
+	return `${pdfs} already in this project.`;
+});
+
+// A short list shows the copies on their rows. In a long one they can be out of sight.
+const showsCopies = computed(() => copyText.value && importable.value.length > 4);
+
 const { dragDepth } = useFileDrop(take, {
 	isAllowed: () => open.value && !isLocked.value && canPick.value,
 	anywhere: true,
 });
 
-// A single PDF gets an editable title. A batch takes the file names as titles.
+// A single PDF has its own title field. In a batch the title is edited in the row.
 const single = computed(() => (usable.value.length === 1 ? usable.value[0] : null));
 
 // Said after the first try to import, not while the user still fills the form.
@@ -67,6 +87,21 @@ const startLabel = computed(() =>
 
 function newQueue() {
 	return reactive(usePdfUpload());
+}
+
+/** Closing gives up the uploads, unless an import goes on with them. */
+function requestClose() {
+	if (isLocked.value || !importable.value.length) {
+		open.value = false;
+		return;
+	}
+	dialog.danger({
+		title: `Discard ${plural(importable.value.length, "PDF")}?`,
+		message: "The import has not started. Wikify deletes what you uploaded here.",
+		confirmLabel: "Discard",
+		cancelLabel: "Keep",
+		onConfirm: () => (open.value = false),
+	});
 }
 
 watch(open, (isOpen) => {
@@ -113,24 +148,34 @@ async function submit(event) {
 	}
 	const batch = queue.value;
 	const project = targetProject.value;
-	if (batch.uploading && !(await canGoOn(batch, project))) return;
+	if ((batch.uploading || preview.loading) && !(await canGoOn(batch, project))) return;
 	const names = await batch.start(project);
 	if (batch === current) hold.value = null;
 	finish(names, batch);
 }
 
-/** Wait for the uploads. False when the import was taken over, taken back or has to be checked. */
+/** Wait for the uploads and their preview. False when the import was taken over, taken back or has
+ *  to be checked, because a file failed or turned out to be a copy. */
 async function canGoOn(batch, project) {
 	const expected = importable.value;
+	const isCopy = (row) => Boolean(preview.files[row.uploadId]?.copy);
+	const known = expected.filter(isCopy);
 	const mine = { isReleased: false };
 	hold.value = mine;
-	await batch.settled();
-	if (mine.isReleased) return false;
-	if (batch !== current) {
-		batch.startAway(project);
-		return false;
+	// The user can retry a failed file during the wait, and then it starts again.
+	while (batch.uploading || preview.loading) {
+		for (const wait of [batch.settled, preview.settled]) {
+			await wait();
+			if (mine.isReleased) return false;
+			if (batch !== current) {
+				batch.startAway(project);
+				return false;
+			}
+		}
 	}
-	if (expected.every((row) => row.status === "uploaded")) return true;
+	const hasFailure = expected.some((row) => row.status !== "uploaded");
+	const hasNewCopy = importable.value.some((row) => isCopy(row) && !known.includes(row));
+	if (!hasFailure && !hasNewCopy) return true;
 	hold.value = null;
 	return false;
 }
@@ -138,7 +183,9 @@ async function canGoOn(batch, project) {
 function finish(names, batch) {
 	const isStillOpen = batch === current;
 	if (!names.length) {
-		if (!isStillOpen) toast.error(batch.error);
+		if (isStillOpen) return;
+		toast.error(batch.error);
+		batch.cancel();
 		return;
 	}
 	if (isStillOpen) open.value = false;
@@ -152,10 +199,11 @@ function finish(names, batch) {
 
 <template>
 	<Dialog
-		v-model:open="open"
+		:open="open"
 		:title="rows.length > 1 && !single ? 'New Documents' : 'New Document'"
 		:dismissible="!rows.length || isLocked"
 		padding-top="12dvh"
+		@update:open="requestClose"
 	>
 		<template #default>
 			<div ref="form" class="relative flex flex-col gap-4">
@@ -167,6 +215,7 @@ function finish(names, batch) {
 				<ProjectField
 					v-if="!project"
 					v-model="pickedProject"
+					v-model:option="pickedOption"
 					v-model:state="projectState"
 					:error="projectError"
 					:disabled="isLocked"
@@ -198,8 +247,12 @@ function finish(names, batch) {
 				<UploadQueue
 					v-if="rows.length"
 					:rows="rows"
-					@remove="removeRow"
+					:files="preview.files"
+					:edits-titles="!single"
+					:locks-titles="isLocked"
 					:hides-retry="canOnlyRetry"
+					@remove="removeRow"
+					@rename="(id, title) => queue.renameRow(id, title)"
 					@remove-refused="queue.removeRefused()"
 					@retry="queue.upload($event)"
 				/>
@@ -211,10 +264,31 @@ function finish(names, batch) {
 					type="text"
 					:size="isTouch ? 'lg' : 'sm'"
 					placeholder="Document title"
+					:maxlength="MAX_TITLE"
 					:error="titleError"
 					:disabled="isLocked"
 					@keydown.enter.prevent="submit"
 				/>
+
+				<div
+					v-if="importable.length"
+					v-show="costText || showsCopies"
+					class="space-y-1 text-p-sm"
+				>
+					<p v-if="costText" class="tabular-nums text-ink-gray-6">{{ costText }}</p>
+					<p
+						class="text-ink-gray-7"
+						:class="showsCopies ? 'flex items-start gap-1.5' : 'sr-only'"
+						role="status"
+					>
+						<span
+							v-if="copyText"
+							class="lucide-triangle-alert mt-[3px] size-3.5 shrink-0 text-ink-amber-6"
+							aria-hidden="true"
+						/>
+						{{ copyText }}
+					</p>
+				</div>
 
 				<p
 					v-if="queue.error"
@@ -227,19 +301,10 @@ function finish(names, batch) {
 			</div>
 		</template>
 
-		<template v-if="hasNoProjects ? canCreateProject() : rows.length" #actions>
+		<template v-if="rows.length" #actions>
 			<div class="flex items-center justify-end gap-2">
 				<Button
-					v-if="hasNoProjects"
-					variant="solid"
-					theme="gray"
-					label="New Project"
-					icon-left="lucide-plus"
-					class="touch:h-10 max-sm:flex-1"
-					:route="{ name: 'Projects', query: { new: 1 } }"
-				/>
-				<Button
-					v-else-if="!usable.length"
+					v-if="!usable.length"
 					variant="solid"
 					theme="gray"
 					:label="rows.length > 1 ? 'Choose other PDFs' : 'Choose another PDF'"

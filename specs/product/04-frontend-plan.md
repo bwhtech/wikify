@@ -86,6 +86,21 @@ import via the `exports` subpaths (`frappe-ui`, `frappe-ui/code-editor`,
 - Action "Start" → `call("wikify.api.imports.start_import", {pdf_file_url, title})` →
   route to the new import's detail. (Wiki Space is *not* asked here — chosen later.)
 
+  > **As built:** one dialog for one PDF or a batch of up to 25.
+  > - **Project:** a searchable list that asks the server, so every project can be found. Who may
+  >   create projects can type a new name and create one there.
+  > - **Titles:** editable for one PDF and for each PDF of a batch. A blank title in a batch
+  >   becomes the file name.
+  > - **Before the start:** each row shows its size and pages. The dialog shows all pages, and the
+  >   AI cost and time that `engine/estimate.py` works out from the newest finished documents. A
+  >   site without such documents says that there is no estimate yet.
+  > - **Copies:** a PDF that is already in the project, by its content, is marked with a link to
+  >   that document. It can still be imported. If Import was pressed before a copy was known, the
+  >   import waits for a second press.
+  > - **Closing:** before the import starts, the dialog asks first, then deletes the uploads on
+  >   the server. After Import was pressed it can be closed, and the import goes on. Files that an
+  >   import uses are never deleted this way.
+
 **Live progress**: in `socket.js` subscribe `wikify_import_progress` →
 update a pinia `currentImport` store; the list row and the detail header bind to it.
 Stream `wikify_import_log` into the Overview log panel.
