@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
-import { useEventListener } from "@vueuse/core";
+import { useEventListener, useThrottleFn } from "@vueuse/core";
 import { NavigationFailureType, isNavigationFailure, useRoute, useRouter } from "vue-router";
 import PdfPane from "@/components/PdfPane.vue";
 import ProcessingState from "@/components/workspace/ProcessingState.vue";
@@ -48,6 +48,14 @@ const showTray = computed(() => inReview.value && props.review.data);
 const spotId = computed(() => route.query.spot || null);
 const pdfPage = ref(1);
 const pdfPane = ref(null);
+// An import adds the PDF pages one by one while it reads them.
+const reloadPdf = useThrottleFn(() => pdfPane.value?.reload(), 2000, true);
+watch(
+	() =>
+		props.imp &&
+		(props.imp.stage_key === "read" ? props.imp.stage_label : props.imp.stage_key),
+	(_, before) => before !== null && reloadPdf()
+);
 const sheet = usePdfSheet(sheetOpen, pdfPage);
 const regions = ref([]);
 const hoverId = ref(null);
