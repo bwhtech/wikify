@@ -17,14 +17,17 @@ Every project holds its own documents and its own set of labels.
 
 ![The projects screen](images/01-projects.png)
 
-Open a project to see its documents. Each row shows the title, the current status, and
-the page count.
+Open a project to see its documents. Each card shows the title, the current status, and
+the page count. You can search by title and filter by status. To add a document, click
+**New Document** or drop PDFs on the page.
 
 ![Documents inside a project](images/02-documents.png)
 
 ## How Wikify processes a PDF
 
-You upload a PDF. Wikify then runs these steps in the background. A progress bar and a
+You upload a PDF. Before you start the import, Wikify shows the number of pages and about how
+much the AI work will cost, going by your past documents. It also tells you when the same PDF
+is already in the project. Wikify then runs these steps in the background. A progress bar and a
 live log show you where it is.
 
 1. **Render each page as an image.** This image is what the AI models look at.

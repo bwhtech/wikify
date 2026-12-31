@@ -132,6 +132,43 @@ test.describe("upload", () => {
 	);
 
 	test(
+		"F-UP-03 closing the dialog before the import takes the uploads back",
+		{ tag: ["@functional", "@upload"] },
+		async ({ page, api }, testInfo) => {
+			const projectName = `${AREA_PREFIX} inline`;
+			const names = ["up-05", "up-06"].map((suffix) => `${AREA_PREFIX} ${suffix}`);
+			const files = writePdfs(testInfo.outputPath("pdfs"), names);
+			const uploads = () =>
+				api.getList("File", {
+					filters: { file_name: ["in", names.map((name) => `${name}.pdf`)] },
+				});
+
+			await page.goto("/wikify/home");
+			await page.getByRole("button", { name: "Upload PDF" }).first().click();
+			const dialog = page.getByRole("dialog", { name: /New Document/ });
+			await dialog.getByLabel("Project").click();
+			await page.keyboard.type(projectName);
+			await page.getByRole("option", { name: `Create “${projectName}”` }).click();
+			await expect(dialog.getByLabel("Project")).toHaveText(projectName);
+
+			await pickInDialog(page, files);
+			await expect(dialog.getByText("2 PDFs ready")).toBeVisible();
+			await expect(dialog.getByText(/^2 pages · /)).toBeVisible();
+			await dialog.getByLabel(`Title of ${names[0]}.pdf`).fill("A new title");
+			expect(await uploads()).toHaveLength(2);
+
+			await dialog.getByRole("button", { name: "Close" }).click();
+			const question = page.getByRole("dialog", { name: "Discard 2 PDFs?" });
+			await question.getByRole("button", { name: "Keep" }).click();
+			await expect(dialog.getByLabel(`Title of ${names[0]}.pdf`)).toHaveValue("A new title");
+			await dialog.getByRole("button", { name: "Close" }).click();
+			await question.getByRole("button", { name: "Discard" }).click();
+			await expect(dialog).toBeHidden();
+			await waitFor(uploads, (rows) => !rows.length, { label: "uploads deleted" });
+		},
+	);
+
+	test(
 		"F-UP-02 drop 3 files on the document list",
 		{ tag: ["@functional", "@upload", "@sanity"] },
 		async ({ page, api }, testInfo) => {
