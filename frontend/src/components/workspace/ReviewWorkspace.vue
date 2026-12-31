@@ -51,7 +51,9 @@ const pdfPane = ref(null);
 // An import adds the PDF pages one by one while it reads them.
 const reloadPdf = useThrottleFn(() => pdfPane.value?.reload(), 2000, true);
 watch(
-	() => props.imp && (props.imp.stage_key === "read" ? props.imp.stage_label : props.imp.stage_key),
+	() =>
+		props.imp &&
+		(props.imp.stage_key === "read" ? props.imp.stage_label : props.imp.stage_key),
 	(_, before) => before !== null && reloadPdf()
 );
 const sheet = usePdfSheet(sheetOpen, pdfPage);
