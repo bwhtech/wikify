@@ -11,11 +11,14 @@ the DocType, also when they may not read that document.
 from __future__ import annotations
 
 import json
+from datetime import datetime
 
 import frappe
 from frappe.database.database import savepoint
 from frappe.realtime import get_doc_room
+from frappe.utils.background_jobs import get_job
 from redis.exceptions import ConnectionError as RedisConnectionError
+from rq.job import JobStatus
 
 from wikify.errors import reader_message
 
@@ -33,6 +36,12 @@ class SupersededRunError(Exception):
 
 def import_job_id(import_name: str) -> str:
 	return f"wikify_import:{import_name}"
+
+
+def count_jobs_ahead(import_name: str) -> int | None:
+	"""Jobs that wait in the same queue before this import. None when it does not wait there."""
+	job = get_job(import_job_id(import_name))
+	return job.get_position() if job and job.get_status(refresh=False) == JobStatus.QUEUED else None
 
 
 def start_import_run(import_name: str) -> str:
@@ -91,16 +100,27 @@ def publish_progress(
 	label: str,
 	status: str | None = None,
 	persist: bool = True,
+	step: str | None = None,
+	expected_end: datetime | None = None,
 ) -> None:
 	"""Persist + broadcast progress so both live listeners and refetches agree."""
+	values = {
+		"stage_progress": percent,
+		"stage_label": label,
+		"stage_key": step,
+		"expected_end": expected_end,
+	}
 	if persist:
-		values = {"stage_progress": percent, "stage_label": label}
-		if status:
-			values["status"] = status
-		frappe.db.set_value("Wikify Import", import_name, values)
+		frappe.db.set_value("Wikify Import", import_name, {**values, "status": status} if status else values)
 		commit_run()
 
-	payload = {"import": import_name, "percent": percent, "stage_label": label}
+	payload = {
+		"import": import_name,
+		"percent": percent,
+		"stage_label": label,
+		"stage_key": step,
+		"expected_end": expected_end and str(expected_end),
+	}
 	if status:
 		payload["status"] = status
 	frappe.publish_realtime(

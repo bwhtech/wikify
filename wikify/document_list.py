@@ -12,6 +12,7 @@ FIELDS = [
 	"thumbnail",
 	"status",
 	"stage_progress",
+	"stage_key",
 	"started_at",
 	"page_count",
 	"modified",
@@ -22,7 +23,8 @@ STATUS_FILTERS = {
 	"Processing": {"status": "Processing", "started_at": ["is", "set"]},
 	"In Review": {"status": "In Review"},
 	"Published": {"status": "Published"},
-	"Failed": {"status": "Failed"},
+	"Failed": {"status": "Failed", "stage_key": ["!=", "cancelled"]},
+	"Cancelled": {"status": "Failed", "stage_key": "cancelled"},
 }
 
 

@@ -1,16 +1,27 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, Dropdown, Skeleton, Tabs, toast, useCall, useDoc } from "frappe-ui";
+import {
+	Badge,
+	Button,
+	Dropdown,
+	Skeleton,
+	Tabs,
+	dialog,
+	toast,
+	useCall,
+	useDoc,
+} from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useDocRooms, useSocket } from "@/socket";
-import { displayStatus, statusTheme, isActive } from "@/utils/status";
+import { displayStatus, statusTheme, isActive, isCancelled } from "@/utils/status";
 import { confirmDeleteDocument } from "@/utils/deleteDocument";
 import { errorText } from "@/utils/format";
 import OverviewTab from "@/components/OverviewTab.vue";
 import PublishDialog from "@/components/PublishDialog.vue";
 import RawLogDialog from "@/components/activity/RawLogDialog.vue";
 import ReviewWorkspace from "@/components/workspace/ReviewWorkspace.vue";
+import { useRemainingWork } from "@/composables/useRemainingWork";
 import { useAgentChanges } from "@/data/agentChanges";
 import { recordRecent } from "@/data/commandPalette";
 import { useCurrentProject } from "@/data/currentProject";
@@ -49,6 +60,12 @@ const activeTab = computed({
 
 const status = computed(() => imp.doc?.status);
 const shownStatus = computed(() => displayStatus(imp.doc));
+// On a phone the title needs the room of the badge, and the tab or the button tells the status.
+const badgeClass = computed(() => {
+	if (!["Processing", "Failed"].includes(status.value)) return "";
+	if (activeTab.value === "wiki") return "max-sm:hidden";
+	return canWrite ? "max-[389px]:hidden" : "";
+});
 
 // A job that died never reports back, and the scheduled check may be off, so the page asks
 // once when it opens.
@@ -162,6 +179,7 @@ const retryCall = useCall({
 	method: "POST",
 	immediate: false,
 });
+const work = useRemainingWork(props.name, () => imp.doc);
 async function retry() {
 	await send(retryCall, { import_name: props.name });
 	if (retryCall.error) {
@@ -169,6 +187,28 @@ async function retry() {
 		return;
 	}
 	imp.reload();
+}
+
+const cancelCall = useCall({
+	url: "/api/v2/method/wikify.api.imports.cancel_import",
+	method: "POST",
+	immediate: false,
+});
+function confirmCancel() {
+	dialog.danger({
+		title: "Cancel this import?",
+		message:
+			"Finished pages are kept, and you can continue later. AI work already done is not refunded.",
+		confirmLabel: "Cancel import",
+		cancelLabel: "Keep importing",
+		async onConfirm() {
+			await send(cancelCall, { import_name: props.name });
+			imp.reload();
+			if (cancelCall.error) {
+				throw new Error(errorText(cancelCall.error, "Could not cancel the import"));
+			}
+		},
+	});
 }
 
 const showRaw = ref(false);
@@ -208,6 +248,8 @@ function onProgress(payload) {
 	const statusChanged = payload.status && payload.status !== imp.doc.status;
 	imp.doc.stage_progress = payload.percent;
 	imp.doc.stage_label = payload.stage_label;
+	imp.doc.stage_key = payload.stage_key;
+	imp.doc.expected_end = payload.expected_end;
 	if (payload.status) imp.doc.status = payload.status;
 	// Terminal transitions carry fields set server-side (source_document, wiki_space, error).
 	if (statusChanged && !isActive(payload.status)) {
@@ -265,7 +307,10 @@ onUnmounted(() => {
 					<span class="text-ink-gray-4" aria-hidden="true">/</span></RouterLink
 				>
 				<Skeleton v-if="!imp.doc && !imp.error" class="h-4 w-40 rounded-4" />
-				<h1 v-else class="truncate text-md text-ink-gray-9">
+				<h1
+					v-else
+					class="truncate text-md text-ink-gray-9 max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:leading-5 max-sm:[overflow-wrap:anywhere]"
+				>
 					{{ imp.doc?.import_title || "Document" }}
 				</h1>
 				<Badge
@@ -274,6 +319,7 @@ onUnmounted(() => {
 					:theme="statusTheme(shownStatus)"
 					variant="subtle"
 					class="shrink-0"
+					:class="badgeClass"
 				/>
 			</div>
 			<template #actions>
@@ -290,11 +336,17 @@ onUnmounted(() => {
 					<Button
 						v-else-if="status === 'Failed' && canWrite"
 						variant="solid"
-						label="Retry"
-						icon-left="lucide-rotate-ccw"
+						:label="isCancelled(imp.doc) ? 'Continue' : 'Retry'"
+						:disabled="work.isStopping"
 						:loading="retryCall.loading"
 						@click="retry"
 					/>
+					<Button
+						v-else-if="status === 'Processing' && canWrite"
+						aria-label="Cancel import"
+						@click="confirmCancel"
+						>Cancel<span class="max-sm:hidden"> import</span></Button
+					>
 					<Button
 						v-else-if="status === 'Published' && wikiUrl"
 						variant="solid"
@@ -342,8 +394,8 @@ onUnmounted(() => {
 					:import-name="name"
 					:imp="imp.doc"
 					:review="review"
+					:work="work"
 					@changed="onReviewChanged"
-					@retry="retry"
 					@show-raw="showRaw = true"
 				/>
 				<OverviewTab

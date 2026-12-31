@@ -19,8 +19,10 @@ const props = defineProps({
 	imp: { type: Object, default: null },
 	// The get_review call.
 	review: { type: Object, required: true },
+	// From useRemainingWork.
+	work: { type: Object, required: true },
 });
-const emit = defineEmits(["changed", "retry", "show-raw"]);
+const emit = defineEmits(["changed", "show-raw"]);
 const route = useRoute();
 const router = useRouter();
 
@@ -263,7 +265,7 @@ defineExpose({
 				v-if="status === 'Processing' || status === 'Failed'"
 				class="h-full overflow-y-auto"
 				:imp="imp"
-				@retry="emit('retry')"
+				:work="work"
 				@show-raw="emit('show-raw')"
 			/>
 			<WikiPane

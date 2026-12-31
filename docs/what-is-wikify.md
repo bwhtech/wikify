@@ -161,4 +161,8 @@ default is 50 US dollars. When Wikify reaches the limit, or when an admin turns 
 **Stop AI work**, new imports are refused. A running import stops after the pages it is
 reading, and **Retry** continues it from there. The assistant's own chat does not count.
 
+You can also stop one import yourself with **Cancel import**. Its finished pages are kept, and
+**Continue** goes on from them. The pages that Wikify was reading at that moment are paid for but
+not kept.
+
 The assistant uses a model you set up in Frappe Flow, which has its own provider and key.

@@ -43,7 +43,9 @@ The run/lifecycle record. One per PDF. This is the list-view subject.
 | `source_document` | Link → Source Document, ro | Set when parse completes (1:1). |
 | `status` | Select, ro | `Draft / Queued / Parsing / Review / Remediating / Tree Review / Graphed / Generating Wiki / Completed / Failed`. |
 | `stage_progress` | Percent, ro | 0–100 for the active job; drives `<Progress>`. |
-| `stage_label` | Data, ro | e.g. "Parsing page 42/180". |
+| `stage_label` | Data, ro | e.g. "Reading page 42 of 180". Free text. |
+| `stage_key` | Data, ro | The step that runs, see [0.8](../0.8/01-wiki-first.md). |
+| `expected_end` | Datetime, ro | About when the import ends. Empty when nothing tells. |
 | `page_count` | Int, ro | Filled after render. |
 | `mean_score` | Float, ro | Canonical mean composite. |
 | `model_config` | Small Text (JSON), ro | Snapshot of model ids + thresholds used (provenance). |
@@ -193,8 +195,8 @@ Retention: prune on Import delete (cascade); optionally cap to last N.
 
 ## `Import Run`
 
-The one run that may save to an import. Retry starts a new run, and the check for stalled
-imports clears it. A job locks this row and compares its run before each commit, so a run
+The one run that may save to an import. Retry starts a new run, and a cancel and the check for
+stalled imports clear it. A job locks this row and compares its run before each commit, so a run
 that was replaced cannot save. It is not a field of `Wikify Import`, because an edit of the
 import during a run would then make MariaDB refuse the lock and undo the page.
 

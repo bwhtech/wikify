@@ -50,6 +50,7 @@ as it was, for the raw log.
 | `parse.done` | parse job | `pages`, `sections`, `mean` |
 | `build.done` | parse and generate jobs | `pages`, `groups`, `links`, `space` |
 | `import.retry` | retry API | |
+| `import.cancel` | cancel API. It makes its own run, "Cancelled the import" | |
 | `import.error`, `classify.error`, `build.error` | job failures and the stalled-job check | `error` (the exception message) |
 | `review.fixed`, `review.fine`, `review.undo` | review API and Fix all | `issue_id`, `title`, `outcome` |
 | `review.fix_all`, `review.fix_all_done`, `review.error` | Fix all job | `spots`, `fixed`, `issue_id`, `error` |

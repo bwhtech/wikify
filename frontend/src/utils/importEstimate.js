@@ -23,3 +23,10 @@ export function importEstimate(pages, estimate) {
 		: [pages ? "no cost estimate yet" : "No cost estimate yet"];
 	return [pages && plural(pages, "page"), ...facts].filter(Boolean).join(" · ");
 }
+
+export function estimateText(estimate) {
+	if (!estimate) return "There is no cost estimate yet.";
+	const cost = `The AI work costs ${aboutCost(estimate.cost)}`;
+	const time = estimate.seconds == null ? "" : ` and takes ${aboutTime(estimate.seconds)}`;
+	return `${cost}${time}.`;
+}

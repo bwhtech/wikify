@@ -24,6 +24,7 @@ KIND_OF_EVENT = {
 	"wiki.edit": "edit",
 	"publish": "publish",
 	"import.error": "import",
+	"import.cancel": "cancel",
 }
 GROUPED_KINDS = {"review", "assistant", "edit", "legacy"}
 
@@ -123,5 +124,6 @@ def run_title(run: Run, imports: int) -> str:
 		"review": "Reviewed spots",
 		"edit": "Edited the wiki",
 		"publish": "Published the wiki",
+		"cancel": "Cancelled the import",
 		"legacy": "Earlier activity",
 	}[run.kind]

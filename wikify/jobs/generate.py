@@ -47,8 +47,8 @@ def run(import_name: str) -> None:
 	imp = frappe.get_doc("Wikify Import", import_name)
 	start_run()
 	try:
-		publish_progress(import_name, 100, "Building wiki", status="Processing")
-		build_draft(imp, stage_cb=lambda label: publish_progress(import_name, 100, label))
+		publish_progress(import_name, 97, "Building wiki", status="Processing", step="build")
+		build_draft(imp, stage_cb=lambda label: publish_progress(import_name, 97, label, step="build"))
 		imp.db_set({"error": None, "traceback": None})
 		publish_progress(import_name, 100, "Ready for review", status="In Review")
 	except Exception as error:

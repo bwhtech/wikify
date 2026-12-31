@@ -175,6 +175,13 @@ class TestImportRun(unittest.TestCase):
 		[run] = fold(log.rows, context("Failed"))
 		self.assertEqual(titles(run)[1], ("error", "Could not improve the pages"))
 
+	def test_a_cancelled_import_is_no_failure(self):
+		log = Log().import_run(until="read").add("import.cancel", run=None, owner="ann@example.com")
+		[run, cancel] = fold(log.rows, context("Failed"))
+		self.assertEqual(titles(run), [("done", "Read 3 pages"), ("warn", "Improving pages")])
+		self.assertEqual((cancel["title"], cancel["by"]), ("Cancelled the import", "ANN@EXAMPLE.COM"))
+		self.assertFalse(any(step.get("retry") for step in run["steps"] + cancel["steps"]))
+
 	def test_no_model_key_is_a_warning_not_an_error(self):
 		log = Log().add("parse.start").add("parse.page", {"page_no": 1, "total": 1, "composite": 0.95})
 		log.add("remediate.skipped", level="warn").add("sections.done", {"sections": 1})
