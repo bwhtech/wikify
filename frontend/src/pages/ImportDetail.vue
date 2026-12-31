@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { Badge, Button, Dropdown, Tabs, toast, useCall, useDoc } from "frappe-ui";
+import { Badge, Button, Dropdown, Skeleton, Tabs, toast, useCall, useDoc } from "frappe-ui";
 import AppPageHeader from "@/components/AppPageHeader.vue";
 import { useDocRooms, useSocket } from "@/socket";
 import { displayStatus, statusTheme, isActive } from "@/utils/status";
@@ -37,22 +37,15 @@ const tabs = [
 	{ label: "Pages", value: "wiki" },
 ];
 const isTab = (value) => tabs.some((tab) => tab.value === value);
-// A link without a tab passes "" rather than undefined, so the prop default never applies.
-const activeTab = ref(isTab(props.tab) ? props.tab : "overview");
-
-// Replace keeps tab switches out of history. Each tab's query (spot, page) is its own.
-watch(activeTab, (tab) => {
-	if (route.params.tab !== tab) {
-		router.replace({ name: "ImportDetail", params: { name: props.name, tab } });
-	}
+// The route picks the tab, so a tab with unsaved text can stop the switch. A link without a tab
+// passes "" rather than undefined, so the prop default never applies. Replace keeps tab switches
+// out of history. Each tab's query (spot, page) is its own.
+const activeTab = computed({
+	get: () => (isTab(props.tab) ? props.tab : "overview"),
+	set: (tab) =>
+		route.params.tab !== tab &&
+		router.replace({ name: "ImportDetail", params: { name: props.name, tab } }),
 });
-// Reflect external route changes (back/forward, deep link) back into the tab.
-watch(
-	() => props.tab,
-	(tab) => {
-		if (isTab(tab)) activeTab.value = tab;
-	}
-);
 
 const status = computed(() => imp.doc?.status);
 const shownStatus = computed(() => displayStatus(imp.doc));
@@ -75,7 +68,8 @@ watch(
 	},
 	{ immediate: true }
 );
-function confirmDelete() {
+async function confirmDelete() {
+	if (wikiTab.value && !(await wikiTab.value.leaveEditor())) return;
 	const project = imp.doc?.project;
 	confirmDeleteDocument({
 		title: imp.doc?.import_title || props.name,
@@ -144,6 +138,7 @@ const publishSummary = useCall({
 });
 const showPublish = ref(false);
 async function askToPublish() {
+	if (wikiTab.value && !(await wikiTab.value.leaveEditor())) return;
 	await publishSummary.reload();
 	if (publishSummary.error) {
 		toast.error(
@@ -269,8 +264,9 @@ onUnmounted(() => {
 					>{{ imp.doc.project_name || "Project" }}
 					<span class="text-ink-gray-4" aria-hidden="true">/</span></RouterLink
 				>
-				<h1 class="truncate text-md text-ink-gray-9">
-					{{ imp.doc?.import_title || name }}
+				<Skeleton v-if="!imp.doc && !imp.error" class="h-4 w-40 rounded-4" />
+				<h1 v-else class="truncate text-md text-ink-gray-9">
+					{{ imp.doc?.import_title || "Document" }}
 				</h1>
 				<Badge
 					v-if="status"
@@ -286,7 +282,7 @@ onUnmounted(() => {
 						v-if="
 							status === 'In Review' && canWrite && review.data?.read_only === false
 						"
-						variant="solid"
+						:variant="wikiTab?.isEditing ? 'subtle' : 'solid'"
 						label="Publish"
 						:loading="publishSummary.loading"
 						@click="askToPublish"
@@ -317,7 +313,23 @@ onUnmounted(() => {
 			</template>
 		</AppPageHeader>
 
+		<div
+			v-if="imp.error && !imp.doc"
+			class="flex flex-col items-center px-4 py-20 text-center"
+			role="alert"
+		>
+			<span class="lucide-cloud-off size-6 text-ink-gray-4" aria-hidden="true" />
+			<h2 class="mt-3 text-base-semibold text-ink-gray-8">Could not load this document</h2>
+			<Button
+				class="mt-4 touch:h-10"
+				label="Try again"
+				icon-left="lucide-rotate-cw"
+				:loading="imp.loading"
+				@click="imp.reload()"
+			/>
+		</div>
 		<Tabs
+			v-else
 			v-model="activeTab"
 			size="md"
 			class="min-h-0 flex-1 overflow-hidden [&>[data-slot=tab-list]]:px-5 [&>[data-state=active]]:flex [&>[data-state=active]]:min-h-0 [&>[data-state=active]]:flex-1 [&>[data-state=active]]:flex-col [&>[data-state=active]]:overflow-auto"

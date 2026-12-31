@@ -348,6 +348,239 @@ test.describe("review", () => {
 		},
 	);
 
+	test(
+		"R-13 the tree is one tab stop with arrow keys, a filter keeps the parents, and a spot opens its page in a closed group with its count",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const all = await wikiPages(api, run.wikiSpace);
+			const target = (await leafPages(api)).findLast((leaf) =>
+				all.some((group) => group.name === leaf.parent_wiki_document),
+			);
+			const group = all.find((row) => row.name === target.parent_wiki_document);
+			const spot = await breakTable(api, target);
+
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tree = page.getByRole("tree", { name: "Wiki pages" });
+			const rows = tree.getByRole("treeitem");
+			const row = (name: string) => tree.locator(`[data-page="${name}"]`);
+			await expect(row(target.name)).toHaveAttribute("aria-label", /\d+ open spots?/);
+			await expect(tree.locator('[role="treeitem"][tabindex="0"]')).toHaveCount(1);
+			const shown = await rows.count();
+
+			await row(group.name).focus();
+			await page.keyboard.press("ArrowLeft");
+			await expect(row(group.name)).toHaveAttribute("aria-expanded", "false");
+			await expect(row(group.name)).toHaveAttribute("aria-label", /\d+ open spots?/);
+			await expect(row(target.name)).toHaveCount(0);
+			await page.keyboard.press("Home");
+			await expect(rows.first()).toBeFocused();
+			await page.keyboard.press("End");
+			await expect(rows.last()).toBeFocused();
+
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			await page.getByRole("button", { name: "Collapse all" }).click();
+			await expect(row(target.name)).toHaveCount(0);
+			const issue = (await review(api)).issues.find((found: { id: string }) => found.id === spot);
+			await page
+				.getByRole("region", { name: "Review spots" })
+				.locator("[data-spot]", { hasText: issue.title })
+				.filter({ hasText: `p. ${issue.target.page_no}` })
+				.first()
+				.click();
+			await expect(row(target.name)).toHaveAttribute("aria-current", "page");
+
+			const filter = page.getByLabel("Filter pages by title");
+			await filter.fill(target.title);
+			await expect(row(target.name)).toBeVisible();
+			await expect(row(group.name)).toBeVisible();
+			await filter.fill("no such page title");
+			await expect(rows).toHaveCount(0);
+			await filter.press("Escape");
+			await expect(filter).toHaveValue("");
+			await expect(row(target.name)).toBeVisible();
+			expect(await rows.count()).toBeLessThanOrEqual(shown);
+
+			await row(group.name).focus();
+			await page.keyboard.press("Enter");
+			await expect(page).toHaveURL(new RegExp(`page=${group.name}`));
+		},
+	);
+
+	test(
+		"R-14 a long PDF with mixed page sizes loads only the pages in view, and lands on a page at each zoom",
+		{ tag: ["@functional", "@review"] },
+		async ({ page }) => {
+			const sizes = [[600, 800], [800, 500], [400, 1200]];
+			const rows = Array.from({ length: 300 }, (_, index) => ({
+				name: `page-${index + 1}`,
+				source_document: run.sourceDocument,
+				page_no: index + 1,
+				image: `/e2e-page/${index + 1}.svg`,
+				image_width: sizes[index % 3][0],
+				image_height: sizes[index % 3][1],
+			}));
+			const images: string[] = [];
+			await page.route("**/e2e-page/*.svg", (route) => {
+				images.push(route.request().url());
+				return route.fulfill({
+					contentType: "image/svg+xml",
+					body: '<svg xmlns="http://www.w3.org/2000/svg" width="6" height="8"/>',
+				});
+			});
+			let fail = true;
+			await page.route(/document\/Source(%20|\+| )Page\?/, (route) =>
+				fail
+					? route.fulfill({ status: 500, json: { errors: [] } })
+					: route.fulfill({ json: { data: rows, has_next_page: false } }),
+			);
+
+			await page.goto(`/wikify/import/${run.import}/wiki?pdf=150`);
+			const pdf = page.getByRole("region", { name: "Source PDF" });
+			await expect(pdf.getByText("Could not load the PDF pages")).toBeVisible();
+			await expect(pdf.getByText("No pages yet.")).toHaveCount(0);
+			fail = false;
+			await pdf.getByRole("button", { name: "Try again" }).click();
+
+			const list = pdf.getByRole("group", { name: "PDF pages" });
+			const offset = async (pageNo: number) => {
+				const box = await list.locator(`[data-page="${pageNo}"]`).boundingBox();
+				return box ? Math.round(box.y - (await list.boundingBox()).y) : null;
+			};
+			await expect(pdf.getByRole("button", { name: "150 of 300" })).toBeVisible();
+			await expect(pdf.getByAltText("PDF page 150", { exact: true })).toBeVisible();
+			await expect.poll(() => offset(150)).toBe(16);
+			expect(images.length).toBeLessThan(15);
+			expect(await list.locator("[data-page]").count()).toBeLessThan(15);
+
+			for (const zoom of ["125%", "150%", "200%"]) {
+				await pdf.getByRole("button", { name: "Zoom in" }).click();
+				await expect(pdf.getByText(zoom, { exact: true })).toBeVisible();
+				await expect.poll(() => offset(150)).toBe(16);
+			}
+			await pdf.getByRole("button", { name: /^Fit width/ }).click();
+
+			await pdf.getByRole("button", { name: "150 of 300" }).click();
+			const jump = pdf.getByLabel("Go to page");
+			await jump.fill("301");
+			await jump.press("Enter");
+			await expect(pdf.getByRole("alert")).toHaveText("Enter a page from 1 to 300.");
+			await jump.fill("272");
+			await jump.press("Enter");
+			await expect(pdf.getByRole("button", { name: "272 of 300" })).toBeFocused();
+			await expect.poll(() => offset(272)).toBe(16);
+
+			await page.route("**/wikify.api.wiki.get_source_page_text*", (route) =>
+				route.fulfill({
+					json: { data: `Text of ${new URL(route.request().url()).searchParams.get("page_no")}` },
+				}),
+			);
+			await pdf.getByRole("button", { name: "Show page text" }).click();
+			await expect(pdf.getByText("Text of 272", { exact: true })).toBeVisible();
+		},
+	);
+
+	test(
+		"R-15 a page is renamed, moved by keyboard, menu and drag, and a refused move puts the tree back",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const all = await wikiPages(api, run.wikiSpace);
+			const target = (await leafPages(api)).findLast((leaf) =>
+				all.some((group) => group.name === leaf.parent_wiki_document),
+			);
+			const title = `Renamed ${Date.now()}`;
+			const route = () => api.getValue("Wiki Document", target.name, "route");
+			const address = await route();
+			await page.goto(`/wikify/import/${run.import}/wiki`);
+			const tree = page.getByRole("tree", { name: "Wiki pages" });
+			const row = tree.locator(`[data-page="${target.name}"]`);
+			const parent = () => api.getValue("Wiki Document", target.name, "parent_wiki_document");
+			const menu = async (item: string) => {
+				await row.hover();
+				await row.getByRole("button", { name: /^Actions for/ }).click();
+				await page.getByRole("menuitem", { name: item }).click();
+			};
+
+			await menu("Rename");
+			const dialog = page.getByRole("dialog");
+			await dialog.getByLabel("Title").fill(title);
+			await dialog.getByRole("button", { name: "Rename" }).click();
+			await expect(row).toContainText(title);
+			expect(await route()).toBe(address);
+
+			await menu("Move to…");
+			await dialog.getByRole("combobox").click();
+			await page.getByRole("option", { name: "Top level" }).click();
+			await dialog.getByRole("button", { name: "Move", exact: true }).click();
+			await expect(row).toHaveAttribute("aria-level", "1");
+			await expect.poll(parent).not.toBe(target.parent_wiki_document);
+
+			const place = Number(await row.getAttribute("aria-posinset"));
+			await row.focus();
+			await page.keyboard.press("Alt+ArrowUp");
+			await expect(row).toHaveAttribute("aria-posinset", String(place - 1));
+			await expect(row).toBeFocused();
+
+			const group = tree.locator(`[data-page="${target.parent_wiki_document}"]`);
+			await row.hover();
+			await page.mouse.down();
+			await group.hover();
+			await page.mouse.up();
+			await expect.poll(parent).toBe(target.parent_wiki_document);
+			await expect(row).toHaveAttribute("aria-level", "2");
+
+			await page.route("**/wikify.api.page_edits.move", (route) =>
+				route.fulfill({
+					status: 417,
+					json: { errors: [{ type: "ValidationError", message: "Refused for the test" }] },
+				}),
+			);
+			const before = await row.getAttribute("aria-posinset");
+			await row.focus();
+			await page.keyboard.press("Alt+ArrowUp");
+			await expect(page.getByText("Refused for the test")).toBeVisible();
+			await expect(row).toHaveAttribute("aria-posinset", before);
+
+			await page.goto(`/wikify/import/${run.import}/activity`);
+			const edits = page.getByRole("region", { name: "Edited the wiki" }).last();
+			await expect(edits.getByText(`Renamed '${target.title}' to '${title}'`)).toBeVisible();
+		},
+	);
+
+	test(
+		"R-16 page text is edited in place, unsaved text is not lost silently, and a newer version is not overwritten",
+		{ tag: ["@functional", "@review"] },
+		async ({ page, api }) => {
+			const [target, other] = await leafPages(api);
+			const content = () => api.getValue("Wiki Document", target.name, "content");
+			await page.goto(`/wikify/import/${run.import}/wiki?page=${target.name}`);
+			await page.getByRole("button", { name: "Edit text" }).click();
+			const box = page.getByLabel(`Markdown of ${target.title}`);
+			const save = page.getByRole("button", { name: "Save", exact: true });
+			await expect(box).toBeFocused();
+			await expect(save).toBeDisabled();
+
+			await box.fill("First version by hand");
+			await page.locator(`[data-page="${other.name}"]`).click();
+			const question = page.getByRole("dialog", { name: "Discard your changes?" });
+			await question.getByRole("button", { name: "Keep editing" }).click();
+			await expect(box).toHaveValue("First version by hand");
+			await box.press("Control+s");
+			await expect(page.locator(".wiki-page-body")).toHaveText("First version by hand");
+			expect(await content()).toBe("First version by hand");
+
+			await page.getByRole("button", { name: "Edit text" }).click();
+			await box.fill("Mine");
+			await api.setValue("Wiki Document", target.name, { content: "Theirs" });
+			await save.click();
+			await expect(page.getByText("This page changed while you were editing")).toBeVisible();
+			expect(await content()).toBe("Theirs");
+			await expect(box).toHaveValue("Mine");
+			await page.getByRole("button", { name: "Keep my text" }).click();
+			await save.click();
+			await expect.poll(content).toBe("Mine");
+		},
+	);
+
 	test.describe("narrow", () => {
 		test.use({ viewport: { width: 390, height: 844 } });
 
@@ -392,7 +625,8 @@ test.describe("review", () => {
 
 				await page.getByRole("button", { name: "Show PDF" }).click();
 				await expect(pdfAt(issue.first_page)).toBeVisible();
-				await expect(pdf.getByTitle("Table", { exact: true })).toBeInViewport({ ratio: 1 });
+				await expect(pdf.locator(".region")).toBeInViewport({ ratio: 1 });
+				await expect(pdf.locator(".region").getByText("Table", { exact: true })).toBeVisible();
 				await pdf.getByRole("button", { name: "Previous page" }).click();
 				await expect(pdfAt(issue.first_page - 1)).toBeVisible();
 				await expect(pdf.getByAltText(`PDF page ${issue.first_page - 1}`)).toBeInViewport({ ratio: 0.7 });
@@ -444,10 +678,10 @@ test.describe("review", () => {
 
 			await waitForImport(api, run.import, "Published", 60_000);
 			expect(await api.getValue("Wiki Space", run.wikiSpace, "is_published")).toBe(1);
-			await expect(page.getByRole("banner").getByText("Published", { exact: true })).toBeVisible();
+			await expect(page.locator("header").getByText("Published", { exact: true })).toBeVisible();
 			await expect(page.getByRole("region", { name: "Review spots" })).toHaveCount(0);
 			await expect(page.getByRole("button", { name: /^Review page \d+$/ })).toHaveCount(0);
-			await expect(page.locator('nav[aria-label="Wiki pages"] [title^="Has spots"]')).toHaveCount(0);
+			await expect(page.getByRole("tree", { name: "Wiki pages" }).locator("[data-spots]")).toHaveCount(0);
 			await expect(page.getByRole("link", { name: "Open wiki" })).toBeVisible();
 		},
 	);
