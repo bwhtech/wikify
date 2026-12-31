@@ -105,6 +105,15 @@ def delete_import(import_name: str) -> None:
 
 
 @frappe.whitelist(methods=["POST"])
+def report_progress(import_name: str, step: str, label: str) -> None:
+	"""Tell the open page about a step, the way the import job does it."""
+	from wikify.jobs._util import publish_progress
+
+	assert_allowed()
+	publish_progress(import_name, 10, label, step=step)
+
+
+@frappe.whitelist(methods=["POST"])
 def delete_wiki_page(wiki_document: str) -> None:
 	"""Delete a page a spec created, clearing the review decisions that link to it."""
 	assert_allowed()

@@ -63,8 +63,11 @@ function regionsOn(pageNo) {
 	return props.regions.filter((region) => region.page === pageNo);
 }
 
-// Turns to a page, even when it is already the current page.
-defineExpose({ show: turnTo });
+defineExpose({
+	// Turns to a page, even when it is already the current page.
+	show: turnTo,
+	reload: () => rows.reload(),
+});
 </script>
 
 <template>
