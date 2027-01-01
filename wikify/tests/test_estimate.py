@@ -2,6 +2,7 @@
 # For license information, please see license.txt
 from __future__ import annotations
 
+import json
 from unittest.mock import patch
 
 import frappe
@@ -14,6 +15,7 @@ from wikify.tests._projects import make_project
 
 # Later than anything a developer's site holds, so the documents of the test are the newest.
 STARTED = "2099-01-01 10:00:00"
+FULL_RUN = {"event": "parse.start"}
 
 
 class TestEstimate(IntegrationTestCase):
@@ -25,7 +27,9 @@ class TestEstimate(IntegrationTestCase):
 		self.addCleanup(frappe.db.rollback)
 		self.project = make_project("Estimate Test")
 
-	def finish(self, pages: int, cost: float, seconds: int | None) -> str:
+	def finish(
+		self, pages: int, cost: float, seconds: int | None, start_details: dict | None = FULL_RUN
+	) -> str:
 		document = frappe.new_doc("Source Document", title="Estimate", page_count=pages, llm_cost=cost)
 		document.insert()
 		imp = frappe.new_doc("Wikify Import", import_title="Estimate", pdf="/private/files/x.pdf")
@@ -33,6 +37,10 @@ class TestEstimate(IntegrationTestCase):
 		imp.insert(ignore_permissions=True)
 		if seconds is not None:
 			imp.db_set({"started_at": STARTED, "completed_at": add_to_date(STARTED, seconds=seconds)})
+		if start_details:
+			insert_log_entry(
+				imp.name, level="info", stage="parse", message="Start", details=json.dumps(start_details)
+			)
 		return imp.name
 
 	def use_only(self, count: int) -> None:
@@ -65,15 +73,21 @@ class TestEstimate(IntegrationTestCase):
 
 	def test_a_continued_run_counts_for_the_cost_but_not_for_the_time(self):
 		self.finish(pages=10, cost=0.1, seconds=20)
-		continued = self.finish(pages=10, cost=0.3, seconds=21)
-		insert_log_entry(
-			continued, level="info", stage="parse", message="Continuing", details='{"resumed": true}'
-		)
+		self.finish(pages=10, cost=0.3, seconds=21, start_details={**FULL_RUN, "resumed": True})
 		self.use_only(2)
 		self.assertAlmostEqual(estimate.for_pages(10)["cost"], 0.2)
 		self.assertAlmostEqual(estimate.for_pages(10)["seconds"], 20)
 		self.use_only(1)
 		self.assertEqual(estimate.for_pages(10), {"cost": 0.3, "seconds": None})
+
+	def test_an_import_from_before_the_draft_wiki_does_not_count(self):
+		self.finish(pages=10, cost=0.1, seconds=20)
+		self.finish(pages=10, cost=0.0001, seconds=20 * 24 * 60 * 60, start_details=None)
+		self.use_only(2)
+		self.assertAlmostEqual(estimate.for_pages(10)["cost"], 0.1)
+		self.assertAlmostEqual(estimate.for_pages(10)["seconds"], 20)
+		self.use_only(1)
+		self.assertIsNone(estimate.for_pages(10))
 
 	def test_there_is_no_estimate_without_history_or_without_paid_work(self):
 		with patch.object(store, "get_finished_documents", return_value=[]):

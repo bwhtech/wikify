@@ -46,7 +46,7 @@ export function remainingText(pages, action) {
 				"finished page"
 		  )} and goes on with the other ${left}.`
 		: `No page is finished yet, so ${action} starts with ${allPages(total)}.`;
-	return `${work} ${estimateText(estimate)}`;
+	return [work, estimateText(estimate)].filter(Boolean).join(" ");
 }
 
 function allPages(total) {

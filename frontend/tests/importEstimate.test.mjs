@@ -1,10 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  aboutCost,
-  aboutTime,
-  importEstimate,
-} from "../src/utils/importEstimate.js";
+import { aboutCost, aboutTime } from "../src/utils/importEstimate.js";
 
 test("a cost is never shown as zero", () => {
   assert.equal(aboutCost(0.0004), "under $0.01");
@@ -22,16 +18,4 @@ test("a time gets rougher as it gets longer", () => {
     [7200, "about 2 h"],
   ])
     assert.equal(aboutTime(seconds), text);
-});
-
-test("the estimate says what it does not know", () => {
-  assert.equal(
-    importEstimate(1, { cost: 0.0041, seconds: 2.4 }),
-    "1 page · AI cost under $0.01 · under a minute"
-  );
-  assert.equal(
-    importEstimate(42, { cost: 0.17, seconds: null }),
-    "42 pages · AI cost about $0.17"
-  );
-  assert.equal(importEstimate(42, null), "42 pages · no cost estimate yet");
 });

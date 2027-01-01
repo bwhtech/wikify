@@ -91,9 +91,8 @@ import via the `exports` subpaths (`frappe-ui`, `frappe-ui/code-editor`,
   >   create projects can type a new name and create one there.
   > - **Titles:** editable for one PDF and for each PDF of a batch. A blank title in a batch
   >   becomes the file name.
-  > - **Before the start:** each row shows its size and pages. The dialog shows all pages, and the
-  >   AI cost and time that `engine/estimate.py` works out from the newest finished documents. A
-  >   site without such documents says that there is no estimate yet.
+  > - **Before the start:** each row shows its size and pages. The dialog gives no AI cost or time,
+  >   because past documents do not tell them well enough.
   > - **Copies:** a PDF that is already in the project, by its content, is marked with a link to
   >   that document. It can still be imported. If Import was pressed before a copy was known, the
   >   import waits for a second press.

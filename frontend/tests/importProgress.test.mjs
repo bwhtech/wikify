@@ -55,7 +55,7 @@ test("a retry says what it keeps and what the rest costs", () => {
   );
   assert.equal(
     remainingText({ total: 40, finished: 0, estimate: null }, "Retry"),
-    "No page is finished yet, so Retry starts with all 40 pages. There is no cost estimate yet."
+    "No page is finished yet, so Retry starts with all 40 pages."
   );
   assert.equal(
     remainingText({ total: 1, finished: 1, estimate }, "Retry"),

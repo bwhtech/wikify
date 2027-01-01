@@ -123,27 +123,32 @@ def get_finished_documents(limit: int) -> list[dict]:
 		.limit(limit)
 		.run(as_dict=True)
 	)
-	continued = get_continued_imports([row.name for row in rows])
+	continued = were_imports_continued([row.name for row in rows])
 	return [
 		{
 			"pages": row.page_count,
 			"cost": row.llm_cost,
 			"seconds": time_diff_in_seconds(row.completed_at, row.started_at)
-			if row.started_at and row.name not in continued
+			if row.started_at and not continued[row.name]
 			else None,
 		}
 		for row in rows
+		if row.name in continued
 	]
 
 
-def get_continued_imports(names: list[str]) -> set[str]:
-	return set(
-		frappe.get_all(
-			"Import Log Entry",
-			filters={"import": ["in", names or [""]], "details": ["like", '%"resumed": true%']},
-			pluck="import",
-		)
+def were_imports_continued(names: list[str]) -> dict[str, bool]:
+	"""An import without a start event is left out. It is older than the draft wiki: its
+	`completed_at` can be from after the review, days later, and its cost can lack the pages."""
+	starts = frappe.get_all(
+		"Import Log Entry",
+		filters={"import": ["in", names or [""]], "details": ["like", '%"event": "parse.start"%']},
+		fields=["import", "details"],
 	)
+	continued = {start["import"]: False for start in starts}
+	for start in starts:
+		continued[start["import"]] |= bool(frappe.parse_json(start.details).get("resumed"))
+	return continued
 
 
 def get_page_states(source_document: str) -> list[dict]:

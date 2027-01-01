@@ -14,7 +14,7 @@ from wikify.api.permission import (
 	wiki_space_readers,
 )
 from wikify.document_list import list_documents
-from wikify.engine import estimate, remaining, spend
+from wikify.engine import remaining, spend
 from wikify.engine.generate import count_wiki_pages, publish_wiki
 from wikify.engine.review import ReviewQueue
 from wikify.jobs import cancel, stalled
@@ -142,19 +142,16 @@ def upload_pdf() -> File:
 
 @frappe.whitelist(methods=["GET"])
 def preview_uploads(files: list[str] | str, project: str | None = None) -> dict:
-	"""What the user should know before an import starts: the pages of each upload, a document of the
-	project that was made from the same PDF, and what the AI work will probably cost."""
+	"""What the user should know before an import starts: the pages of each upload, and a document of
+	the project that was made from the same PDF."""
 	frappe.has_permission("Wikify Import", "create", throw=True)
 	uploads = find_own_uploads(_file_names(files))
 	copies = find_copies(uploads, project) if project else {}
-	pages = {upload.name: count_pages(upload) for upload in uploads}
 	return {
 		"files": {
-			upload.name: {"pages": pages[upload.name], "copy": copies.get(upload.content_hash)}
+			upload.name: {"pages": count_pages(upload), "copy": copies.get(upload.content_hash)}
 			for upload in uploads
-		},
-		"pages": sum(pages.values()),
-		"estimate": estimate.for_pages(sum(pages.values())),
+		}
 	}
 
 

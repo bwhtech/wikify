@@ -20,7 +20,7 @@ test("a fix says what its AI work costs, or that it is free", () => {
 test("an unknown cost or time is not made up", () => {
   assert.equal(
     aiWorkText({ pages: 3, cost: null, seconds: 60 }),
-    "AI reads 3 PDF pages again: about 1 min. No cost estimate yet."
+    "AI reads 3 PDF pages again: about 1 min."
   );
   assert.equal(
     aiWorkText({ pages: 12, cost: 0.05, seconds: null }),
@@ -28,7 +28,7 @@ test("an unknown cost or time is not made up", () => {
   );
   assert.equal(
     aiWorkText({ pages: 12, cost: null, seconds: null }),
-    "AI reads 12 PDF pages again. No cost estimate yet."
+    "AI reads 12 PDF pages again."
   );
 });
 
@@ -41,7 +41,7 @@ test("the auto-fix text counts the free and the paid fixes", () => {
   );
   assert.equal(
     autoFixText({ spots, ai, ai_stopped: null }),
-    "1 fix uses AI. The other 2 are free. AI reads 1 PDF page again. No cost estimate yet."
+    "1 fix uses AI. The other 2 are free. AI reads 1 PDF page again."
   );
   assert.equal(
     autoFixText({ spots, ai, ai_stopped: "The limit is reached." }),

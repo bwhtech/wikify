@@ -11,7 +11,6 @@ from frappe.tests import IntegrationTestCase
 
 from wikify import source_pdf
 from wikify.api import imports as imports_api
-from wikify.engine import estimate
 from wikify.roles import WIKIFY_MANAGER, WIKIFY_USER
 from wikify.tests._projects import make_pdf, make_project, make_role_user
 
@@ -75,18 +74,13 @@ class TestDiscardUploads(UploadTestCase):
 
 
 class TestPreviewUploads(UploadTestCase):
-	def test_the_preview_has_the_pages_and_an_estimate_for_all_of_them(self):
+	def test_the_preview_has_the_pages_of_each_upload(self):
 		short, long = self.upload(make_pdf("Short", 2)), self.upload(make_pdf("Long", 5))
-		with patch.object(estimate, "for_one_page", return_value={"cost": 0.5, "seconds": 2}):
-			preview = imports_api.preview_uploads(json.dumps([short.name, long.name]))
+		preview = imports_api.preview_uploads(json.dumps([short.name, long.name]))
 		self.assertEqual(
 			preview["files"],
 			{short.name: {"pages": 2, "copy": None}, long.name: {"pages": 5, "copy": None}},
 		)
-		self.assertEqual(preview["pages"], 7)
-		self.assertEqual(preview["estimate"], {"cost": 3.5, "seconds": 14})
-		with patch.object(estimate, "for_one_page", return_value=None):
-			self.assertIsNone(imports_api.preview_uploads([short.name])["estimate"])
 
 	def test_the_same_pdf_in_the_project_is_found_under_any_file_name(self):
 		name = self.start(self.upload(), title="Hostel Rules")
