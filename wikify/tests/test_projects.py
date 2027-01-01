@@ -82,7 +82,7 @@ class TestProjects(IntegrationTestCase):
 			"a" * 59 + " bcd": "a" * 59,
 		}.items():
 			with self.subTest(project_name):
-				self.assertEqual(wikify_project.project_slug(project_name), slug)
+				self.assertEqual(wikify_project.clean_slug(project_name), slug)
 
 	def test_a_name_without_letters_gets_a_fallback(self):
 		self.assertRegex(projects_api.create_project("!!!"), r"^project(-[0-9a-f]{4})?$")

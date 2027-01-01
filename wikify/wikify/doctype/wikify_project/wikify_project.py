@@ -3,10 +3,11 @@
 
 from __future__ import annotations
 
+import unicodedata
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.website.utils import cleanup_page_name
 
 from wikify.rag.events import queue_project_rebuild
 
@@ -33,12 +34,21 @@ class WikifyProject(Document):
 
 
 def free_project_slug(project_name: str | None) -> str:
-	slug = name = project_slug(project_name or "") or "project"
+	slug = name = clean_slug(project_name or "") or "project"
 	while frappe.db.exists("Wikify Project", name):
 		name = f"{slug}-{frappe.generate_hash(length=SUFFIX_LENGTH)}"
 	return name
 
 
-def project_slug(project_name: str) -> str:
-	# Frappe keeps a backslash, which a browser turns into a slash in the URL.
-	return cleanup_page_name(project_name.replace("\\", " "))[:MAX_SLUG_LENGTH].strip("-")
+def clean_slug(title: str) -> str:
+	"""Keep the letters of every script: a Hindi name must not end up empty."""
+	text = "".join(clean_character(character) for character in title.lower())
+	return "-".join(text.split())[:MAX_SLUG_LENGTH].rstrip("-")
+
+
+def clean_character(character: str) -> str:
+	category = unicodedata.category(character)
+	if category == "Cf" or character in "'\u2019":
+		return ""
+	# M covers the vowel signs of Indic scripts, which `\w` leaves out.
+	return character if category[0] in "LMN" else " "
