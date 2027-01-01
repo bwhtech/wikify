@@ -36,7 +36,7 @@ The container the user creates first. List-view subject for the new Projects scr
 
 | Field | Type | Notes |
 |---|---|---|
-| `naming_series` | autoname | `PRJ-.YYYY.-.#####`. |
+| `name` | autoname | The slug of `project_name`, such as `student-handbooks`. A taken slug gets 4 random characters: `student-handbooks-3f9a`. It stays the same when `project_name` changes, so links keep working. |
 | `project_name` | Data, reqd, unique | Display name; `title_field`. |
 | `description` | Small Text | Short blurb shown on the project card. |
 | `context_prompt` | Long Text | **The steering context.** Free-text: domain, audience, terminology, house style, "always prefer X over Y". Threaded into cleanup / VLM / classifier / wiki-generation prompts **and** the agent system prompt. Blank is fine. |

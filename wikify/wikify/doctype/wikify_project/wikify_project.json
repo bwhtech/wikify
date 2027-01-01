@@ -1,7 +1,6 @@
 {
  "actions": [],
  "allow_rename": 1,
- "autoname": "PRJ-.YYYY.-.#####",
  "creation": "2026-06-22 00:00:00",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -83,11 +82,11 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-26 08:00:00.000000",
+ "modified": "2026-12-31 13:00:00.000000",
  "modified_by": "Administrator",
  "module": "Wikify",
  "name": "Wikify Project",
- "naming_rule": "Expression (old style)",
+ "naming_rule": "By script",
  "owner": "Administrator",
  "permissions": [
   {

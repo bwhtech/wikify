@@ -76,7 +76,7 @@ test.describe("smoke", () => {
 			const projectDialog = page.getByRole("dialog");
 			await projectDialog.getByLabel("Project name").fill(uploadName);
 			await projectDialog.getByRole("button", { name: "Create" }).click();
-			await expect(page).toHaveURL(/\/wikify\/project\/PRJ-[\d-]+$/);
+			await expect(page).toHaveURL(/\/wikify\/project\/[a-z\d-]+$/);
 			const project = decodeURIComponent(page.url().split("/").pop()!);
 
 			await page.getByRole("button", { name: "New Document" }).first().click();
